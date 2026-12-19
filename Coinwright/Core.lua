@@ -15,6 +15,7 @@
     "AH_OPENED"           the Auction House window opened
     "ITEMS_LOADED"        item names finished loading from the server
     "RULES_CHANGED"       a selling rule or option was changed
+    "GOALS_CHANGED"       a gold goal was added, removed, starred or finished
 ]]
 
 local ADDON_NAME, ns = ...
@@ -158,6 +159,7 @@ local DEFAULTS = {
     scans = {},   -- [scope] = { t, items, auctions }
     vendor = {},  -- [itemID] = copper
     sales = {},   -- [itemID] = { s = sold, e = expired }
+    goals = {},   -- ["Name-Realm"] = { custom, done, hidden, main, told }
 }
 
 local function ApplyDefaults(target, source)

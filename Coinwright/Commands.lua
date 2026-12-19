@@ -10,6 +10,8 @@ local HELP = {
     "/coinwright roster  -  show all your characters",
     "/coinwright refresh  -  re-read your character and professions now",
     "/coinwright market  -  prices and craft-or-sell advice",
+    "/coinwright goals  -  your gold goals",
+    "/coinwright goal 120 Name  -  add your own gold goal",
     "/coinwright scan  -  (at the Auction House) scan all prices",
     "/coinwright tooltip  -  turn the tooltip prices on or off",
     "/coinwright minimap  -  hide or show the minimap button",
@@ -38,6 +40,17 @@ local function Handle(input)
         ns.Journal.Open("roster")
     elseif command == "market" or command == "prices" then
         ns.Journal.Open("market")
+    elseif command == "goals" then
+        ns.Journal.Open("goals")
+    elseif command == "goal" then
+        local gold, name = rest:match("^(%d+)%s*[gG]?%s+(.+)$")
+        if not gold then name, gold = rest:match("^(.-)%s+(%d+)%s*[gG]?$") end
+        local goal = gold and ns.Goals.Add(name, gold)
+        if goal then
+            ns.Print(string.format("New goal: %s for %s.", goal.name, ns.FormatMoney(goal.cost)))
+        else
+            ns.Print("Usage: /coinwright goal 120 Robes of Arcana")
+        end
     elseif command == "scan" and ns.Scanner.ahOpen then
         ns.Scanner.Start()
     elseif command == "scan" or command == "refresh" then

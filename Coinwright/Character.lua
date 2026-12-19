@@ -111,7 +111,7 @@ function Character.Scan()
     rec.name = name
     rec.realm = realm
     rec.className, rec.classFile = UnitClass("player")
-    rec.race = UnitRace("player")
+    rec.race, rec.raceFile = UnitRace("player")
     rec.sex = UnitSex("player")
 
     local level = levelOverride or UnitLevel("player")
@@ -174,6 +174,7 @@ end
 function Character.Forget(key)
     if ns.db and ns.db.characters[key] then
         ns.db.characters[key] = nil
+        if ns.db.goals then ns.db.goals[key] = nil end
         ns.Fire("CHARACTER_UPDATED", key, nil)
         return true
     end

@@ -36,7 +36,7 @@ end
 UIParent, Minimap, GameTooltip = NewWidget(), NewWidget(), NewWidget()
 UISpecialFrames, SlashCmdList = {}, {}
 C_Timer = { After = function(d, fn) if d < 60 then fn() end end }
-C_AddOns = { GetAddOnMetadata = function() return "0.5.1" end,
+C_AddOns = { GetAddOnMetadata = function() return "0.6.0" end,
     GetNumAddOns = function() return 2 end,
     GetAddOnInfo = function(i) return ({ "Coinwright", "Details" })[i], "x" end,
     IsAddOnLoaded = function() return true end }
@@ -129,7 +129,11 @@ function UnitRace() return "Orc" end
 function UnitSex() return 2 end
 function UnitLevel() return 23 end
 function UnitFactionGroup() return "Horde", "Horde" end
-function GetMoney() return 1234567 end
+MONEY = 1234567
+function GetMoney() return MONEY end
+REPUTATION = 5
+C_Reputation = { GetFactionDataByID = function(id) assert(id == 76, "orc home city") return { reaction = REPUTATION } end }
+IsPlayerSpell = function() return false end
 function GetRealZoneText() return "Orgrimmar" end
 function GetProfessions() return 1, 2, nil, 4, 5 end
 local profs = {
@@ -296,4 +300,55 @@ CoinwrightDB.settings.dwarf.voiceMode = "tts"
 NS.Dwarf.Say("vendor", true)
 assert(TTS_ARGS and TTS_ARGS[2]:find("merchant") or TTS_ARGS[2]:find("vendor"), "tts spoke")
 NS.Journal.ShowPage("settings")
+
+-- chapter III: gold goals
+CoinwrightDB.settings.dwarf.voiceMode = "coinwright"
+local Goals = NS.Goals
+local list = Goals.GetAll()
+assert(#list == 4, "four built-in goals")
+local main = Goals.GetMain()
+assert(main.id == "respec", "level 24 works towards the respec first, got " .. main.id)
+Goals.SetDone("respec", true)
+main = Goals.GetMain()
+assert(main.id == "riding40" and main.cost == 1000000, "next is riding at 100g")
+REPUTATION = 6
+assert(Goals.Find("riding40").cost == 900000, "honored discount")
+assert(Goals.Find("respec").cost == 50000, "no discount on respec")
+REPUTATION = 5
+CoinwrightDB.characters["Kin-Forever"] = { name = "Kin", level = 30, faction = "Horde", money = 2000000, professions = {} }
+CoinwrightDB.characters["Enemy-Forever"] = { name = "Enemy", level = 30, faction = "Alliance", money = 9000000, professions = {} }
+local kinTotal = Goals.KinGold()
+assert(kinTotal == 2000000, "only same-faction alts count, got " .. kinTotal)
+SlashCmdList.COINWRIGHT("goal 300 Robes of Arcana")
+SlashCmdList.COINWRIGHT("goal Big Bag 25g")
+local custom = Goals.GetAll()
+assert(#custom == 6 and custom[5].name == "Robes of Arcana" and custom[5].cost == 3000000, "custom goal added")
+assert(custom[6].name == "Big Bag" and custom[6].cost == 250000, "name-first goal command")
+Goals.SetMain(custom[5].id)
+assert(Goals.GetMain().id == custom[5].id, "starred goal is main")
+local road = Goals.Road(Goals.GetMain())
+assert(road.remaining == 3000000 - MONEY, "remaining gold")
+for _, step in ipairs(road.steps) do print("road:", step.kind, step.text) end
+assert(road.steps[#road.steps].kind == "kin", "alts suggested")
+NS.Journal.Open("goals")
+local gp = NS.Journal.pages[3]
+assert(gp.id == "goals" and gp.mainName:GetText():find("Robes"), "goals page shows main goal")
+print("goals purse:", gp.purse:GetText())
+-- reaching a goal pops up once
+NS.Popup.frame._shown = false
+MONEY = 3100000
+NS.loginSettled = true
+NS.Character.Scan()
+assert(NS.Popup.frame._shown and NS.Popup.frame.title:GetText() == "Goal Reached!", "goal reached popup")
+NS.Popup.frame._shown = false
+NS.Character.Scan()
+assert(not NS.Popup.frame._shown, "no second popup")
+Goals.Remove(custom[6].id)
+Goals.Remove("epic")
+assert(#Goals.GetAll() == 4 and #Goals.GetAll(true) == 5, "remove custom, hide built-in")
+Goals.ShowHidden()
+assert(#Goals.GetAll() == 5, "hidden goal back")
+NS.Journal.ShowPage("goals")
+SlashCmdList.COINWRIGHT("forget Kin")
+assert(not CoinwrightDB.goals["Kin-Forever"], "goals forgotten with character")
 print("SMOKE TEST PASSED")

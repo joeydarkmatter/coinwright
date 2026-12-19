@@ -36,6 +36,7 @@ Dwarf.GAME_CLIPS = {
     greeting = GREET, farewell = FAREWELL, merchant = VENDOR, ahOpen = GREET,
     marketReady = CHEER, marketNone = WAIT, auctionSold = CHEER, auctionExpired = NO,
     levelUp = CONGRATS, trainReady = CONGRATS, recipeLearned = YES,
+    goals = WAIT, goalAdded = YES, goalHalf = CHEER, goalReached = CONGRATS, goalDone = CHEER,
 }
 
 local function Settings()
@@ -59,6 +60,7 @@ local function Pick(key)
     local list = ns.VoiceLines and ns.VoiceLines[key]
     if not list or #list == 0 then return nil end
     local entry = list[math.random(#list)]
+    Dwarf.lastPick = { key = key, text = entry[1] }
     return entry[1], entry[2]
 end
 

@@ -3,7 +3,7 @@
 *A Ledger of Coin & Craft* — a World of Warcraft: Forever addon that helps you
 make gold with your professions, shown as an old parchment scroll.
 
-## What it does today (Chapters I and II, with selling rules)
+## What it does today (Chapters I to III)
 
 - **Knows your character by itself.** Name, level, race, class, faction, gold
   and the zone you're in. Nothing to set up.
@@ -61,11 +61,19 @@ make gold with your professions, shown as an old parchment scroll.
 - **Tooltips** show the Auction House price, what you'd keep after fees, and the label.
 - **Profession window panel**: a **Coinwright** bookmark on your profession window
   opens a list of that profession's recipes, ranked by profit.
+- **Gold goals.** The **Goals** tab tracks what each character is saving for:
+  a talent respec, riding at 40 (100g), fast riding at 60 (1,000g) and an epic
+  mount (200g), with 10% off when you're Honored with your home city. Add your
+  own goals too. Each goal has a progress bar from your gold, and Coinwright adds
+  up what your other characters of the same faction could mail you.
+- **The fastest road.** For the goal you're working on, Coinwright lists the
+  quickest gold: the LIST IT! items already in your bags, your best crafts (and
+  about how many to make), vendor junk, and which alt could chip in. He cheers
+  when you're halfway and pops up when you can afford it.
 - **Scroll-style journal**, a **minimap button**, and the **/coinwright** command.
 
-Coming in later chapters: gold goals like your first mount (III), a travel arrow
-to trainers and farming spots (IV), and help posting auctions (V). Their tabs
-already sit in the journal so you can see what's planned.
+Coming in later chapters: a travel arrow to trainers and farming spots (IV), and
+help posting auctions (V). The Travels tab already sits in the journal.
 
 ## Installing it (no GitHub knowledge needed)
 
@@ -108,6 +116,8 @@ already sit in the journal so you can see what's planned.
 | `/coinwright` | Open or close the journal |
 | `/coinwright roster` | Show all your characters |
 | `/coinwright market` | Open the Market page |
+| `/coinwright goals` | Open the Goals page |
+| `/coinwright goal 120 Name` | Add your own gold goal (for example `/coinwright goal 120 Robes of Arcana`) |
 | `/coinwright scan` | At the Auction House: scan all prices |
 | `/coinwright tooltip` | Turn tooltip prices on or off |
 | `/coinwright refresh` | Re-read your character and professions right now |
@@ -147,6 +157,13 @@ Selling rules:
 
 14. At the Auction House, right-click a "List it" row on the Market tab. The item
     should appear in the sell screen with a price filled in.
+
+15. Open the **Goals** tab. Check your gold, your alts' gold and the riding goals.
+    Click **Main** on a goal: it moves to the top with a "fastest road" list.
+
+16. Type a name and a gold amount under *Add Your Own Goal* and press **Add goal**.
+    Try **Done**, **Hide** and **Remove**. Earn or mail gold past half of a goal and
+    Coinwright should cheer in chat; past the full amount a pop-up appears.
 
 If something looks wrong, type `/coinwright refresh` and see what it prints in chat.
 If you get a red Lua error, copy the text of the error and share it.
@@ -189,6 +206,8 @@ Coinwright/                The addon folder (this goes into AddOns)
   Market/Rules.lua         Selling rules, fees, deposit, settings defaults
   Market/Advisor.lua       Labels: list / thin / vendor / disenchant / keep / craft
   Data/Disenchant.lua      Classic disenchanting odds by item level
+  Data/Goals.lua           Built-in gold goals and their prices (edit after a patch)
+  Goals/Goals.lua          Goal list, alts' gold, the fastest road, cheers and pop-ups
   UI/Theme.lua             Colours, fonts, scroll widgets
   UI/Widgets.lua           Leather button, item rows
   UI/Tooltip.lua           Item tooltip lines

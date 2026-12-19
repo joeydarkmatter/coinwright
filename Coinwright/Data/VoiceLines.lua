@@ -110,4 +110,21 @@ ns.VoiceLines = {
     notWritten = {
         { "That chapter's no' written yet. Soon, lad, soon.", "notWritten_1" },
     },
+    goals = {
+        { "Every dwarf needs somethin' tae save for. What's yours, lad?", "goals_1" },
+        { "Right, let's count what ye've got and what ye still need.", "goals_2" },
+    },
+    goalAdded = {
+        { "A fine goal! I'll write it in the ledger and keep ye honest.", "goalAdded_1" },
+    },
+    goalHalf = {
+        { "Halfway there, lad! Keep that purse fillin'!", "goalHalf_1" },
+    },
+    goalReached = {
+        { "Ye've done it! Ye've got the gold! Off tae spend it, ye've earned it!", "goalReached_1" },
+        { "Ha ha! The coin's all there! Go on, treat yerself!", "goalReached_2" },
+    },
+    goalDone = {
+        { "Another goal in the bag! Och, I'm proud of ye, lad.", "goalDone_1" },
+    },
 }

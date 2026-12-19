@@ -33,20 +33,6 @@ local function Placeholder(def)
 end
 
 Placeholder({
-    id = "goals",
-    title = "Goals",
-    order = 30,
-    tooltip = "Coming in chapter III.",
-    heading = "Chapter III: Goals & Treasury",
-    flavor = "Every hero saves for something. Set a target and watch the coin pile grow.",
-    planned = {
-        "Gold goals for big milestones: your first mount, epic mount, respecs.",
-        "Progress across all your characters together.",
-        "Which alt and profession gets you there fastest.",
-    },
-})
-
-Placeholder({
     id = "travels",
     title = "Travels",
     order = 40,
