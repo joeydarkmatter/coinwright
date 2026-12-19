@@ -150,6 +150,7 @@ local DEFAULTS = {
         professionPanel = true,
         lastFullScan = 0,
         rules = {},   -- overrides of ns.Rules.DEFAULTS
+        fillPrice = true, -- suggest Coinwright's price in the sell screen
     },
     characters = {},
     prices = {},  -- [scope][itemID] = { m, p, q, t }

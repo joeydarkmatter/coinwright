@@ -49,11 +49,25 @@ function W.ItemRow(parent, width)
     row.icon:SetPoint("TOPLEFT", 2, -2)
     row.icon:SetPoint("BOTTOMRIGHT", -2, 2)
     row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    -- Right-click anywhere on the row runs row.onRightClick (if set).
+    local function OnMouseUp(_, button)
+        if button == "RightButton" and row.onRightClick and row.itemID then
+            row.onRightClick(row.itemID)
+        end
+    end
+    row:EnableMouse(true)
+    row:SetScript("OnMouseUp", OnMouseUp)
     holder:EnableMouse(true)
+    holder:SetScript("OnMouseUp", OnMouseUp)
     holder:SetScript("OnEnter", function(self)
         if row.itemID then
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetItemByID(row.itemID)
+            if row.onRightClick then
+                GameTooltip:AddLine(" ")
+                GameTooltip:AddLine(ns.Selling.CanSellHere() and "Right-click: put it in the Auction House sell screen"
+                    or "Right-click at the Auction House to put it up for sale", 0.6, 0.8, 1)
+            end
             GameTooltip:Show()
         end
     end)

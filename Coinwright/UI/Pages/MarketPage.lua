@@ -61,6 +61,9 @@ function page:Build(content, width)
     self.scanButton:SetPoint("TOPRIGHT", -4, -32)
 
     self.bagHeading = T.Heading(content, "Materials in Your Bags", width)
+    self.sellHint = T.Text(content, 11, "body", C.inkSoft)
+    self.sellHint:SetJustifyH("RIGHT")
+    self.sellHint:SetText("Right-click a row to sell it at the Auction House")
     self.bagEmpty = T.Text(content, 12, "body", C.inkSoft)
     self.bagEmpty:SetWidth(width - 10)
     self.bagRows = ns.Widgets.RowPool(content, width)
@@ -98,6 +101,8 @@ function page:Refresh(content, width)
     -- Materials in bags
     self.bagHeading:ClearAllPoints()
     self.bagHeading:SetPoint("TOPLEFT", content, "TOPLEFT", 4, y)
+    self.sellHint:ClearAllPoints()
+    self.sellHint:SetPoint("TOPRIGHT", content, "TOPRIGHT", -4, y - 5)
     y = y - 30
     self.bagRows:Reset()
     local bags = Advisor.ReviewBags()
@@ -119,6 +124,7 @@ function page:Refresh(content, width)
             row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, y)
             row:SetItem(entry.itemID)
             row.title:SetText(string.format("%s  x%d", ns.Items.GetName(entry.itemID), entry.count))
+            row.onRightClick = ns.Selling.PutUpForSale
             row.value:SetText(Rules.Badge(a.label) .. "  " .. ns.FormatMoney(math.floor(entry.total)))
             row.detail:SetText(a.reason or "")
             y = y - ROW_STEP
@@ -169,6 +175,7 @@ function page:Refresh(content, width)
             row:ClearAllPoints()
             row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, y)
             row:SetItem(entry.recipe.o)
+            row.onRightClick = ns.Selling.PutUpForSale
             row.title:SetText(entry.recipe.n or ns.Items.GetName(entry.recipe.o))
             row.value:SetText(Rules.Badge(eval.label) .. "  " .. Advisor.FormatProfit(eval.profit))
             if eval.profit then

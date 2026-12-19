@@ -36,7 +36,7 @@ end
 UIParent, Minimap, GameTooltip = NewWidget(), NewWidget(), NewWidget()
 UISpecialFrames, SlashCmdList = {}, {}
 C_Timer = { After = function(d, fn) if d < 60 then fn() end end }
-C_AddOns = { GetAddOnMetadata = function() return "0.3.0" end,
+C_AddOns = { GetAddOnMetadata = function() return "0.3.1" end,
     GetNumAddOns = function() return 2 end,
     GetAddOnInfo = function(i) return ({ "Coinwright", "Details" })[i], "x" end,
     IsAddOnLoaded = function() return true end }
@@ -102,6 +102,13 @@ GetMerchantNumItems = function() return 1 end
 GetMerchantItemID = function() return 3371 end
 GetMerchantItemInfo = function() return "Empty Vial", 1, 20, 1, -1, true, true, false end
 AuctionHouseFrame = NewWidget()
+local posted
+AuctionHouseFrame.SetPostItem = function(_, loc) posted = loc end
+AuctionHouseFrame.CommoditiesSellFrame = NewWidget()
+AuctionHouseFrame.CommoditiesSellFrame._shown = true
+local priceSet
+AuctionHouseFrame.CommoditiesSellFrame.PriceInput = { SetAmount = function(_, v) priceSet = v end }
+ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag = bag, slot = slot } end }
 ProfessionsFrame = NewWidget(); ProfessionsFrame._shown = true
 SOUNDKIT = {}
 PlaySound = noop
@@ -239,7 +246,14 @@ NS.ProfessionPanel.Refresh()
 local tip = NewWidget()
 tooltipHook(GameTooltip, { id = 2447 })
 tooltipHook(GameTooltip, { id = 6948 })
+-- right-click to sell
+assert(NS.Selling.PutUpForSale(2447), "put up for sale")
+assert(posted and posted.bag == 0 and posted.slot == 1, "bag location")
+print("suggested price", priceSet)
+assert(priceSet and priceSet > 0)
+assert(not NS.Selling.PutUpForSale(2455), "not in bags")
 ev(frames[1], "AUCTION_HOUSE_CLOSED")
+assert(not NS.Selling.PutUpForSale(2447), "AH closed")
 ev(frames[1], "GET_ITEM_INFO_RECEIVED")
 SlashCmdList.COINWRIGHT("tooltip")
 SlashCmdList.COINWRIGHT("market")

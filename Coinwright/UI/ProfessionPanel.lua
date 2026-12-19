@@ -105,6 +105,7 @@ function Panel.Refresh()
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", f.content, "TOPLEFT", 0, y)
         row:SetItem(entry.recipe.o)
+        row.onRightClick = ns.Selling.PutUpForSale
         row.title:SetText(entry.recipe.n or "?")
         row.value:SetText(ns.Rules.Badge(eval.label) .. " " .. Advisor.FormatProfit(eval.profit))
         if eval.skill and eval.label ~= "list" then
@@ -120,6 +121,7 @@ function Panel.Refresh()
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", f.content, "TOPLEFT", 0, 0)
         row.itemID = nil
+        row.onRightClick = nil
         row.icon:SetTexture("Interface\\Icons\\INV_Misc_Book_09")
         row.title:SetText("Reading your recipes...")
         row.value:SetText("")

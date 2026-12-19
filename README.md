@@ -38,6 +38,11 @@ make gold with your professions, shown as an old parchment scroll.
   Profit counts the 5% cut (15% at the goblin auction houses), the listing deposit
   you lose when an auction expires, and a 1 copper undercut. Crafts earning under
   5g per batch of 5 are hidden. Every number can be changed on the **Settings** tab.
+- **Right-click to sell.** With the Auction House open, right-click an item in
+  Coinwright's Market list or profession panel. It's placed in the Auction House
+  sell screen, and for materials Coinwright fills in its suggested price (1 copper
+  under the cheapest listing). You still pick the quantity and press **Post**
+  yourself. Blizzard's rules require one click per post.
 - **Mastercraft friendly.** If you use the Mastercraft addon, Coinwright leaves
   levelling advice to it and sticks to gold (you can switch this off in Settings).
 - **Tooltips** show the Auction House price, what you'd keep after fees, and the label.
@@ -125,6 +130,9 @@ Selling rules:
 12. Check the Market tab: crafts show a label and a reason, and *Show all* reveals
     the hidden ones. Bag items show Craft it, Keep, Disenchant, List it or Vendor it.
 13. Change a number on the **Settings** tab and watch the labels change.
+
+14. At the Auction House, right-click a "List it" row on the Market tab. The item
+    should appear in the sell screen with a price filled in.
 
 If something looks wrong, type `/coinwright refresh` and see what it prints in chat.
 If you get a red Lua error, copy the text of the error and share it.
