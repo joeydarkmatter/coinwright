@@ -53,8 +53,8 @@ local function Finish()
     end
     buckets = nil
     Scanner.state = "idle"
-    ns.Prices.StoreScan(entries, auctions)
-    local info = ns.Prices.GetScanInfo()
+    ns.Prices.StoreScan(entries, auctions, Scanner.scope)
+    local info = ns.db.scans[Scanner.scope]
     ns.Print(string.format("Scan complete: %d auctions, %d different items priced.", auctions, info and info.items or 0))
     ns.Fire("SCAN_STATE")
 end
@@ -88,6 +88,7 @@ function Scanner.Start()
     end
     Scanner.state = "waiting"
     Scanner.progress = 0
+    Scanner.scope = ns.Prices.GetScope(ns.Prices.IsAtNeutralAuctionHouse())
     ns.db.settings.lastFullScan = time()
     ns.Print("Scanning the Auction House... this can take up to a minute.")
     AH.ReplicateItems()

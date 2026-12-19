@@ -14,6 +14,7 @@
     "SCAN_STATE"          an Auction House scan started, progressed or ended
     "AH_OPENED"           the Auction House window opened
     "ITEMS_LOADED"        item names finished loading from the server
+    "RULES_CHANGED"       a selling rule or option was changed
 ]]
 
 local ADDON_NAME, ns = ...
@@ -148,11 +149,13 @@ local DEFAULTS = {
         tooltip = true,
         professionPanel = true,
         lastFullScan = 0,
+        rules = {},   -- overrides of ns.Rules.DEFAULTS
     },
     characters = {},
     prices = {},  -- [scope][itemID] = { m, p, q, t }
     scans = {},   -- [scope] = { t, items, auctions }
     vendor = {},  -- [itemID] = copper
+    sales = {},   -- [itemID] = { s = sold, e = expired }
 }
 
 local function ApplyDefaults(target, source)

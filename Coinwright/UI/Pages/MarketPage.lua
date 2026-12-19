@@ -17,7 +17,8 @@ local page = {
     tooltip = "Auction House prices, craft-or-sell advice and your best crafts.",
 }
 
-local MAX_BAG_ROWS = 12
+local Rules = ns.Rules
+local MAX_BAG_ROWS = 14
 local MAX_CRAFT_ROWS = 15
 local ROW_STEP = 44
 
@@ -64,14 +65,23 @@ function page:Build(content, width)
     self.bagEmpty:SetWidth(width - 10)
     self.bagRows = ns.Widgets.RowPool(content, width)
 
-    self.craftHeading = T.Heading(content, "Your Most Profitable Crafts", width)
+    self.craftHeading = T.Heading(content, "Crafts Worth Selling", width)
+    self.showAll = ns.Widgets.Button(content, "Show all", 110, function()
+        Rules.Set("showAllCrafts", not Rules.Get("showAllCrafts"))
+    end)
+    self.showAll.label:SetFont(T.fonts.title, 12, "")
+    self.showAll:SetHeight(22)
+    self.hiddenText = T.Text(content, 11, "body", C.inkSoft)
+    self.hiddenText:SetWidth(width - 10)
+    self.mastercraft = T.Text(content, 11, "body", C.inkSoft)
+    self.mastercraft:SetWidth(width - 10)
     self.craftEmpty = T.Text(content, 12, "body", C.inkSoft)
     self.craftEmpty:SetWidth(width - 10)
     self.craftRows = ns.Widgets.RowPool(content, width)
 
     self.note = T.Text(content, 10, "body", C.inkSoft)
     self.note:SetWidth(width - 10)
-    self.note:SetText("Profit is after the Auction House's 5% cut. Materials are priced at the cheaper of the Auction House or a vendor you have visited. Hover an icon to see the item.")
+    self.note:SetText("Prices assume you undercut the cheapest listing, pay the 5% cut, and lose a deposit when a listing expires. Materials cost the cheaper of the Auction House or a vendor you have visited. Change the rules on the Settings tab. Hover an icon to see the item.")
 end
 
 function page:UpdateScanStatus()
@@ -103,23 +113,14 @@ function page:Refresh(content, width)
         self.bagEmpty:Hide()
         for i = 1, math.min(#bags, MAX_BAG_ROWS) do
             local entry = bags[i]
-            local use = entry.use
+            local a = entry.advice
             local row = self.bagRows:Next()
             row:ClearAllPoints()
             row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, y)
             row:SetItem(entry.itemID)
             row.title:SetText(string.format("%s  x%d", ns.Items.GetName(entry.itemID), entry.count))
-            row.value:SetText(ns.FormatMoney(math.floor(entry.total)))
-            if use.verdict == "craft" then
-                local extra = use.raw and (use.best.perUnit - use.raw) * entry.count
-                row.detail:SetText(string.format("|cff1f6b12Craft %s|r%s%s", use.best.name,
-                    use.best.key ~= ns.currentKey and (" on " .. use.best.crafter) or "",
-                    extra and ("  (" .. Advisor.FormatProfit(extra) .. " more than selling raw)") or ""))
-            elseif use.verdict == "sell" then
-                row.detail:SetText("|cff6b4a12Sell raw|r" .. (use.best and ("  (crafting " .. use.best.name .. " earns less)") or ""))
-            else
-                row.detail:SetText("No price yet. Scan the Auction House.")
-            end
+            row.value:SetText(Rules.Badge(a.label) .. "  " .. ns.FormatMoney(math.floor(entry.total)))
+            row.detail:SetText(a.reason or "")
             y = y - ROW_STEP
         end
         y = y - 6
@@ -130,11 +131,33 @@ function page:Refresh(content, width)
     self.craftHeading:SetPoint("TOPLEFT", content, "TOPLEFT", 4, y)
     y = y - 30
     self.craftRows:Reset()
-    local crafts = Advisor.RankRecipes()
+    local showAll = Rules.Get("showAllCrafts")
+    local crafts, hidden = Advisor.RankRecipes(nil, showAll)
+    self.showAll:ClearAllPoints()
+    self.showAll:SetPoint("TOPRIGHT", content, "TOPRIGHT", -4, y + 28)
+    self.showAll.label:SetText(showAll and "Worthwhile only" or "Show all")
+    self.showAll:SetShown(hidden > 0 or showAll)
+
+    if not Rules.GiveSkillAdvice() then
+        self.mastercraft:ClearAllPoints()
+        self.mastercraft:SetPoint("TOPLEFT", content, "TOPLEFT", 8, y)
+        self.mastercraft:SetText("Mastercraft is guiding your levelling, so Coinwright sticks to the gold side.")
+        self.mastercraft:Show()
+        y = y - self.mastercraft:GetStringHeight() - 8
+    else
+        self.mastercraft:Hide()
+    end
+
     if #crafts == 0 then
         self.craftEmpty:ClearAllPoints()
         self.craftEmpty:SetPoint("TOPLEFT", content, "TOPLEFT", 8, y)
-        self.craftEmpty:SetText("Open each of your profession windows once so Coinwright can copy your recipes.")
+        if not ns.Recipes.HasAny() then
+            self.craftEmpty:SetText("Open each of your profession windows once so Coinwright can copy your recipes.")
+        elseif hidden > 0 then
+            self.craftEmpty:SetText(string.format("None of your %d crafts pass the selling rules right now. Press Show all to see them anyway.", hidden))
+        else
+            self.craftEmpty:SetText("No prices for your crafts yet. Scan the Auction House.")
+        end
         self.craftEmpty:Show()
         y = y - self.craftEmpty:GetStringHeight() - 14
     else
@@ -147,19 +170,26 @@ function page:Refresh(content, width)
             row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, y)
             row:SetItem(entry.recipe.o)
             row.title:SetText(entry.recipe.n or ns.Items.GetName(entry.recipe.o))
-            row.value:SetText(Advisor.FormatProfit(eval.profit))
+            row.value:SetText(Rules.Badge(eval.label) .. "  " .. Advisor.FormatProfit(eval.profit))
             if eval.profit then
-                row.detail:SetText(string.format("Costs %s, sells for %s%s%s", ns.FormatMoney(math.floor(eval.cost)),
-                    ns.FormatMoney(math.floor(eval.value)), eval.valueSource == "vendor" and " to a vendor" or "",
-                    eval.listed and string.format(", %d listed", eval.listed) or ""))
-            elseif #eval.missing > 0 then
-                row.detail:SetText(string.format("No price for %s yet.", ns.Items.GetName(eval.missing[1])))
+                row.detail:SetText(string.format("Costs %s, you keep %s. %s", ns.FormatMoney(math.floor(eval.cost)),
+                    ns.FormatMoney(math.floor(eval.value)), eval.reason or ""))
             else
-                row.detail:SetText("No price for what it makes yet.")
+                row.detail:SetText(eval.reason or "")
             end
             y = y - ROW_STEP
         end
         y = y - 6
+    end
+    if hidden > 0 and not showAll and #crafts > 0 then
+        self.hiddenText:ClearAllPoints()
+        self.hiddenText:SetPoint("TOPLEFT", content, "TOPLEFT", 8, y)
+        self.hiddenText:SetText(string.format("%d more crafts hidden: thin, losing gold, or under %dg per batch of %d.",
+            hidden, Rules.Get("batchGold"), Rules.Get("batchSize")))
+        self.hiddenText:Show()
+        y = y - self.hiddenText:GetStringHeight() - 10
+    else
+        self.hiddenText:Hide()
     end
 
     self.note:ClearAllPoints()
@@ -180,7 +210,7 @@ local function QueueRefresh()
         if ns.Journal.currentPage == "market" then ns.Journal.Refresh() end
     end)
 end
-for _, message in ipairs({ "PRICES_UPDATED", "RECIPES_UPDATED", "ITEMS_LOADED" }) do
+for _, message in ipairs({ "PRICES_UPDATED", "RECIPES_UPDATED", "ITEMS_LOADED", "RULES_CHANGED" }) do
     ns.On(message, QueueRefresh)
 end
 ns.RegisterEvent("BAG_UPDATE_DELAYED", QueueRefresh)

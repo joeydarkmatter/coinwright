@@ -7,11 +7,6 @@
 local _, ns = ...
 local Advisor = ns.Advisor
 
-local cache = {}
-local function ClearCache() cache = {} end
-ns.On("PRICES_UPDATED", ClearCache)
-ns.On("RECIPES_UPDATED", ClearCache)
-
 local GOLD = { 0.83, 0.63, 0.09 }
 
 local function AddLines(tooltip, itemID)
@@ -20,32 +15,26 @@ local function AddLines(tooltip, itemID)
 
     local market, lowest, qty, stamp = ns.Prices.GetAuction(itemID)
     local vendorBuy = ns.Prices.GetVendorBuy(itemID)
-    local use = cache[itemID]
-    if use == nil then
-        use = Advisor.BestUse(itemID)
-        cache[itemID] = use
-    end
-    if not market and not vendorBuy and not use.best then return end
+    local advice = Advisor.ClassifyItem(itemID)
+    if not market and not vendorBuy and advice.label == "unknown" then return end
 
     tooltip:AddLine(" ")
-    tooltip:AddLine("Coinwright", GOLD[1], GOLD[2], GOLD[3])
+    tooltip:AddDoubleLine("Coinwright", ns.Rules.Badge(advice.label), GOLD[1], GOLD[2], GOLD[3])
     if market then
         tooltip:AddDoubleLine("Auction House (each)", ns.FormatMoney(market), 1, 1, 1, 1, 1, 1)
         if lowest and lowest < market then
             tooltip:AddDoubleLine("  lowest listing", ns.FormatMoney(lowest), 0.7, 0.7, 0.7, 0.8, 0.8, 0.8)
         end
         tooltip:AddDoubleLine("  " .. (qty or 0) .. " listed, prices from", Advisor.Age(stamp), 0.7, 0.7, 0.7, 0.7, 0.7, 0.7)
+        if advice.raw then
+            tooltip:AddDoubleLine("  you keep after fees", ns.FormatMoney(math.floor(advice.raw)), 0.7, 0.7, 0.7, 1, 1, 1)
+        end
     end
     if vendorBuy then
-        tooltip:AddDoubleLine("Vendor sells it for", ns.FormatMoney(vendorBuy), 1, 1, 1, 1, 1, 1)
+        tooltip:AddDoubleLine("Vendor sells it for", ns.FormatMoney(math.floor(vendorBuy)), 1, 1, 1, 1, 1, 1)
     end
-    if use.best then
-        if use.verdict == "craft" then
-            tooltip:AddLine(string.format("Best use: craft %s (%s)", use.best.name, use.best.crafter), 0.3, 0.9, 0.3, true)
-            tooltip:AddDoubleLine("  worth per item crafted", ns.FormatMoney(math.max(0, math.floor(use.best.perUnit))), 0.7, 0.7, 0.7, 1, 1, 1)
-        elseif use.verdict == "sell" then
-            tooltip:AddLine(string.format("Best use: sell it raw (crafting %s earns less)", use.best.name), 1, 0.82, 0.3, true)
-        end
+    if advice.reason and advice.label ~= "unknown" then
+        tooltip:AddLine(advice.reason, 0.9, 0.85, 0.7, true)
     end
     tooltip:Show()
 end

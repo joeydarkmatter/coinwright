@@ -36,24 +36,35 @@ end
 UIParent, Minimap, GameTooltip = NewWidget(), NewWidget(), NewWidget()
 UISpecialFrames, SlashCmdList = {}, {}
 C_Timer = { After = function(d, fn) if d < 60 then fn() end end }
-C_AddOns = { GetAddOnMetadata = function() return "0.2.0" end }
+C_AddOns = { GetAddOnMetadata = function() return "0.3.0" end,
+    GetNumAddOns = function() return 2 end,
+    GetAddOnInfo = function(i) return ({ "Coinwright", "Details" })[i], "x" end,
+    IsAddOnLoaded = function() return true end }
+GetSubZoneText = function() return "Valley of Strength" end
+GetMinimapZoneText = GetSubZoneText
+ERR_AUCTION_EXPIRED_S = "Your auction of %s has expired."
+ERR_AUCTION_SOLD_S = "A buyer has been found for your auction of %s."
 Enum = { ItemClass = { Tradegoods = 7 }, CraftingReagentType = { Basic = 1 }, TooltipDataType = { Item = 0 } }
 local tooltipHook
 TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) tooltipHook = fn end }
 ItemRefTooltip = NewWidget()
 local ITEMS = { [2447] = { "Peacebloom", 7, 5 }, [765] = { "Silverleaf", 7, 5 }, [3371] = { "Empty Vial", 7, 1 },
-    [118] = { "Minor Healing Potion", 0, 5 }, [2455] = { "Minor Mana Potion", 0, 5 }, [6948] = { "Hearthstone", 15, 0 } }
+    [118] = { "Minor Healing Potion", 0, 5 }, [2455] = { "Minor Mana Potion", 0, 5 }, [6948] = { "Hearthstone", 15, 0 },
+    [9999] = { "Green Boots", 4, 300, 2, 18 }, [10940] = { "Strange Dust", 7, 10 }, [10939] = { "Greater Magic Essence", 7, 100 } }
 C_Item = {
     GetItemNameByID = function(id) return ITEMS[id] and ITEMS[id][1] end,
     GetItemIconByID = function() return 134400 end,
-    GetItemInfo = function(id) local i = ITEMS[id]; if i then return i[1], nil, 1, 1, 1, "", "", 20, "", 134400, i[3] end end,
-    GetItemInfoInstant = function(id) local i = ITEMS[id]; if i then return id, "", "", "", 134400, i[2], 0 end end,
+    GetItemInfo = function(id) local i = ITEMS[id]; if i then return i[1], nil, i[4] or 1, i[5] or 1, 1, "", "", 20, "", 134400, i[3], i[2] end end,
+    GetItemInfoInstant = function(id)
+        if type(id) == "string" then for k, v in pairs(ITEMS) do if v[1] == id then id = k end end end
+        local i = ITEMS[id]; if i then return id, "", "", "", 134400, i[2], 0 end end,
+    GetItemQualityByID = function(id) return ITEMS[id] and ITEMS[id][4] or 1 end,
     RequestLoadItemDataByID = noop,
 }
 C_Container = {
     GetContainerNumSlots = function(bag) return bag == 0 and 4 or 0 end,
     GetContainerItemInfo = function(bag, slot)
-        local t = { { itemID = 2447, stackCount = 20 }, { itemID = 765, stackCount = 8 }, { itemID = 6948, stackCount = 1, isBound = true } }
+        local t = { { itemID = 2447, stackCount = 20 }, { itemID = 765, stackCount = 8 }, { itemID = 6948, stackCount = 1, isBound = true }, { itemID = 9999, stackCount = 1 } }
         return t[slot]
     end,
 }
@@ -75,7 +86,7 @@ C_TradeSkillUI = {
     end,
 }
 local AUCTIONS = { -- itemID, count, buyout
-    { 2447, 20, 2000 }, { 2447, 5, 750 }, { 765, 10, 1500 }, { 118, 1, 900 }, { 118, 5, 4000 }, { 2455, 1, 120 },
+    { 10940, 10, 30000 }, { 10939, 2, 40000 }, { 2447, 20, 40000 }, { 2447, 5, 12500 }, { 765, 10, 15000 }, { 118, 1, 90000 }, { 118, 5, 400000 }, { 2455, 1, 1200 },
 }
 C_AuctionHouse = {
     ReplicateItems = noop,
@@ -178,17 +189,51 @@ end
 assert(NS.Scanner.state == "idle", "scan finished")
 local market, lowest, qty = NS.Prices.GetAuction(2447)
 print("Peacebloom market/lowest/qty", market, lowest, qty)
-assert(lowest == 100 and qty == 25)
+assert(lowest == 2000 and qty == 25)
 assert(not NS.Scanner.CanStart(), "cooldown")
+assert(NS.Rules.Sells(118) == nil, "one scan is not proof")
+-- second scan
+CoinwrightDB.settings.lastFullScan = 0
+SlashCmdList.COINWRIGHT("scan")
+ev(frames[1], "REPLICATE_ITEM_LIST_UPDATE")
+for _, f in ipairs(frames) do
+    local up = f._scripts.OnUpdate
+    if up and f._shown then up(f) end
+end
+assert(NS.Prices.TimesSeen(118) == 2 and NS.Rules.Sells(118) == true, "two scans")
+print("deposit 118", NS.Rules.Deposit(118), "expected sale", NS.Rules.ExpectedSalePrice(118), "net", NS.Rules.NetSale(118))
 ev(frames[1], "COMMODITY_SEARCH_RESULTS_UPDATED", 765)
 print("Silverleaf after search", NS.Prices.GetAuction(765))
 
-for _, e in ipairs(NS.Advisor.RankRecipes()) do
-    print("craft", e.recipe.n, "cost", e.eval.cost, "value", e.eval.value, "profit", e.eval.profit)
+local shown, hidden = NS.Advisor.RankRecipes()
+for _, e in ipairs(NS.Advisor.RankRecipes(nil, true)) do
+    print("craft", e.recipe.n, "cost", e.eval.cost, "value", e.eval.value, "profit", e.eval.profit, e.eval.label, e.eval.reason, e.eval.skill and e.eval.skill.perPoint)
 end
+assert(#shown == 1 and hidden == 1, "filtering")
+assert(shown[1].eval.label == "list")
 for _, b in ipairs(NS.Advisor.ReviewBags()) do
-    print("bag", NS.Items.GetName(b.itemID), b.count, b.use.verdict, b.use.raw, b.use.best and b.use.best.name, b.use.best and b.use.best.perUnit)
+    print("bag", NS.Items.GetName(b.itemID), b.count, b.advice.label, b.advice.reason)
 end
+-- disenchanting needs an enchanter
+CoinwrightDB.characters["Ench-Forever"] = { name = "Ench", level = 30, professions = { { key = "Enchanting", name = "Enchanting" } } }
+NS.Advisor.ClearCache()
+local boots = NS.Advisor.ClassifyItem(9999)
+print("boots", boots.label, boots.reason)
+assert(boots.label == "disenchant")
+-- expiries push an item to vendor
+for _ = 1, 3 do ev(frames[1], "CHAT_MSG_SYSTEM", "Your auction of Minor Mana Potion has expired.") end
+assert(select(2, NS.Prices.GetSales(2455)) == 3, "expired count")
+assert(NS.Rules.Sells(2455) == false)
+ev(frames[1], "CHAT_MSG_SYSTEM", "A buyer has been found for your auction of Minor Mana Potion.")
+assert(select(2, NS.Prices.GetSales(2455)) == 0, "sale resets expiries")
+-- settings page
+NS.Journal.ShowPage("settings")
+NS.Rules.Set("minMargin", 25)
+assert(NS.Rules.Get("minMargin") == 25)
+NS.Rules.Set("showAllCrafts", true)
+NS.Journal.ShowPage("market")
+-- Mastercraft deferral
+assert(NS.Rules.GiveSkillAdvice() == true)
 NS.Journal.ShowPage("market")
 NS.ProfessionPanel.Refresh()
 local tip = NewWidget()

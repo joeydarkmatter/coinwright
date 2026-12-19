@@ -3,7 +3,7 @@
 *A Ledger of Coin & Craft* — a World of Warcraft: Forever addon that helps you
 make gold with your professions, shown as an old parchment scroll.
 
-## What it does today (Chapters I and II)
+## What it does today (Chapters I and II, with selling rules)
 
 - **Knows your character by itself.** Name, level, race, class, faction, gold
   and the zone you're in. Nothing to set up.
@@ -23,7 +23,24 @@ make gold with your professions, shown as an old parchment scroll.
 - **Craft or sell raw?** The **Market** tab lists the materials in your bags,
   what they're worth raw, and whether crafting them (on this character or an alt)
   earns more. It also lists your most profitable crafts.
-- **Tooltips** show the Auction House price, the vendor price and the best use of an item.
+- **Selling labels.** Every craft and every item in your bags gets one plain label:
+
+  | Label | Means |
+  | --- | --- |
+  | **List it** | At least 20% profit, at least 50s per item, keeps 1.5x the vendor price, and seen selling in 2+ scans |
+  | **Thin** | Profitable, but by too little: one undercut would wipe it out |
+  | **Not worth it** | Under 5% profit or a loss (hidden unless you press *Show all*) |
+  | **Craft it** | This material earns more crafted (on you or an alt) than sold raw |
+  | **Keep (skill-up)** | Needed for one of your cheapest skill-up recipes |
+  | **Disenchant** | Its enchanting materials are worth 10%+ more than selling it (says which alt to send it to) |
+  | **Vendor it** | The Auction House pays less than 1.5x the vendor, or it has expired 3 times for you |
+
+  Profit counts the 5% cut (15% at the goblin auction houses), the listing deposit
+  you lose when an auction expires, and a 1 copper undercut. Crafts earning under
+  5g per batch of 5 are hidden. Every number can be changed on the **Settings** tab.
+- **Mastercraft friendly.** If you use the Mastercraft addon, Coinwright leaves
+  levelling advice to it and sticks to gold (you can switch this off in Settings).
+- **Tooltips** show the Auction House price, what you'd keep after fees, and the label.
 - **Profession window panel**: a **Coinwright** bookmark on your profession window
   opens a list of that profession's recipes, ranked by profit.
 - **Scroll-style journal**, a **minimap button**, and the **/coinwright** command.
@@ -101,6 +118,14 @@ Chapter II:
 10. Visit a trade-supplies vendor, then check that vendor-bought materials
     (like Empty Vial) show a price.
 
+Selling rules:
+
+11. Scan the Auction House twice, at least 15 minutes apart. Items need to be seen
+    in two scans before they can earn **List it**.
+12. Check the Market tab: crafts show a label and a reason, and *Show all* reveals
+    the hidden ones. Bag items show Craft it, Keep, Disenchant, List it or Vendor it.
+13. Change a number on the **Settings** tab and watch the labels change.
+
 If something looks wrong, type `/coinwright refresh` and see what it prints in chat.
 If you get a red Lua error, copy the text of the error and share it.
 
@@ -129,7 +154,9 @@ Coinwright/                The addon folder (this goes into AddOns)
   Market/Prices.lua        Price book: AH scans, AH searches, vendor prices
   Market/Scanner.lua       Full Auction House scan (replicate, 15 min limit)
   Market/Recipes.lua       Copies known recipes from the profession window
-  Market/Advisor.lua       Craft cost, profit, craft-or-sell-raw decisions
+  Market/Rules.lua         Selling rules, fees, deposit, settings defaults
+  Market/Advisor.lua       Labels: list / thin / vendor / disenchant / keep / craft
+  Data/Disenchant.lua      Classic disenchanting odds by item level
   UI/Theme.lua             Colours, fonts, scroll widgets
   UI/Widgets.lua           Leather button, item rows
   UI/Tooltip.lua           Item tooltip lines

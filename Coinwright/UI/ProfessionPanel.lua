@@ -98,7 +98,7 @@ function Panel.Refresh()
 
     f.rows:Reset()
     local y = 0
-    local list = skillLine and Advisor.RankRecipes(skillLine) or {}
+    local list = skillLine and Advisor.RankRecipes(skillLine, true) or {}
     for i = 1, math.min(#list, MAX_ROWS) do
         local entry, eval = list[i], list[i].eval
         local row = f.rows:Next()
@@ -106,13 +106,12 @@ function Panel.Refresh()
         row:SetPoint("TOPLEFT", f.content, "TOPLEFT", 0, y)
         row:SetItem(entry.recipe.o)
         row.title:SetText(entry.recipe.n or "?")
-        row.value:SetText(Advisor.FormatProfit(eval.profit))
-        if eval.profit then
-            row.detail:SetText("Cost " .. ns.FormatMoney(math.floor(eval.cost)) .. ", sells " .. ns.FormatMoney(math.floor(eval.value)))
-        elseif #eval.missing > 0 then
-            row.detail:SetText("No price: " .. ns.Items.GetName(eval.missing[1]))
+        row.value:SetText(ns.Rules.Badge(eval.label) .. " " .. Advisor.FormatProfit(eval.profit))
+        if eval.skill and eval.label ~= "list" then
+            row.detail:SetText(string.format("%s: %s per skill point%s", ns.Rules.Badge("skill"),
+                ns.FormatMoney(math.floor(eval.skill.perPoint)), eval.skill.chance < 1 and " (yellow: not every craft gives one)" or ""))
         else
-            row.detail:SetText("No price for the result yet")
+            row.detail:SetText(eval.reason or "")
         end
         y = y - ROW_STEP
     end

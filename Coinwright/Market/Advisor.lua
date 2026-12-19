@@ -1,86 +1,120 @@
 --[[
   Coinwright - The Advisor
-  Turns prices and recipes into plain answers:
-    * What does a craft cost, what does it sell for, what is the profit?
-    * For a material: is it worth more sold raw, or crafted into something?
+  Turns prices, recipes and the selling rules into plain answers:
+    * Crafts:  List it / Thin / Not worth it, plus Craft for skill
+    * Items:   Keep (skill-up) / Craft it / Disenchant / List it / Vendor it
 ]]
 
 local _, ns = ...
 local Prices = ns.Prices
+local Rules = ns.Rules
 
 local Advisor = {}
 ns.Advisor = Advisor
 
--- Crafting must beat selling raw by this much to be recommended,
--- because crafting takes time and the market can move.
-Advisor.MARGIN = 0.10
+local cache = {}
+local function ClearCache() cache = {} end
+ns.On("PRICES_UPDATED", ClearCache)
+ns.On("RECIPES_UPDATED", ClearCache)
+ns.On("RULES_CHANGED", ClearCache)
+Advisor.ClearCache = ClearCache
 
--- Full breakdown of one recipe.
--- Returns { cost, value, profit, missing = {itemIDs}, listed, valueSource }
+local function Money(c) return ns.FormatMoney(math.floor((c or 0) + 0.5)) end
+
+---------------------------------------------------------------------------
+-- Crafts
+---------------------------------------------------------------------------
+
+-- Full breakdown of one recipe:
+-- { cost, value, valueEach, profit, profitEach, margin, missing, listed,
+--   valueSource, label, reason, skill = { perPoint } }
 function Advisor.EvaluateRecipe(recipe)
-    local result = { cost = 0, missing = {} }
+    local r = { cost = 0, missing = {} }
     for itemID, count in pairs(recipe.r or {}) do
         local price = Prices.GetCost(itemID)
         if price then
-            result.cost = result.cost + price * count
+            r.cost = r.cost + price * count
         else
-            table.insert(result.missing, itemID)
+            table.insert(r.missing, itemID)
         end
     end
-    local value, source = Prices.GetSaleValue(recipe.o)
-    if value then
-        result.value = value * (recipe.q or 1)
-        result.valueSource = source
-        if #result.missing == 0 then
-            result.profit = result.value - result.cost
+    local qty = recipe.q or 1
+    local each, source = Rules.NetSale(recipe.o)
+    if each then
+        r.valueEach, r.valueSource = each, source
+        r.value = each * qty
+        if #r.missing == 0 then
+            r.profit = r.value - r.cost
+            r.profitEach = r.profit / qty
+            r.margin = r.cost > 0 and (r.profit / r.cost * 100) or 100
         end
     end
-    result.listed = select(3, Prices.GetAuction(recipe.o))
-    return result
+    r.listed = select(3, Prices.GetAuction(recipe.o))
+    Advisor.ClassifyCraft(recipe, r)
+    return r
 end
 
--- Best way to use one unit of a material, checking every recipe known by
--- any of your characters. Returns:
---   { raw = sale value raw, best = { name, crafter, perUnit, recipe }, verdict = "craft" | "sell" | "unknown" }
--- perUnit is what each unit of this material earns when crafted, after
--- paying for the other materials.
-function Advisor.BestUse(itemID)
-    local answer = { raw = Prices.GetSaleValue(itemID) }
-    local best
-    for _, entry in ipairs(ns.Recipes.All()) do
-        local recipe = entry.recipe
-        local need = recipe.r and recipe.r[itemID]
-        if need then
-            local eval = Advisor.EvaluateRecipe(recipe)
-            if eval.profit or (eval.value and #eval.missing == 1 and eval.missing[1] == itemID) then
-                local ownCost = (Prices.GetCost(itemID) or 0) * need
-                local others = eval.cost - (eval.missing[1] == itemID and 0 or ownCost)
-                local perUnit = (eval.value - others) / need
-                if not best or perUnit > best.perUnit then
-                    best = { name = recipe.n, crafter = entry.char.name, key = entry.key, perUnit = perUnit, recipe = recipe }
-                end
-            end
-        end
-    end
-    answer.best = best
-    if best and (not answer.raw or best.perUnit > answer.raw * (1 + Advisor.MARGIN)) and best.perUnit > 0 then
-        answer.verdict = "craft"
-    elseif answer.raw then
-        answer.verdict = "sell"
+-- Applies rules 1-3 and 6 to an evaluated recipe.
+function Advisor.ClassifyCraft(recipe, r)
+    if not r.profit then
+        r.label = "unknown"
+        r.reason = #r.missing > 0 and ("No price for " .. ns.Items.GetName(r.missing[1]) .. " yet.") or "No price for what it makes yet."
     else
-        answer.verdict = "unknown"
+        local vendor = ns.Items.GetVendorSellPrice(recipe.o) or 0
+        local beatsVendor = r.valueEach >= vendor * Rules.Get("vendorMultiple")
+        local sells = Rules.Sells(recipe.o)
+        local bigEnough = r.profitEach >= Rules.Get("minProfit")
+        if r.valueSource == "vendor" then
+            r.label = r.profit > 0 and "vendor" or "skip"
+            r.reason = "Only sells to a vendor."
+        elseif r.margin >= Rules.Get("minMargin") and bigEnough and beatsVendor and sells then
+            r.label = "list"
+            r.reason = string.format("%d%% margin, %s profit each.", math.floor(r.margin), Money(r.profitEach))
+        elseif r.profit > 0 and r.margin >= Rules.Get("thinMargin") then
+            r.label = "thin"
+            if sells == false then
+                r.reason = "Your listings keep expiring."
+            elseif r.margin < Rules.Get("minMargin") then
+                r.reason = string.format("Only %d%% margin: one undercut wipes it out.", math.floor(r.margin))
+            elseif not bigEnough then
+                r.reason = string.format("Only %s profit each.", Money(r.profitEach))
+            elseif not beatsVendor then
+                r.reason = "Barely beats the vendor price."
+            else
+                r.reason = "Seen in only one scan so far; scan again later to confirm it sells."
+            end
+        else
+            r.label = "skip"
+            r.reason = r.profit > 0 and string.format("Only %d%% margin.", math.floor(r.margin)) or "Loses gold."
+        end
     end
-    return answer
+
+    -- Rule 6: crafts that can still give a skill point (orange = 0, yellow = 1)
+    if recipe.d and recipe.d <= 1 and Rules.GiveSkillAdvice() and #r.missing == 0 then
+        local back = r.value or ((ns.Items.GetVendorSellPrice(recipe.o) or 0) * (recipe.q or 1))
+        local chance = recipe.d == 0 and 1 or 0.5
+        r.skill = { perPoint = math.max(0, r.cost - back) / chance, chance = chance }
+    end
+
+    r.batchProfit = (r.profit or 0) * Rules.Get("batchSize")
+    local batchGold = Rules.Get("batchGold")
+    r.hidden = (r.label ~= "list" and r.label ~= "thin")
+        or (batchGold > 0 and r.batchProfit < batchGold * 10000)
+    return r
 end
 
--- Your current character's recipes with their numbers, best profit first.
-function Advisor.RankRecipes(skillLine)
-    local list = {}
-    local key = ns.currentKey
-    for _, entry in ipairs(ns.Recipes.All(key)) do
+-- Your current character's recipes with their numbers, best first.
+-- includeHidden: also return crafts the rules say are not worth it.
+function Advisor.RankRecipes(skillLine, includeHidden)
+    local list, hidden = {}, 0
+    for _, entry in ipairs(ns.Recipes.All(ns.currentKey)) do
         if not skillLine or entry.skillLine == skillLine then
             entry.eval = Advisor.EvaluateRecipe(entry.recipe)
-            table.insert(list, entry)
+            if includeHidden or not entry.eval.hidden then
+                table.insert(list, entry)
+            else
+                hidden = hidden + 1
+            end
         end
     end
     table.sort(list, function(a, b)
@@ -89,29 +123,187 @@ function Advisor.RankRecipes(skillLine)
         if pa or pb then return pa ~= nil end
         return (a.recipe.n or "") < (b.recipe.n or "")
     end)
-    return list
+    return list, hidden
 end
 
--- Materials in your bags worth talking about: things with a price or a use.
--- List of { itemID, count, use = BestUse(...) } sorted by total value.
+---------------------------------------------------------------------------
+-- Skill-up shopping list (rule 6): materials for the three cheapest
+-- skill-up recipes of each profession, on every character.
+---------------------------------------------------------------------------
+function Advisor.SkillUpNeeds()
+    if cache.skillNeeds then return cache.skillNeeds end
+    local needs = {}
+    if Rules.GiveSkillAdvice() and ns.db then
+        for _, rec in pairs(ns.db.characters) do
+            for _, book in pairs(rec.recipes or {}) do
+                local options = {}
+                for _, recipe in pairs(book) do
+                    if recipe.d and recipe.d <= 1 then
+                        local eval = Advisor.EvaluateRecipe(recipe)
+                        local perPoint = eval.skill and eval.skill.perPoint or math.huge
+                        table.insert(options, { recipe = recipe, perPoint = perPoint })
+                    end
+                end
+                table.sort(options, function(a, b) return a.perPoint < b.perPoint end)
+                for i = 1, math.min(3, #options) do
+                    for itemID in pairs(options[i].recipe.r or {}) do
+                        needs[itemID] = needs[itemID] or { name = options[i].recipe.n, crafter = rec.name }
+                    end
+                end
+            end
+        end
+    end
+    cache.skillNeeds = needs
+    return needs
+end
+
+---------------------------------------------------------------------------
+-- Disenchanting (rule 5)
+---------------------------------------------------------------------------
+local function FindEnchanter()
+    if not ns.db then return nil end
+    local current = ns.Character.GetCurrent()
+    local function Has(rec)
+        for _, prof in ipairs(rec and rec.professions or {}) do
+            if prof.key == "Enchanting" then return true end
+        end
+    end
+    if Has(current) then return current, ns.currentKey end
+    for key, rec in pairs(ns.db.characters) do
+        if Has(rec) then return rec, key end
+    end
+end
+
+-- Expected value of disenchanting one of this item.
+-- Returns value, enchanter record, enchanter key.
+function Advisor.DisenchantValue(itemID)
+    local enchanter, enchanterKey = FindEnchanter()
+    if not enchanter then return nil end
+    local GetInfo = (C_Item and C_Item.GetItemInfo) or _G.GetItemInfo
+    if not GetInfo then return nil end
+    local _, _, quality, itemLevel, _, _, _, _, _, _, _, classID = GetInfo(itemID)
+    if classID ~= 2 and classID ~= 4 then return nil end -- weapons and armour only
+    local outcomes = ns.DisenchantData.GetOutcomes(quality, itemLevel, classID == 2)
+    if not outcomes then return nil end
+    local value, priced = 0, false
+    for _, o in ipairs(outcomes) do
+        local each = Rules.NetSale(o[1])
+        if each then
+            value = value + o[2] * o[3] * each
+            priced = true
+        end
+    end
+    if priced then return value, enchanter, enchanterKey end
+end
+
+---------------------------------------------------------------------------
+-- Best use of a material (craft vs sell raw), across all your characters
+---------------------------------------------------------------------------
+function Advisor.BestCraftUse(itemID)
+    local best
+    for _, entry in ipairs(ns.Recipes.All()) do
+        local recipe = entry.recipe
+        local need = recipe.r and recipe.r[itemID]
+        if need then
+            local eval = Advisor.EvaluateRecipe(recipe)
+            local onlyThisMissing = #eval.missing == 1 and eval.missing[1] == itemID
+            if eval.value and eval.valueSource == "ah" and (#eval.missing == 0 or onlyThisMissing) then
+                local ownCost = onlyThisMissing and 0 or (Prices.GetCost(itemID) or 0) * need
+                local perUnit = (eval.value - (eval.cost - ownCost)) / need
+                if not best or perUnit > best.perUnit then
+                    best = { name = recipe.n, crafter = entry.char.name, key = entry.key, perUnit = perUnit, recipe = recipe }
+                end
+            end
+        end
+    end
+    return best
+end
+
+---------------------------------------------------------------------------
+-- One verdict per item in your bags (or on a tooltip)
+-- Returns { label, reason, each = best value per item, raw, vendor, best, de }
+---------------------------------------------------------------------------
+function Advisor.ClassifyItem(itemID)
+    local cached = cache[itemID]
+    if cached then return cached end
+
+    local a = {}
+    a.raw = select(1, Prices.GetAuction(itemID)) and Rules.NetSale(itemID) or nil
+    a.vendor = ns.Items.GetVendorSellPrice(itemID)
+    a.best = Advisor.BestCraftUse(itemID)
+    local enchanterKey
+    a.de, a.enchanter, enchanterKey = Advisor.DisenchantValue(itemID)
+    local need = Advisor.SkillUpNeeds()[itemID]
+
+    local sellValue = math.max(a.raw or 0, a.vendor or 0)
+    local craftWins = a.best and a.best.perUnit > 0
+        and a.best.perUnit >= sellValue * (1 + Rules.Get("minMargin") / 100)
+    local deWins = a.de and a.de >= sellValue * (1 + Rules.Get("deMargin") / 100)
+    local sells = Rules.Sells(itemID)
+    local listWorthy = a.raw and a.raw >= (a.vendor or 0) * Rules.Get("vendorMultiple") and sells ~= false
+
+    if craftWins then
+        a.label = "craft"
+        local where = a.best.key ~= ns.currentKey and (" on " .. a.best.crafter) or ""
+        a.reason = string.format("Craft %s%s: worth %s each instead of %s.", a.best.name, where, Money(a.best.perUnit), Money(sellValue))
+        a.each = a.best.perUnit
+    elseif need then
+        a.label = "keep"
+        a.reason = string.format("Keep it: %s can use it to gain skill crafting %s.", need.crafter, need.name)
+        a.each = sellValue
+    elseif deWins then
+        a.label = "disenchant"
+        local who = enchanterKey ~= ns.currentKey and a.enchanter.name
+        a.reason = who and string.format("Send to %s to disenchant: about %s in materials.", who, Money(a.de))
+            or string.format("Disenchant it: about %s in materials.", Money(a.de))
+        a.each = a.de
+    elseif listWorthy then
+        a.label = "sell"
+        a.reason = string.format("Sell raw: you keep about %s each after fees.", Money(a.raw))
+        if sells == nil then a.reason = a.reason .. " Seen in one scan so far." end
+        a.each = a.raw
+    elseif a.vendor then
+        a.label = "vendor"
+        if sells == false then
+            a.reason = "Your auctions of this keep expiring. Sell it to a vendor."
+        elseif a.raw then
+            a.reason = string.format("Not worth the Auction House: you would keep %s vs %s from a vendor.", Money(a.raw), Money(a.vendor))
+        else
+            a.reason = string.format("A vendor pays %s each.", Money(a.vendor))
+        end
+        a.each = a.vendor
+    else
+        a.label = "unknown"
+        a.reason = "No price yet. Scan the Auction House."
+        a.each = 0
+    end
+    cache[itemID] = a
+    return a
+end
+
+-- Items in your bags worth talking about, sorted by total value.
 function Advisor.ReviewBags()
     local list = {}
     local used = {}
     for _, entry in ipairs(ns.Recipes.All()) do
         for itemID in pairs(entry.recipe.r or {}) do used[itemID] = true end
     end
+    local GetQuality = C_Item and C_Item.GetItemQualityByID
     for itemID, count in pairs(ns.Items.ReadBags()) do
-        if used[itemID] or (ns.Items.IsTradeGood(itemID) and Prices.GetAuction(itemID)) then
-            local use = Advisor.BestUse(itemID)
-            local each = math.max(use.raw or 0, use.best and use.best.perUnit or 0)
-            table.insert(list, { itemID = itemID, count = count, use = use, total = each * count })
+        local quality = GetQuality and GetQuality(itemID)
+        if quality ~= 0 and (used[itemID] or ns.Items.IsTradeGood(itemID) or Prices.GetAuction(itemID)
+            or (quality and quality >= 2 and Advisor.DisenchantValue(itemID))) then
+            local a = Advisor.ClassifyItem(itemID)
+            table.insert(list, { itemID = itemID, count = count, advice = a, total = (a.each or 0) * count })
         end
     end
     table.sort(list, function(a, b) return a.total > b.total end)
     return list
 end
 
--- Short coloured money text with a sign, e.g. "+1g 20s" in green.
+---------------------------------------------------------------------------
+-- Formatting
+---------------------------------------------------------------------------
 function Advisor.FormatProfit(copper)
     if not copper then return "|cff8a7a60unknown|r" end
     local text = ns.FormatMoney(math.abs(math.floor(copper + 0.5)))
@@ -121,7 +313,6 @@ function Advisor.FormatProfit(copper)
     return "|cff8c1a10-" .. text .. "|r"
 end
 
--- How old a timestamp is, in words.
 function Advisor.Age(stamp)
     if not stamp then return "never" end
     local diff = time() - stamp

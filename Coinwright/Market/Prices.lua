@@ -4,8 +4,10 @@
   search for at the Auction House) and vendor prices (learned whenever
   you open a merchant).
 
-  CoinwrightDB.prices[scope][itemID] = { m = lowest, p = market, q = quantity, t = time }
+  CoinwrightDB.prices[scope][itemID] = { m = lowest, p = market, q = quantity, t = time,
+                                         n = scans it has been seen in, h = recent history }
   CoinwrightDB.vendor[itemID]        = copper per item when bought from a vendor
+  CoinwrightDB.sales[itemID]         = { s = times sold, e = times expired } (your own auctions)
 
   "market" is the average of the cheapest 15% of listings, so a single
   odd cheap auction does not mislead you.
@@ -17,12 +19,21 @@ local Prices = {}
 ns.Prices = Prices
 
 Prices.AH_CUT = 0.05 -- the Auction House keeps 5% of each sale
+Prices.HISTORY = 5   -- scans remembered per item
 
--- Each faction has its own Auction House.
-function Prices.GetScope()
+-- Each faction has its own Auction House. The neutral goblin houses
+-- (Gadgetzan, Booty Bay, Everlook) share one, kept separately.
+function Prices.GetScope(neutral)
     local _, _, realm = ns.GetCharacterKey()
-    local faction = UnitFactionGroup("player") or "Neutral"
+    local faction = neutral and "Neutral" or UnitFactionGroup("player") or "Neutral"
     return realm .. "-" .. faction
+end
+
+local NEUTRAL_TOWNS = { ["Gadgetzan"] = true, ["Booty Bay"] = true, ["Everlook"] = true }
+function Prices.IsAtNeutralAuctionHouse()
+    local zone = GetSubZoneText and GetSubZoneText() or ""
+    local mini = GetMinimapZoneText and GetMinimapZoneText() or ""
+    return NEUTRAL_TOWNS[zone] or NEUTRAL_TOWNS[mini] or false
 end
 
 local function Book()
@@ -78,23 +89,96 @@ function Prices.Summarize(listings)
     return { m = math.floor(listings[1][1]), p = math.floor(sum / qty + 0.5), q = total, t = time() }
 end
 
--- Replaces the whole price book after a full scan.
-function Prices.StoreScan(entries, auctions)
-    local scope = Prices.GetScope()
-    ns.db.prices[scope] = entries
+-- Carries the old entry's history into a new one.
+local function Merge(old, new, countAsNewScan)
+    if not old then
+        new.n, new.h = 1, {}
+        return new
+    end
+    new.n = (old.n or 1) + (countAsNewScan and 1 or 0)
+    new.h = { { t = old.t, p = old.p, q = old.q } }
+    for i = 1, math.min(#(old.h or {}), Prices.HISTORY - 1) do
+        table.insert(new.h, old.h[i])
+    end
+    return new
+end
+
+-- Updates the price book after a full scan. Items not seen this time
+-- keep their old (now ageing) price.
+function Prices.StoreScan(entries, auctions, scope)
+    scope = scope or Prices.GetScope()
+    local book = ns.db.prices[scope] or {}
+    ns.db.prices[scope] = book
     local count = 0
-    for _ in pairs(entries) do count = count + 1 end
+    for itemID, entry in pairs(entries) do
+        book[itemID] = Merge(book[itemID], entry, true)
+        count = count + 1
+    end
     ns.db.scans[scope] = { t = time(), items = count, auctions = auctions }
     ns.Fire("PRICES_UPDATED")
 end
 
 function Prices.StoreOne(itemID, entry)
-    local book = Book()
+    local scope = Prices.GetScope(Prices.IsAtNeutralAuctionHouse())
+    if not ns.db then return end
+    ns.db.prices[scope] = ns.db.prices[scope] or {}
+    local book = ns.db.prices[scope]
     if book and itemID and entry then
-        book[itemID] = entry
+        local old = book[itemID]
+        -- a search more than an hour after the last sighting counts as a new sighting
+        book[itemID] = Merge(old, entry, old and old.t and (time() - old.t) > 3600)
         ns.Fire("PRICES_UPDATED", itemID)
     end
 end
+
+-- How many separate scans or searches have seen this item listed.
+function Prices.TimesSeen(itemID)
+    local book = Book()
+    local e = book and itemID and book[itemID]
+    return e and (e.n or 1) or 0
+end
+
+---------------------------------------------------------------------------
+-- Your own auctions: count sales and expiries from the system messages
+---------------------------------------------------------------------------
+local function ToPattern(format)
+    if not format then return nil end
+    local pattern = format:gsub("([%%%(%)%.%+%-%*%?%[%]%^%$])", "%%%1")
+    pattern = pattern:gsub("%%%%s", "(.+)"):gsub("%%%%d", "(%%d+)")
+    return "^" .. pattern .. "$"
+end
+
+local function ItemIDFromName(name)
+    if not name then return nil end
+    local link = name:match("|H(item:[^|]+)|h")
+    if link then return tonumber(link:match("item:(%d+)")) end
+    local GetInstant = (C_Item and C_Item.GetItemInfoInstant) or _G.GetItemInfoInstant
+    return GetInstant and GetInstant(name)
+end
+
+function Prices.GetSales(itemID)
+    local r = ns.db and itemID and ns.db.sales[itemID]
+    return r and r.s or 0, r and r.e or 0
+end
+
+local function Count(itemID, field)
+    if not itemID or not ns.db then return end
+    local r = ns.db.sales[itemID] or { s = 0, e = 0 }
+    r[field] = (r[field] or 0) + 1
+    if field == "s" then r.e = 0 end -- a sale shows it moves again
+    ns.db.sales[itemID] = r
+    ns.Fire("PRICES_UPDATED", itemID)
+end
+
+ns.RegisterEvent("CHAT_MSG_SYSTEM", function(_, message)
+    if type(message) ~= "string" then return end
+    local expired = ToPattern(_G.ERR_AUCTION_EXPIRED_S)
+    local sold = ToPattern(_G.ERR_AUCTION_SOLD_S)
+    local name = expired and message:match(expired)
+    if name then return Count(ItemIDFromName(name), "e") end
+    name = sold and message:match(sold)
+    if name then return Count(ItemIDFromName(name), "s") end
+end)
 
 function Prices.GetScanInfo()
     return ns.db and ns.db.scans[Prices.GetScope()]

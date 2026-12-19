@@ -18,6 +18,7 @@ ns.Journal = Journal
 
 local WIDTH, HEIGHT = 560, 600
 local CONTENT_INSET_X = 40
+local TAB_WIDTH = 82
 Journal.contentWidth = WIDTH - CONTENT_INSET_X * 2
 
 function Journal.RegisterPage(def)
@@ -50,11 +51,11 @@ end
 
 local function CreateTab(parent, page, index)
     local tab = CreateFrame("Button", nil, parent)
-    tab:SetSize(96, 28)
+    tab:SetSize(TAB_WIDTH, 28)
     tab.bg = tab:CreateTexture(nil, "BACKGROUND")
     tab.bg:SetAllPoints()
     tab.bg:SetTexture(T.media .. "Tab")
-    tab.label = T.Text(tab, 14, "title", T.colors.tabText)
+    tab.label = T.Text(tab, 13, "title", T.colors.tabText)
     tab.label:SetPoint("CENTER", 0, 1)
     tab.label:SetJustifyH("CENTER")
     tab.label:SetText(page.title)
@@ -155,10 +156,10 @@ function Journal.Create()
     tabRow:SetSize(WIDTH - 40, 26)
     tabRow:SetPoint("TOP", 0, -88)
     local spacing = 4
-    local totalWidth = #Journal.pages * 96 + (#Journal.pages - 1) * spacing
+    local totalWidth = #Journal.pages * TAB_WIDTH + (#Journal.pages - 1) * spacing
     for i, page in ipairs(Journal.pages) do
         local tab = CreateTab(tabRow, page, i)
-        tab:SetPoint("LEFT", tabRow, "CENTER", -totalWidth / 2 + (i - 1) * (96 + spacing), 0)
+        tab:SetPoint("LEFT", tabRow, "CENTER", -totalWidth / 2 + (i - 1) * (TAB_WIDTH + spacing), 0)
         f.tabs[page.id] = tab
     end
 
