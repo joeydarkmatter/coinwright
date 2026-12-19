@@ -188,11 +188,12 @@ function Journal.Create()
 
     f:SetScript("OnShow", function()
         PlaySound(SOUNDKIT and SOUNDKIT.IG_SPELLBOOK_OPEN or 829)
-        if ns.Dwarf.Enabled() then ns.Dwarf.PlayClip("greeting") end
+        ns.Dwarf.PlayClip("greeting", true)
         Journal.Refresh()
     end)
     f:SetScript("OnHide", function()
         PlaySound(SOUNDKIT and SOUNDKIT.IG_SPELLBOOK_CLOSE or 830)
+        ns.Dwarf.PlayClip("farewell", true)
     end)
 
     Journal.frame = f
@@ -224,6 +225,9 @@ function Journal.ShowPage(id)
     if not page then return end
     for _, p in ipairs(Journal.pages) do
         if p.holder then p.holder:SetShown(p == page) end
+    end
+    if Journal.currentPage ~= page.id and Journal.frame and Journal.frame:IsShown() and page.voice then
+        ns.Dwarf.PlayClip(page.voice, true)
     end
     Journal.currentPage = page.id
     if ns.db then ns.db.settings.journal.page = page.id end

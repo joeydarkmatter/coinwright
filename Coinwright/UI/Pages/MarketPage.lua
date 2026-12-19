@@ -115,15 +115,21 @@ function page:Refresh(content, width)
         if entry.advice.label == "sell" then ready = ready + 1 end
     end
     local quote
-    if ns.Dwarf.Enabled() and #bags > 0 then
-        if ready > 0 then
-            quote = string.format("\"Ye've got %d thing%s fit tae list, lad! Look for the stars and right-click 'em at the auction house.\"", ready, ready == 1 and "" or "s")
-        else
-            quote = "\"Nothin' worth listin' right now. Keep, craft or vendor as I've marked, and scan again later.\""
-        end
+    if #bags > 0 then
+        local key = ready > 0 and "marketReady" or "marketNone"
+        local line
         if GetTime() - (self.lastSay or -999) > 60 then
             self.lastSay = GetTime()
-            ns.Dwarf.PlayClip(ready > 0 and "sell" or "hold")
+            line = ns.Dwarf.Say(key)
+            self.lastLine = line
+        else
+            line = self.lastKey == key and self.lastLine or ns.Dwarf.Line(key)
+            self.lastLine = line
+        end
+        self.lastKey = key
+        if line then
+            quote = "\"" .. line .. "\""
+            if ready > 0 then quote = quote .. string.format("  (%d ready)", ready) end
         end
     end
     if quote then

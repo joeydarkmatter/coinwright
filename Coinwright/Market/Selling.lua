@@ -72,6 +72,7 @@ local function SuggestPrice(itemID)
     end
     if filled then
         ns.Print(string.format("Price set to %s each, 1 copper under the cheapest listing. Change it if you like, then press Post.", ns.FormatMoney(price)))
+        ns.Dwarf.Say("priceSet")
     else
         ns.Print(string.format("Coinwright suggests %s each for %s.", ns.FormatMoney(price), name))
     end

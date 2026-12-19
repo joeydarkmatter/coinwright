@@ -85,6 +85,7 @@ function Scanner.Start()
     local ok, reason = Scanner.CanStart()
     if not ok then
         ns.Print(reason)
+        if Scanner.ahOpen and Scanner.GetCooldown() > 0 then ns.Dwarf.Say("scanCooldown", true) end
         return false
     end
     Scanner.state = "waiting"

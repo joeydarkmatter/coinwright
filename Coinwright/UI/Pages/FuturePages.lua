@@ -9,6 +9,7 @@ local T = ns.Theme
 local C = T.colors
 
 local function Placeholder(def)
+    def.voice = "notWritten"
     def.Build = function(self, content, width)
         local heading = T.Text(content, 20, "title", C.gold)
         heading:SetPoint("TOPLEFT", 4, -4)

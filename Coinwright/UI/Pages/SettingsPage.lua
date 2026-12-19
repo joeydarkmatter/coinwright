@@ -13,6 +13,7 @@ local page = {
     title = "Settings",
     order = 60,
     tooltip = "Adjust the selling rules and other options.",
+    voice = "settings",
 }
 
 local function Money(v) return ns.FormatMoney(v) end
@@ -52,10 +53,10 @@ local STEPPERS = {
     { key = "batchSize", label = "Batch size (how many you craft at once)", step = 1, min = 1, max = 50, fmt = tostring },
     { key = "postHours", label = "Your usual auction length", cycle = { 2, 8, 24 }, fmt = function(v) return v .. " hours" end },
     { key = "undercut", label = "Undercut the cheapest listing by", step = 1, min = 0, max = 10000, fmt = Money },
-    { key = "voiceMode", label = "Coinwright's voice", cycle = { "dwarf", "tts", "off" },
-      get = function() return DwarfSettings().voiceMode or "dwarf" end,
+    { key = "voiceMode", label = "Coinwright's voice", cycle = { "coinwright", "game", "tts", "off" },
+      get = function() return ns.Dwarf.VoiceMode() end,
       set = function(v) DwarfSettings().voiceMode = v; ns.Dwarf.Say("greeting", true) end,
-      fmt = function(v) return ({ dwarf = "Dwarf clips", tts = "Read aloud", off = "Silent" })[v] or v end },
+      fmt = function(v) return ({ coinwright = "His own", game = "Game clips", tts = "Read aloud", off = "Silent" })[v] or v end },
     { key = "voice", label = "Read-aloud voice (from your computer)", step = 1, min = 1, max = 20,
       get = VoiceIndex,
       set = function(i)

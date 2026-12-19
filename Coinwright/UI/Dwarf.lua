@@ -1,12 +1,14 @@
 --[[
   Coinwright - The Dwarf
-  Coinwright is a gruff, gold-loving dwarf. This file holds his sayings
-  and his voice. Voice modes (Settings tab):
-    "dwarf" - real dwarf voice clips that ship with the game
-              (cheers, "Well met!", "No!", "Wait here"...), matched to his mood
-    "tts"   - reads his words aloud with the game's text-to-speech, using
-              the voices installed on your computer (no dwarf accent)
-    "off"   - silent
+  Coinwright is your personal dwarf assistant: gruff, gold-loving and
+  always ready with advice. His lines live in Data/VoiceLines.lua, each
+  with a matching recording in Sounds/.
+
+  Voice modes (Settings tab):
+    "coinwright" - his own recorded voice (an original synthetic dwarf voice)
+    "game"       - short dwarf clips that ship with the game ("Well met!", cheers)
+    "tts"        - the game's text-to-speech with your computer's voices
+    "off"        - silent
 ]]
 
 local _, ns = ...
@@ -14,65 +16,9 @@ local _, ns = ...
 local Dwarf = {}
 ns.Dwarf = Dwarf
 
-Dwarf.LINES = {
-    sell = {
-        "Aye, that's the stuff! List it, lad, and watch the gold roll in!",
-        "By my beard, a fine one! Straight to the auction house wi' it!",
-        "Now THAT'S worth sellin'! Off tae the auctioneer wi' ye!",
-    },
-    list = {
-        "Fire up the forge! Craft it and list it, there's good gold in it!",
-        "Hammer and anvil, lad! This one's worth makin' and sellin'!",
-    },
-    hold = {
-        "Hold yer horses. Keep it a wee while and we'll see what the market says.",
-        "Not yet, lad. Tuck it in yer pack and scan again later.",
-    },
-    keep = {
-        "Keep that! Ye'll be needin' it tae sharpen yer skills.",
-        "Don't ye dare sell that, it's for yer trainin'!",
-    },
-    craft = {
-        "Don't sell it raw, ye daft beggar! Make somethin' worth more wi' it.",
-        "Raw? Bah! Put it tae the forge and earn twice the coin.",
-    },
-    disenchant = {
-        "Smash it doon tae dust! It's worth more in pieces.",
-        "Give it tae yer enchanter, lad. The dust fetches more than the thing itself.",
-    },
-    vendor = {
-        "Bah! The auction house won't pay for that. Sell it tae the merchant and be done.",
-        "Not worth the walk, lad. Flog it tae the nearest vendor.",
-    },
-    thin = {
-        "Barely a copper in it. Not worth the bother, if ye ask me.",
-    },
-    skip = {
-        "That one's a loser, lad. Leave it be.",
-    },
-    unknown = {
-        "I cannae price that yet. Go scan the auction house!",
-    },
-    scanDone = {
-        "Done countin'! Every coin on that board is in me ledger now.",
-    },
-    scanStart = {
-        "Right, let me count every auction on the board. Gimme a moment.",
-    },
-    floor = {
-        "Hold the line, lad! Some fool is sellin' too cheap. We'll not stoop tae that.",
-    },
-    notWorth = {
-        "Bah, the auction house is payin' peanuts today. Sell it tae a vendor.",
-    },
-    greeting = {
-        "Welcome back! Let's see how much gold we can squeeze outta this lot.",
-        "Ah, there ye are! Me ledger's been waitin'.",
-    },
-}
+local SOUND_PATH = "Interface\\AddOns\\Coinwright\\Sounds\\"
 
--- Dwarf voice clips already inside the game (FileDataIDs of the male dwarf
--- emote and NPC lines), so nothing is downloaded or bundled.
+-- The game's own male dwarf clips (FileDataIDs), for the "game" mode.
 local CHEER    = { 540024, 540070, 540076 }
 local CONGRATS = { 540065, 540058, 540039, 540042, 540063 }
 local YES      = { 540047, 540062, 540022, 540044 }
@@ -83,11 +29,13 @@ local GREET    = { 547893, 547899, 547905, 547907, 547901, 547895 }
 local FAREWELL = { 547896, 547898, 547897, 547903 }
 local VENDOR   = { 547902, 547900 }
 
-Dwarf.CLIPS = {
-    sell = CHEER, list = CONGRATS, scanDone = CONGRATS, scanStart = YES,
-    craft = YES, hold = WAIT, keep = WAIT, disenchant = CHARGE,
-    vendor = VENDOR, thin = NO, skip = NO, unknown = NO, notWorth = NO, floor = NO,
-    greeting = GREET, farewell = FAREWELL,
+Dwarf.GAME_CLIPS = {
+    sell = CHEER, list = CONGRATS, scanDone = CONGRATS, scanStart = YES, priceSet = YES,
+    craft = YES, hold = WAIT, keep = WAIT, disenchant = CHARGE, caution = NO,
+    vendor = VENDOR, thin = NO, skip = NO, unknown = NO, notWorth = NO, scanCooldown = WAIT,
+    greeting = GREET, farewell = FAREWELL, merchant = VENDOR, ahOpen = GREET,
+    marketReady = CHEER, marketNone = WAIT, auctionSold = CHEER, auctionExpired = NO,
+    levelUp = CONGRATS, trainReady = CONGRATS, recipeLearned = YES,
 }
 
 local function Settings()
@@ -99,17 +47,47 @@ function Dwarf.Enabled()
     return s and s.text
 end
 
--- A random saying for a key, or nil when the dwarf is switched off.
+function Dwarf.VoiceMode()
+    local s = Settings()
+    local mode = s and s.voiceMode or "coinwright"
+    if mode == "dwarf" then mode = "coinwright" end -- older setting name
+    return mode
+end
+
+-- Picks a random line for a key. Returns text, sound file name.
+local function Pick(key)
+    local list = ns.VoiceLines and ns.VoiceLines[key]
+    if not list or #list == 0 then return nil end
+    local entry = list[math.random(#list)]
+    return entry[1], entry[2]
+end
+
+-- A line of text for a key (nil when the dwarf talk is switched off).
 function Dwarf.Line(key)
     if not Dwarf.Enabled() then return nil end
-    local list = Dwarf.LINES[key]
-    if not list then return nil end
-    return list[math.random(#list)]
+    return (Pick(key))
 end
 
 ---------------------------------------------------------------------------
--- Text-to-speech
+-- Playing sound
 ---------------------------------------------------------------------------
+local lastSpoken, currentHandle = -999, nil
+
+local function Ready(force)
+    if not force and GetTime() - lastSpoken < 2.5 then return false end
+    lastSpoken = GetTime()
+    if currentHandle and StopSound then pcall(StopSound, currentHandle, 200) end
+    currentHandle = nil
+    return true
+end
+
+local function PlayFile(file)
+    local ok, willPlay, handle = pcall(PlaySoundFile, file, "Dialog")
+    if ok and willPlay then currentHandle = handle end
+    return ok and willPlay and true or false
+end
+
+-- Text-to-speech
 local VC = C_VoiceChat
 
 function Dwarf.GetVoices()
@@ -118,11 +96,6 @@ function Dwarf.GetVoices()
     return ok and voices or {}
 end
 
-function Dwarf.CanSpeak()
-    return VC and VC.SpeakText and #Dwarf.GetVoices() > 0
-end
-
--- The chosen voice, or the first one installed.
 function Dwarf.GetVoice()
     local voices = Dwarf.GetVoices()
     local s = Settings()
@@ -132,70 +105,98 @@ function Dwarf.GetVoice()
     return voices[1]
 end
 
-function Dwarf.VoiceMode()
-    local s = Settings()
-    return s and s.voiceMode or "dwarf"
-end
-
-local lastSpoken = 0
-local function TooSoon(force)
-    if not force and GetTime() - lastSpoken < 4 then return true end
-    lastSpoken = GetTime()
-    return false
-end
-
--- Plays one of the game's own dwarf voice clips for a mood key.
-function Dwarf.PlayClip(key, force)
-    local clips = Dwarf.CLIPS[key]
-    if not clips or Dwarf.VoiceMode() ~= "dwarf" or TooSoon(force) then return false end
-    local ok, willPlay = pcall(PlaySoundFile, clips[math.random(#clips)], "Dialog")
-    return ok and willPlay ~= false
-end
-
--- Reads text aloud with text-to-speech. force skips the "not too often" limit.
-function Dwarf.Speak(text, force)
-    local s = Settings()
-    if not text or not s or Dwarf.VoiceMode() ~= "tts" or not Dwarf.CanSpeak() then return false end
-    if TooSoon(force) then return false end
+local function SpeakTTS(text)
     local voice = Dwarf.GetVoice()
-    if not voice then return false end
-    -- strip colour codes and icons
+    if not voice or not VC or not VC.SpeakText then return false end
     text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "")
     if VC.StopSpeakingText then pcall(VC.StopSpeakingText) end
+    local s = Settings()
     local rate, volume = s.rate or -2, s.volume or 100
-    -- Newer clients: (voiceID, text, rate, volume, overlap)
     local ok = pcall(VC.SpeakText, voice.voiceID, text, rate, volume, false)
     if not ok then
-        -- Older clients: (voiceID, text, destination, rate, volume)
         local dest = Enum and Enum.VoiceTtsDestination and Enum.VoiceTtsDestination.LocalPlayback or 1
         ok = pcall(VC.SpeakText, voice.voiceID, text, dest, rate, volume)
     end
     return ok
 end
 
--- Say a line for a key: returns the text (for showing) and voices it
--- (a dwarf clip or text-to-speech, depending on the setting).
-function Dwarf.Say(key, force)
-    local line = Dwarf.Line(key)
-    if Dwarf.VoiceMode() == "dwarf" then
-        if line or not Dwarf.Enabled() then Dwarf.PlayClip(key, force) end
-    elseif line then
-        Dwarf.Speak(line, force)
+-- Voices one line. Returns true if something played.
+local function Voice(key, text, file, force)
+    local mode = Dwarf.VoiceMode()
+    if mode == "off" or not Ready(force) then return false end
+    if mode == "coinwright" and file then
+        return PlayFile(SOUND_PATH .. file .. ".ogg")
+    elseif mode == "game" then
+        local clips = Dwarf.GAME_CLIPS[key]
+        return clips and PlayFile(clips[math.random(#clips)]) or false
+    elseif mode == "tts" and text then
+        return SpeakTTS(text)
     end
+    return false
+end
+
+-- Says a line for a key: voices it and returns the text to show
+-- (text is nil when the dwarf talk is switched off; he can still be heard).
+-- force: play even if he spoke a moment ago (for things you clicked).
+function Dwarf.Say(key, force)
+    local text, file = Pick(key)
+    if not text then return nil end
+    Voice(key, text, file, force)
+    return Dwarf.Enabled() and text or nil
+end
+
+-- Says a line and also writes it in chat.
+function Dwarf.Print(key, force)
+    local line = Dwarf.Say(key, force)
+    if line then ns.Print("|cffe0c080\"" .. line .. "\"|r") end
     return line
 end
 
--- Chat message in the dwarf's voice.
-function Dwarf.Print(key)
-    local line = Dwarf.Say(key)
-    if line then ns.Print("|cffe0c080\"" .. line .. "\"|r") end
+-- Just the voice, no text.
+function Dwarf.PlayClip(key, force)
+    local text, file = Pick(key)
+    return Voice(key, text, file, force)
 end
 
+---------------------------------------------------------------------------
+-- The assistant reacting to what you do
+---------------------------------------------------------------------------
 ns.On("PLAYER_READY", function()
-    C_Timer.After(8, function()
-        if Dwarf.Enabled() then
-            local line = Dwarf.Line("greeting")
-            ns.Print("|cffe0c080\"" .. line .. "\"|r")
+    C_Timer.After(8, function() Dwarf.Print("greeting") end)
+end)
+
+ns.RegisterEvent("PLAYER_LEVEL_UP", function()
+    C_Timer.After(2, function() Dwarf.Print("levelUp") end)
+end)
+
+ns.RegisterEvent("MERCHANT_SHOW", function() Dwarf.Say("merchant") end)
+
+ns.RegisterEvent("NEW_RECIPE_LEARNED", function()
+    C_Timer.After(1, function() Dwarf.Print("recipeLearned") end)
+end)
+
+ns.On("AH_OPENED", function()
+    C_Timer.After(0.5, function() Dwarf.Say("ahOpen") end)
+end)
+
+ns.RegisterEvent("TRADE_SKILL_SHOW", function()
+    C_Timer.After(0.5, function() Dwarf.Say("professionOpen") end)
+end)
+
+ns.On("AUCTION_RESULT", function(kind)
+    Dwarf.Print(kind == "sold" and "auctionSold" or "auctionExpired")
+end)
+
+-- A profession becomes ready to train its next rank
+local readyBefore = {}
+ns.On("CHARACTER_UPDATED", function(key, rec)
+    if not rec or key ~= ns.currentKey then return end
+    for _, prof in ipairs(rec.professions or {}) do
+        local _, state = ns.ProfessionData.GetTrainingHint(prof.rank, prof.maxRank, rec.level)
+        local id = prof.skillLine or prof.name
+        if state == "ready" and readyBefore[id] == false then
+            Dwarf.Print("trainReady")
         end
-    end)
+        readyBefore[id] = state == "ready"
+    end
 end)

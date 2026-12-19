@@ -13,6 +13,7 @@ local page = {
     title = "Roster",
     order = 50,
     tooltip = "All your characters, their professions and their gold.",
+    voice = "roster",
 }
 
 local ROW_HEIGHT = 54

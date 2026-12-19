@@ -183,6 +183,7 @@ local function Count(itemID, field)
     if field == "s" then r.e = 0 end -- a sale shows it moves again
     ns.db.sales[itemID] = r
     ns.Fire("PRICES_UPDATED", itemID)
+    ns.Fire("AUCTION_RESULT", field == "s" and "sold" or "expired", itemID)
 end
 
 ns.RegisterEvent("CHAT_MSG_SYSTEM", function(_, message)
