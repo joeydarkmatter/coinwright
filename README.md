@@ -40,8 +40,10 @@ make gold with your professions, shown as an old parchment scroll.
   5g per batch of 5 are hidden. Every number can be changed on the **Settings** tab.
 - **Right-click to sell.** With the Auction House open, right-click an item in
   Coinwright's Market list or profession panel. It's placed in the Auction House
-  sell screen, and for materials Coinwright fills in its suggested price: 1 copper
-  under the cheapest listing, but never below what your profit rules allow. If the
+  sell screen, and for materials Coinwright waits for the live listings and fills
+  in 1 copper under the cheapest real listing (tiny bait listings are ignored). If
+  that price would leave you with less than 1.5x what a vendor pays, it fills in
+  nothing and suggests vendoring instead. If the
   item's advice is Vendor, Keep, Disenchant or Craft, a parchment pop-up asks
   before it goes in. Another pop-up tells you when Coinwright refused to undercut. You still pick the quantity and press **Post**
   yourself. Blizzard's rules require one click per post.
@@ -103,6 +105,7 @@ already sit in the journal so you can see what's planned.
 | `/coinwright minimap` | Hide or show the minimap button |
 | `/coinwright reset` | Move the journal back to the middle of the screen |
 | `/coinwright forget Name` | Remove a character from the Roster |
+| `/coinwright price [item]` | Show the numbers behind an item's advice (shift-click the item) |
 | `/coinwright help` | List these commands in chat |
 
 ## Testing checklist

@@ -259,7 +259,7 @@ function Advisor.ClassifyItem(itemID)
         a.each = a.de
     elseif listWorthy then
         a.label = "sell"
-        a.reason = string.format("List it: you keep about %s each after fees.", Money(a.raw))
+        a.reason = string.format("You keep about %s each after fees.", Money(a.raw))
         if sells == nil then a.reason = a.reason .. " Seen in one scan so far." end
         a.each = a.raw
     elseif a.vendor then
@@ -320,17 +320,16 @@ function Advisor.CraftCostEach(itemID)
     return best
 end
 
--- The listing price (per item) below which selling breaks your rules:
--- you must keep at least 1.5x the vendor price and, for things you craft,
--- earn the minimum margin and minimum profit per item.
+-- The lowest listing price (per item) worth posting for something you
+-- already have: below it a vendor pays nearly as much (the 1.5x vendor
+-- rule, after cut and deposit). What it cost to craft is already spent,
+-- so it does not raise this floor; it only decides whether to craft more.
+-- Returns floor (or nil), craft cost each (or nil).
 function Advisor.FloorPrice(itemID)
     local vendor = ns.Items.GetVendorSellPrice(itemID) or 0
-    local need = vendor * Rules.Get("vendorMultiple")
     local cost = Advisor.CraftCostEach(itemID)
-    if cost and cost > 0 then
-        need = math.max(need, cost * (1 + Rules.Get("minMargin") / 100), cost + Rules.Get("minProfit"))
-    end
-    if need <= 0 then return nil end
+    local need = vendor * Rules.Get("vendorMultiple")
+    if need <= 0 then return nil, cost end
     local fees = Rules.Deposit(itemID) * Rules.ExpectedExpiries(itemID)
     return math.ceil((need + fees) / (1 - Rules.Cut())), cost
 end

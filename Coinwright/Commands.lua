@@ -15,6 +15,7 @@ local HELP = {
     "/coinwright minimap  -  hide or show the minimap button",
     "/coinwright reset  -  move the journal back to the middle of the screen",
     "/coinwright forget Name  -  remove a character from the Roster",
+    "/coinwright price [item]  -  show the numbers behind an item's advice",
 }
 
 local function FindCharacterKey(name)
@@ -54,6 +55,29 @@ local function Handle(input)
     elseif command == "reset" then
         ns.Journal.ResetPosition()
         ns.Print("Journal moved back to the centre.")
+    elseif command == "price" then
+        local itemID = tonumber(rest:match("item:(%d+)") or rest)
+        if not itemID and rest ~= "" then
+            local GetInstant = (C_Item and C_Item.GetItemInfoInstant) or _G.GetItemInfoInstant
+            itemID = GetInstant and GetInstant(rest)
+        end
+        if not itemID then
+            ns.Print("Usage: /coinwright price [shift-click an item]")
+            return
+        end
+        local market, lowest, qty, stamp = ns.Prices.GetAuction(itemID)
+        local sold, expired = ns.Prices.GetSales(itemID)
+        local price, floor, cost = ns.Selling.SuggestedPrice(itemID)
+        local a = ns.Advisor.ClassifyItem(itemID)
+        local M = function(v) return v and ns.FormatMoney(math.floor(v)) or "none" end
+        ns.Print(ns.Items.GetName(itemID) .. " (" .. itemID .. ")")
+        print(string.format("   market %s, lowest %s, %s listed, seen %d times, %s",
+            M(market), M(lowest), tostring(qty or 0), ns.Prices.TimesSeen(itemID), ns.Advisor.Age(stamp)))
+        print(string.format("   vendor pays %s, vendor sells %s, craft cost %s",
+            M(ns.Items.GetVendorSellPrice(itemID)), M(ns.Prices.GetVendorBuy(itemID)), M(cost)))
+        print(string.format("   you keep %s, floor %s, suggested %s, your sales %d sold / %d expired",
+            M(a.raw), M(floor), M(price), sold, expired))
+        print("   advice: " .. ns.Rules.Badge(a.label) .. "  " .. (a.reason or ""))
     elseif command == "forget" then
         local key = FindCharacterKey(rest)
         if not key then

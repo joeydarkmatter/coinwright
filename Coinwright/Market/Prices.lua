@@ -9,8 +9,9 @@
   CoinwrightDB.vendor[itemID]        = copper per item when bought from a vendor
   CoinwrightDB.sales[itemID]         = { s = times sold, e = times expired } (your own auctions)
 
-  "market" is the average of the cheapest 15% of listings, so a single
-  odd cheap auction does not mislead you.
+  "market" is the median price of the cheapest 25% of items listed, so a
+  single odd cheap auction, or a few silly expensive ones, do not mislead
+  you. "lowest" ignores tiny bait listings far below that market price.
 ]]
 
 local _, ns = ...
@@ -78,15 +79,29 @@ function Prices.Summarize(listings)
     table.sort(listings, function(a, b) return a[1] < b[1] end)
     local total = 0
     for _, l in ipairs(listings) do total = total + l[2] end
-    local want = math.max(1, total * 0.15)
-    local qty, sum = 0, 0
+
+    -- market: the price of the item halfway through the cheapest 25%
+    local window = math.max(1, total * 0.25)
+    local target, seen, market = window / 2, 0, listings[1][1]
     for _, l in ipairs(listings) do
-        local take = math.min(l[2], want - qty)
-        sum = sum + l[1] * take
-        qty = qty + take
-        if qty >= want then break end
+        seen = seen + l[2]
+        if seen >= target then
+            market = l[1]
+            break
+        end
     end
-    return { m = math.floor(listings[1][1]), p = math.floor(sum / qty + 0.5), q = total, t = time() }
+
+    -- lowest: skip listings under 60% of market that hold less than 5%
+    -- of the supply (one-off bait or mistakes)
+    local lowest, skipped = listings[1][1], 0
+    for _, l in ipairs(listings) do
+        if l[1] >= market * 0.6 or skipped + l[2] > total * 0.05 then
+            lowest = l[1]
+            break
+        end
+        skipped = skipped + l[2]
+    end
+    return { m = math.floor(lowest), p = math.floor(market + 0.5), q = total, t = time() }
 end
 
 -- Carries the old entry's history into a new one.
