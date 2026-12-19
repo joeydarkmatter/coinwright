@@ -161,10 +161,11 @@ It's saved when you log out or `/reload`. Delete that file to start fresh.
 
 Coinwright's voice is an original synthetic voice, not a recording of any actor
 and not taken from the game. It was made with [Piper](https://github.com/rhasspy/piper)
-(MIT licence) using its LibriTTS voice model, which was trained on the
-[LibriTTS](https://www.openslr.org/60/) corpus (CC BY 4.0, from public-domain
-LibriVox audiobooks). Scottish pronunciation came from eSpeak NG. It was then
-deepened and roughened with SoX. `tools/make_voice.py` rebuilds every line.
+(MIT licence) using its `northern_english_male` voice model, which was trained on the
+[OpenSLR 83](https://www.openslr.org/83/) British Isles English recordings
+(CC BY-SA 4.0). Scottish pronunciation came from eSpeak NG, and SoX aged and
+roughened it into an old dwarf. To be safe, the sound files in `Coinwright/Sounds/`
+are shared under the same CC BY-SA 4.0 licence. `tools/make_voice.py` rebuilds every line.
 
 ## Rules we follow
 
