@@ -3,7 +3,7 @@
 *A Ledger of Coin & Craft* — a World of Warcraft: Forever addon that helps you
 make gold with your professions, shown as an old parchment scroll.
 
-## What it does today (Chapter I)
+## What it does today (Chapters I and II)
 
 - **Knows your character by itself.** Name, level, race, class, faction, gold
   and the zone you're in. Nothing to set up.
@@ -14,12 +14,23 @@ make gold with your professions, shown as an old parchment scroll.
   character's professions. The **Roster** page lists all of them with their gold.
 - **Gives simple advice.** For example, which gathering profession pairs well with
   your crafting one.
+- **Scans the Auction House.** Press **Coinwright Scan** on the Auction House
+  window and it reads every auction at once. Blizzard allows that once every
+  15 minutes. Anything you search for at the Auction House also updates its price.
+- **Learns vendor prices** whenever you open a merchant (thread, vials, flux...).
+- **Copies your recipes** when you open a profession window, so it knows what
+  you can make and what each recipe needs. This works for every alt.
+- **Craft or sell raw?** The **Market** tab lists the materials in your bags,
+  what they're worth raw, and whether crafting them (on this character or an alt)
+  earns more. It also lists your most profitable crafts.
+- **Tooltips** show the Auction House price, the vendor price and the best use of an item.
+- **Profession window panel**: a **Coinwright** bookmark on your profession window
+  opens a list of that profession's recipes, ranked by profit.
 - **Scroll-style journal**, a **minimap button**, and the **/coinwright** command.
 
-Coming in later chapters: Auction House scans and craft-or-sell advice (II),
-gold goals like your first mount (III), a travel arrow to trainers and farming
-spots (IV), and help posting auctions (V). Their tabs already sit in the
-journal so you can see what's planned.
+Coming in later chapters: gold goals like your first mount (III), a travel arrow
+to trainers and farming spots (IV), and help posting auctions (V). Their tabs
+already sit in the journal so you can see what's planned.
 
 ## Installing it (no GitHub knowledge needed)
 
@@ -61,7 +72,10 @@ journal so you can see what's planned.
 | --- | --- |
 | `/coinwright` | Open or close the journal |
 | `/coinwright roster` | Show all your characters |
-| `/coinwright scan` | Re-read your character and professions right now |
+| `/coinwright market` | Open the Market page |
+| `/coinwright scan` | At the Auction House: scan all prices |
+| `/coinwright tooltip` | Turn tooltip prices on or off |
+| `/coinwright refresh` | Re-read your character and professions right now |
 | `/coinwright minimap` | Hide or show the minimap button |
 | `/coinwright reset` | Move the journal back to the middle of the screen |
 | `/coinwright forget Name` | Remove a character from the Roster |
@@ -76,7 +90,18 @@ journal so you can see what's planned.
 4. Gain a skill point or a level. The journal updates on its own.
 5. Log in on an alt, then open the **Roster**. Both characters should be listed.
 
-If something looks wrong, type `/coinwright scan` and see what it prints in chat.
+Chapter II:
+
+6. Open each of your profession windows once. A **Coinwright** bookmark appears
+   above it. Click it to see the recipe ledger.
+7. Visit an auctioneer. Click **Coinwright Scan** at the top of the Auction House.
+   Wait for "Scan complete" in chat (up to a minute).
+8. Open the journal's **Market** tab. Check your bag materials and best crafts.
+9. Hover over a material in your bags. The tooltip shows its price and best use.
+10. Visit a trade-supplies vendor, then check that vendor-bought materials
+    (like Empty Vial) show a price.
+
+If something looks wrong, type `/coinwright refresh` and see what it prints in chat.
 If you get a red Lua error, copy the text of the error and share it.
 
 ## Where your data lives
@@ -100,7 +125,16 @@ Coinwright/                The addon folder (this goes into AddOns)
   Core.lua                 Namespace, saved data, events, internal messages
   Data/Professions.lua     Profession ids, ranks, pairings
   Character.lua            Character and profession scan, saved per character
+  Market/Items.lua         Item names, icons, bag reader
+  Market/Prices.lua        Price book: AH scans, AH searches, vendor prices
+  Market/Scanner.lua       Full Auction House scan (replicate, 15 min limit)
+  Market/Recipes.lua       Copies known recipes from the profession window
+  Market/Advisor.lua       Craft cost, profit, craft-or-sell-raw decisions
   UI/Theme.lua             Colours, fonts, scroll widgets
+  UI/Widgets.lua           Leather button, item rows
+  UI/Tooltip.lua           Item tooltip lines
+  UI/ProfessionPanel.lua   Ledger panel beside the profession window
+  UI/AuctionButton.lua     Scan button on the Auction House
   UI/Journal.lua           The scroll window and its page system
   UI/Pages/*.lua           One file per journal page
   UI/MinimapButton.lua     Minimap coin and Addon Compartment entry

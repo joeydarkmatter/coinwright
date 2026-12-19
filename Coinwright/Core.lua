@@ -9,6 +9,11 @@
     "DB_READY"            saved data is loaded (CoinwrightDB is usable)
     "PLAYER_READY"        the character has fully entered the world
     "CHARACTER_UPDATED"   (key, record) a character scan just finished
+    "PRICES_UPDATED"      Auction House or vendor prices changed
+    "RECIPES_UPDATED"     (skillLine) recipes were read from a profession window
+    "SCAN_STATE"          an Auction House scan started, progressed or ended
+    "AH_OPENED"           the Auction House window opened
+    "ITEMS_LOADED"        item names finished loading from the server
 ]]
 
 local ADDON_NAME, ns = ...
@@ -140,8 +145,14 @@ local DEFAULTS = {
     settings = {
         minimap = { hide = false, angle = 215 },
         journal = { page = "character" },
+        tooltip = true,
+        professionPanel = true,
+        lastFullScan = 0,
     },
     characters = {},
+    prices = {},  -- [scope][itemID] = { m, p, q, t }
+    scans = {},   -- [scope] = { t, items, auctions }
+    vendor = {},  -- [itemID] = copper
 }
 
 local function ApplyDefaults(target, source)

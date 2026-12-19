@@ -11,7 +11,9 @@ widgetMT.__index = function(t, k)
         GetStringHeight = function() return 14 end, GetVerticalScroll = function() return 0 end,
         GetPoint = function() return "CENTER", nil, "CENTER", 10, 20 end,
         GetCenter = function() return 100, 100 end, GetEffectiveScale = function() return 1 end,
-        SetFont = function() return true end, IsShown = function(self) return rawget(self, "_shown") end,
+        SetFont = function() return true end,
+        SetText = function(self, v) rawset(self, "_text", v) end,
+        GetText = function(self) return rawget(self, "_text") end, IsShown = function(self) return rawget(self, "_shown") end,
         Show = function(self) rawset(self, "_shown", true); local s = rawget(self, "_scripts").OnShow; if s then s(self) end end,
         Hide = function(self) rawset(self, "_shown", false) end,
         SetShown = function(self, v) rawset(self, "_shown", v) end,
@@ -33,8 +35,63 @@ function CreateFrame(kind, name, parent, template)
 end
 UIParent, Minimap, GameTooltip = NewWidget(), NewWidget(), NewWidget()
 UISpecialFrames, SlashCmdList = {}, {}
-C_Timer = { After = function(_, fn) fn() end }
-C_AddOns = { GetAddOnMetadata = function() return "0.1.1" end }
+C_Timer = { After = function(d, fn) if d < 60 then fn() end end }
+C_AddOns = { GetAddOnMetadata = function() return "0.2.0" end }
+Enum = { ItemClass = { Tradegoods = 7 }, CraftingReagentType = { Basic = 1 }, TooltipDataType = { Item = 0 } }
+local tooltipHook
+TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) tooltipHook = fn end }
+ItemRefTooltip = NewWidget()
+local ITEMS = { [2447] = { "Peacebloom", 7, 5 }, [765] = { "Silverleaf", 7, 5 }, [3371] = { "Empty Vial", 7, 1 },
+    [118] = { "Minor Healing Potion", 0, 5 }, [2455] = { "Minor Mana Potion", 0, 5 }, [6948] = { "Hearthstone", 15, 0 } }
+C_Item = {
+    GetItemNameByID = function(id) return ITEMS[id] and ITEMS[id][1] end,
+    GetItemIconByID = function() return 134400 end,
+    GetItemInfo = function(id) local i = ITEMS[id]; if i then return i[1], nil, 1, 1, 1, "", "", 20, "", 134400, i[3] end end,
+    GetItemInfoInstant = function(id) local i = ITEMS[id]; if i then return id, "", "", "", 134400, i[2], 0 end end,
+    RequestLoadItemDataByID = noop,
+}
+C_Container = {
+    GetContainerNumSlots = function(bag) return bag == 0 and 4 or 0 end,
+    GetContainerItemInfo = function(bag, slot)
+        local t = { { itemID = 2447, stackCount = 20 }, { itemID = 765, stackCount = 8 }, { itemID = 6948, stackCount = 1, isBound = true } }
+        return t[slot]
+    end,
+}
+local RECIPES = {
+    [100] = { name = "Minor Healing Potion", out = 118, reagents = { { 2447, 1 }, { 765, 1 }, { 3371, 1 } } },
+    [101] = { name = "Minor Mana Potion", out = 2455, reagents = { { 2447, 1 }, { 3371, 1 } } },
+}
+C_TradeSkillUI = {
+    IsTradeSkillReady = function() return true end,
+    IsTradeSkillLinked = function() return false end,
+    GetBaseProfessionInfo = function() return { professionID = 171, professionName = "Alchemy" } end,
+    GetAllRecipeIDs = function() return { 100, 101, 102 } end,
+    GetRecipeInfo = function(id) return { learned = id ~= 102, name = RECIPES[id] and RECIPES[id].name, relativeDifficulty = 1 } end,
+    GetRecipeSchematic = function(id)
+        local r = RECIPES[id]
+        local slots = {}
+        for _, g in ipairs(r.reagents) do table.insert(slots, { reagentType = 1, quantityRequired = g[2], reagents = { { itemID = g[1] } } }) end
+        return { outputItemID = r.out, quantityMin = 1, quantityMax = 1, reagentSlotSchematics = slots }
+    end,
+}
+local AUCTIONS = { -- itemID, count, buyout
+    { 2447, 20, 2000 }, { 2447, 5, 750 }, { 765, 10, 1500 }, { 118, 1, 900 }, { 118, 5, 4000 }, { 2455, 1, 120 },
+}
+C_AuctionHouse = {
+    ReplicateItems = noop,
+    GetNumReplicateItems = function() return #AUCTIONS end,
+    GetReplicateItemInfo = function(i)
+        local a = AUCTIONS[i + 1]
+        return "x", 1, a[2], 1, true, 1, 0, 0, 0, a[3], 0, false, nil, nil, nil, 0, a[1], true
+    end,
+    GetNumCommoditySearchResults = function() return 2 end,
+    GetCommoditySearchResultInfo = function(_, i) return ({ { unitPrice = 50, quantity = 10 }, { unitPrice = 60, quantity = 100 } })[i] end,
+}
+GetMerchantNumItems = function() return 1 end
+GetMerchantItemID = function() return 3371 end
+GetMerchantItemInfo = function() return "Empty Vial", 1, 20, 1, -1, true, true, false end
+AuctionHouseFrame = NewWidget()
+ProfessionsFrame = NewWidget(); ProfessionsFrame._shown = true
 SOUNDKIT = {}
 PlaySound = noop
 SetPortraitTexture = noop
@@ -102,4 +159,43 @@ Coinwright_OnAddonCompartmentClick(nil, "LeftButton")
 Coinwright_OnAddonCompartmentEnter(nil, UIParent)
 NS.MinimapButton.button._scripts.OnEnter(NS.MinimapButton.button)
 assert(CoinwrightDB.characters["Alty-Forever"] == nil)
+-- Chapter II flow
+ev(frames[1], "MERCHANT_SHOW")
+assert(CoinwrightDB.vendor[3371] == 20, "vendor price")
+ev(frames[1], "TRADE_SKILL_SHOW")
+local me = NS.Character.GetCurrent()
+assert(me.recipes[171][100].r[2447] == 1, "recipe reagents")
+assert(me.recipes[171][102] == nil, "unlearned recipe stored")
+assert(NS.ProfessionPanel.frame, "profession panel")
+ev(frames[1], "AUCTION_HOUSE_SHOW")
+assert(NS.Scanner.CanStart())
+SlashCmdList.COINWRIGHT("scan")
+ev(frames[1], "REPLICATE_ITEM_LIST_UPDATE")
+for _, f in ipairs(frames) do
+    local up = f._scripts.OnUpdate
+    if up and f._shown then up(f) end
+end
+assert(NS.Scanner.state == "idle", "scan finished")
+local market, lowest, qty = NS.Prices.GetAuction(2447)
+print("Peacebloom market/lowest/qty", market, lowest, qty)
+assert(lowest == 100 and qty == 25)
+assert(not NS.Scanner.CanStart(), "cooldown")
+ev(frames[1], "COMMODITY_SEARCH_RESULTS_UPDATED", 765)
+print("Silverleaf after search", NS.Prices.GetAuction(765))
+
+for _, e in ipairs(NS.Advisor.RankRecipes()) do
+    print("craft", e.recipe.n, "cost", e.eval.cost, "value", e.eval.value, "profit", e.eval.profit)
+end
+for _, b in ipairs(NS.Advisor.ReviewBags()) do
+    print("bag", NS.Items.GetName(b.itemID), b.count, b.use.verdict, b.use.raw, b.use.best and b.use.best.name, b.use.best and b.use.best.perUnit)
+end
+NS.Journal.ShowPage("market")
+NS.ProfessionPanel.Refresh()
+local tip = NewWidget()
+tooltipHook(GameTooltip, { id = 2447 })
+tooltipHook(GameTooltip, { id = 6948 })
+ev(frames[1], "AUCTION_HOUSE_CLOSED")
+ev(frames[1], "GET_ITEM_INFO_RECEIVED")
+SlashCmdList.COINWRIGHT("tooltip")
+SlashCmdList.COINWRIGHT("market")
 print("SMOKE TEST PASSED")

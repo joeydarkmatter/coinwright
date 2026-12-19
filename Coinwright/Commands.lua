@@ -8,7 +8,10 @@ local _, ns = ...
 local HELP = {
     "/coinwright  -  open or close the journal",
     "/coinwright roster  -  show all your characters",
-    "/coinwright scan  -  re-read your character and professions now",
+    "/coinwright refresh  -  re-read your character and professions now",
+    "/coinwright market  -  prices and craft-or-sell advice",
+    "/coinwright scan  -  (at the Auction House) scan all prices",
+    "/coinwright tooltip  -  turn the tooltip prices on or off",
     "/coinwright minimap  -  hide or show the minimap button",
     "/coinwright reset  -  move the journal back to the middle of the screen",
     "/coinwright forget Name  -  remove a character from the Roster",
@@ -32,12 +35,19 @@ local function Handle(input)
         ns.Journal.Toggle()
     elseif command == "roster" or command == "alts" then
         ns.Journal.Open("roster")
-    elseif command == "scan" then
+    elseif command == "market" or command == "prices" then
+        ns.Journal.Open("market")
+    elseif command == "scan" and ns.Scanner.ahOpen then
+        ns.Scanner.Start()
+    elseif command == "scan" or command == "refresh" then
         local rec = ns.Character.Scan()
         if rec then
             ns.Print(string.format("Read %s: level %d %s, %d profession(s).",
                 rec.name or "?", rec.level or 0, rec.faction or "", #(rec.professions or {})))
         end
+    elseif command == "tooltip" or command == "tooltips" then
+        ns.db.settings.tooltip = not ns.db.settings.tooltip
+        ns.Print(ns.db.settings.tooltip and "Tooltip prices on." or "Tooltip prices off.")
     elseif command == "minimap" then
         local shown = ns.MinimapButton.Toggle()
         ns.Print(shown and "Minimap button shown." or "Minimap button hidden. Type /coinwright minimap to bring it back.")

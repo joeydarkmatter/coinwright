@@ -32,21 +32,6 @@ local function Placeholder(def)
 end
 
 Placeholder({
-    id = "market",
-    title = "Market",
-    order = 20,
-    tooltip = "Coming in chapter II.",
-    heading = "Chapter II: The Market",
-    flavor = "These pages are yet unwritten. Soon the scribe will read the Auction House for you.",
-    planned = {
-        "Scan the Auction House for the latest prices.",
-        "Craft or sell raw? Coinwright works out which earns more.",
-        "Prices shown on item tooltips.",
-        "A Coinwright tab inside your profession window.",
-    },
-})
-
-Placeholder({
     id = "goals",
     title = "Goals",
     order = 30,

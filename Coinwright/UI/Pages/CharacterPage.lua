@@ -106,7 +106,12 @@ local function BuildCounsel(rec)
     if not known.Fishing and not known.Cooking then
         table.insert(lines, "Fishing and Cooking cost no main profession slot and sell well on the Auction House.")
     end
-    table.insert(lines, "Auction House prices and craft-or-sell advice arrive in the next chapter.")
+    if not ns.Prices.GetScanInfo() then
+        table.insert(lines, "Visit an auctioneer and press Coinwright Scan to learn what your materials are worth (see the Market tab).")
+    end
+    if not ns.Recipes.HasAny() then
+        table.insert(lines, "Open each profession window once so Coinwright can copy your recipes for craft-or-sell advice.")
+    end
     return lines
 end
 
