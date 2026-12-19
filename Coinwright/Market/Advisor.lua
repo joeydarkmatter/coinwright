@@ -259,7 +259,7 @@ function Advisor.ClassifyItem(itemID)
         a.each = a.de
     elseif listWorthy then
         a.label = "sell"
-        a.reason = string.format("Sell raw: you keep about %s each after fees.", Money(a.raw))
+        a.reason = string.format("List it: you keep about %s each after fees.", Money(a.raw))
         if sells == nil then a.reason = a.reason .. " Seen in one scan so far." end
         a.each = a.raw
     elseif a.vendor then

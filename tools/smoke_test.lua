@@ -36,7 +36,7 @@ end
 UIParent, Minimap, GameTooltip = NewWidget(), NewWidget(), NewWidget()
 UISpecialFrames, SlashCmdList = {}, {}
 C_Timer = { After = function(d, fn) if d < 60 then fn() end end }
-C_AddOns = { GetAddOnMetadata = function() return "0.3.2" end,
+C_AddOns = { GetAddOnMetadata = function() return "0.3.3" end,
     GetNumAddOns = function() return 2 end,
     GetAddOnInfo = function(i) return ({ "Coinwright", "Details" })[i], "x" end,
     IsAddOnLoaded = function() return true end }
@@ -62,9 +62,9 @@ C_Item = {
     RequestLoadItemDataByID = noop,
 }
 C_Container = {
-    GetContainerNumSlots = function(bag) return bag == 0 and 4 or 0 end,
+    GetContainerNumSlots = function(bag) return bag == 0 and 5 or 0 end,
     GetContainerItemInfo = function(bag, slot)
-        local t = { { itemID = 2447, stackCount = 20 }, { itemID = 765, stackCount = 8 }, { itemID = 6948, stackCount = 1, isBound = true }, { itemID = 9999, stackCount = 1 } }
+        local t = { { itemID = 2447, stackCount = 20 }, { itemID = 765, stackCount = 8 }, { itemID = 6948, stackCount = 1, isBound = true }, { itemID = 9999, stackCount = 1 }, { itemID = 118, stackCount = 3 } }
         return t[slot]
     end,
 }
@@ -247,7 +247,13 @@ local tip = NewWidget()
 tooltipHook(GameTooltip, { id = 2447 })
 tooltipHook(GameTooltip, { id = 6948 })
 -- right-click to sell
-assert(NS.Selling.PutUpForSale(2447), "put up for sale")
+-- Peacebloom's advice is "craft it", so a pop-up asks first
+assert(NS.Selling.PutUpForSale(2447) == false, "warning first")
+assert(NS.Popup.frame and NS.Popup.frame._shown, "popup shown")
+NS.Popup.frame.accept._scripts.OnClick() -- "Sell anyway"
+assert(posted, "sold after confirming")
+posted = nil
+assert(NS.Selling.PutUpForSale(2447, true), "put up for sale")
 assert(posted and posted.bag == 0 and posted.slot == 1, "bag location")
 print("suggested price", priceSet)
 assert(priceSet and priceSet > 0)
@@ -262,6 +268,9 @@ NS.Rules.Set("minProfit", 1000000) -- 100g per item: undercut would break the ru
 local p2, used2 = NS.Selling.SuggestedPrice(118)
 print("with 100g minimum", p2, used2)
 assert(used2 == true and p2 > 1000000)
+NS.Popup.frame:Hide()
+assert(NS.Selling.PutUpForSale(118, true), "potion"); print("popup:", NS.Popup.frame.title:GetText())
+assert(NS.Popup.frame._shown, "floor popup")
 NS.Rules.Set("minProfit", 5000)
 ev(frames[1], "AUCTION_HOUSE_CLOSED")
 assert(not NS.Selling.PutUpForSale(2447), "AH closed")

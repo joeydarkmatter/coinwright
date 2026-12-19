@@ -42,7 +42,8 @@ make gold with your professions, shown as an old parchment scroll.
   Coinwright's Market list or profession panel. It's placed in the Auction House
   sell screen, and for materials Coinwright fills in its suggested price: 1 copper
   under the cheapest listing, but never below what your profit rules allow. If the
-  item's advice is Vendor, Keep, Disenchant or Craft, chat tells you so first. You still pick the quantity and press **Post**
+  item's advice is Vendor, Keep, Disenchant or Craft, a parchment pop-up asks
+  before it goes in. Another pop-up tells you when Coinwright refused to undercut. You still pick the quantity and press **Post**
   yourself. Blizzard's rules require one click per post.
 - **Mastercraft friendly.** If you use the Mastercraft addon, Coinwright leaves
   levelling advice to it and sticks to gold (you can switch this off in Settings).

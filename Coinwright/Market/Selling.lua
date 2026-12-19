@@ -54,7 +54,12 @@ local function SuggestPrice(itemID)
         if ok then
             if frame.UpdatePostState then pcall(frame.UpdatePostState, frame) end
             if floorUsed then
-                ns.Print(string.format("Price set to %s each: the cheapest listing is below your profit rules, so Coinwright will not undercut it. It may sell slowly.", ns.FormatMoney(price)))
+                ns.Popup.Show({
+                    title = "Holding the Line",
+                    text = string.format("Someone is selling %s for less than your profit rules allow.\n\nCoinwright set your price to %s each instead of undercutting them. It may sell more slowly.\n\nYou can still change the price before you press Post.",
+                        ns.Items.GetName(itemID), ns.FormatMoney(price)),
+                    accept = "Understood",
+                })
             else
                 ns.Print("Price set to " .. ns.FormatMoney(price) .. " each (just under the cheapest listing, and it meets your profit rules). Change it if you like, then press Post.")
             end
@@ -62,20 +67,31 @@ local function SuggestPrice(itemID)
         end
     end
     if floor then
-        ns.Print(string.format("To meet your profit rules, don't list this below %s each.", ns.FormatMoney(floor)))
+        local undercut = ns.Rules.ExpectedSalePrice(itemID)
+        if not undercut or undercut < floor then
+            ns.Popup.Show({
+                title = "Mind the Price",
+                text = string.format("To meet your profit rules, don't list %s below %s each.",
+                    ns.Items.GetName(itemID), ns.FormatMoney(floor)),
+                accept = "Understood",
+            })
+        else
+            ns.Print(string.format("To meet your profit rules, don't list this below %s each.", ns.FormatMoney(floor)))
+        end
     end
 end
 
 -- Labels that mean "selling this at the Auction House is not the advice".
 local NOT_FOR_AH = {
-    vendor = "Coinwright says Vendor it",
-    keep = "Coinwright says Keep it for skill-ups",
-    disenchant = "Coinwright says Disenchant it",
-    craft = "Coinwright says it is worth more crafted",
+    vendor = "Coinwright advises: Vendor it",
+    keep = "Coinwright advises: Keep it for skill-ups",
+    disenchant = "Coinwright advises: Disenchant it",
+    craft = "Coinwright advises: Craft it first",
 }
 
 -- Returns true if the item was placed in the sell screen.
-function Selling.PutUpForSale(itemID)
+-- confirmed: the player already chose "Sell anyway" on the warning.
+function Selling.PutUpForSale(itemID, confirmed)
     if not itemID then return false end
     if not ns.Scanner.ahOpen or not AuctionHouseFrame or not AuctionHouseFrame.SetPostItem then
         ns.Print("Open the Auction House first, then right-click the item again.")
@@ -90,14 +106,21 @@ function Selling.PutUpForSale(itemID)
         ns.Print(ns.Items.GetName(itemID) .. " cannot be sold at the Auction House.")
         return false
     end
+    local advice = ns.Advisor.ClassifyItem(itemID)
+    if not confirmed and NOT_FOR_AH[advice.label] then
+        ns.Popup.Show({
+            title = "A Word of Caution",
+            text = NOT_FOR_AH[advice.label] .. "\n\n" .. (advice.reason or "") .. "\n\nSell " .. ns.Items.GetName(itemID) .. " at the Auction House anyway?",
+            accept = "Sell anyway",
+            onAccept = function() Selling.PutUpForSale(itemID, true) end,
+            cancel = "Cancel",
+        })
+        return false
+    end
     local ok, err = pcall(AuctionHouseFrame.SetPostItem, AuctionHouseFrame, location)
     if not ok then
         ns.Print("The Auction House would not take that item (" .. tostring(err) .. ").")
         return false
-    end
-    local advice = ns.Advisor.ClassifyItem(itemID)
-    if NOT_FOR_AH[advice.label] then
-        ns.Print(NOT_FOR_AH[advice.label] .. ": " .. (advice.reason or "") .. " Placed in the sell screen anyway, in case you want to.")
     end
     C_Timer.After(0.2, function() SuggestPrice(itemID) end)
     return true
