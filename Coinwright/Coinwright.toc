@@ -1,0 +1,21 @@
+## Interface: 16001
+## Title: |cffd4a017Coinwright|r
+## Notes: A medieval ledger for profession gold-making. Chapter 1: knows your character, faction and professions.
+## Author: Joey Dark Matter
+## Version: 0.1.0
+## IconTexture: Interface\Icons\INV_Misc_Coin_02
+## SavedVariables: CoinwrightDB
+## AddonCompartmentFunc: Coinwright_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: Coinwright_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: Coinwright_OnAddonCompartmentLeave
+
+Core.lua
+Data\Professions.lua
+Character.lua
+UI\Theme.lua
+UI\Journal.lua
+UI\Pages\CharacterPage.lua
+UI\Pages\RosterPage.lua
+UI\Pages\FuturePages.lua
+UI\MinimapButton.lua
+Commands.lua

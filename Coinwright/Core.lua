@@ -1,0 +1,176 @@
+--[[
+  Coinwright - Core
+  The addon's backbone: a shared namespace, saved data, game events and
+  internal messages. Every other file receives the same `ns` table, so
+  later chapters (auction scans, gold goals, travel arrow) plug in by
+  listening to the messages fired here.
+
+  Internal messages fired:
+    "DB_READY"            saved data is loaded (CoinwrightDB is usable)
+    "PLAYER_READY"        the character has fully entered the world
+    "CHARACTER_UPDATED"   (key, record) a character scan just finished
+]]
+
+local ADDON_NAME, ns = ...
+_G.Coinwright = ns -- handy for /dump Coinwright while testing
+
+ns.ADDON_NAME = ADDON_NAME
+
+local GetMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or _G.GetAddOnMetadata
+ns.version = (GetMeta and GetMeta(ADDON_NAME, "Version")) or "dev"
+
+---------------------------------------------------------------------------
+-- Chat output
+---------------------------------------------------------------------------
+local PREFIX = "|cffd4a017Coinwright|r: "
+
+function ns.Print(...)
+    local parts = {}
+    for i = 1, select("#", ...) do
+        parts[#parts + 1] = tostring((select(i, ...)))
+    end
+    print(PREFIX .. table.concat(parts, " "))
+end
+
+---------------------------------------------------------------------------
+-- Internal messages (a tiny publish / subscribe system)
+---------------------------------------------------------------------------
+local listeners = {}
+
+function ns.On(message, fn)
+    listeners[message] = listeners[message] or {}
+    table.insert(listeners[message], fn)
+end
+
+function ns.Fire(message, ...)
+    local list = listeners[message]
+    if not list then return end
+    for _, fn in ipairs(list) do
+        local ok, err = pcall(fn, ...)
+        if not ok then
+            geterrorhandler()(err)
+        end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Game events
+---------------------------------------------------------------------------
+local eventFrame = CreateFrame("Frame")
+local eventHandlers = {}
+
+-- Registers a handler for a game event. Returns false (instead of
+-- throwing an error) if this version of the game does not know the event.
+function ns.RegisterEvent(event, fn)
+    if not eventHandlers[event] then
+        local ok = pcall(eventFrame.RegisterEvent, eventFrame, event)
+        if not ok then return false end
+        eventHandlers[event] = {}
+    end
+    table.insert(eventHandlers[event], fn)
+    return true
+end
+
+eventFrame:SetScript("OnEvent", function(_, event, ...)
+    local list = eventHandlers[event]
+    if not list then return end
+    for _, fn in ipairs(list) do
+        local ok, err = pcall(fn, event, ...)
+        if not ok then
+            geterrorhandler()(err)
+        end
+    end
+end)
+
+---------------------------------------------------------------------------
+-- Helpers
+---------------------------------------------------------------------------
+
+-- Midnight-era clients can hand addons "secret" values that may be shown
+-- but not read. Coinwright never needs combat data, but we guard anyway.
+function ns.IsReadable(value)
+    if type(issecretvalue) == "function" and issecretvalue(value) then
+        return false
+    end
+    return value ~= nil
+end
+
+-- Unique key for the logged-in character, e.g. "Joey-Forever".
+-- WoW: Forever uses realmless mega-realms and GetRealmName() can be "",
+-- so we fall back to a fixed realm label.
+function ns.GetCharacterKey()
+    local name, realm = UnitFullName("player")
+    name = name or UnitName("player") or "Unknown"
+    if not realm or realm == "" then
+        realm = (GetNormalizedRealmName and GetNormalizedRealmName()) or ""
+    end
+    if not realm or realm == "" then
+        realm = "Forever"
+    end
+    return name .. "-" .. realm, name, realm
+end
+
+-- Formats copper as gold/silver/copper with coin icons.
+function ns.FormatMoney(copper)
+    copper = math.floor(tonumber(copper) or 0)
+    local fn = (C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString) or _G.GetCoinTextureString
+    if fn then
+        local ok, text = pcall(fn, copper)
+        if ok and text then return text end
+    end
+    local g = math.floor(copper / 10000)
+    local s = math.floor((copper % 10000) / 100)
+    local c = copper % 100
+    return string.format("%dg %ds %dc", g, s, c)
+end
+
+---------------------------------------------------------------------------
+-- Saved data
+--   CoinwrightDB = {
+--     dbVersion  = 1,
+--     settings   = { minimap = {...}, journal = {...} },
+--     characters = { ["Name-Realm"] = { level, faction, professions, ... } },
+--   }
+-- One account-wide table keyed by character, so every alt is remembered
+-- and later chapters can compare them.
+---------------------------------------------------------------------------
+local DB_VERSION = 1
+
+local DEFAULTS = {
+    settings = {
+        minimap = { hide = false, angle = 215 },
+        journal = { page = "character" },
+    },
+    characters = {},
+}
+
+local function ApplyDefaults(target, source)
+    for k, v in pairs(source) do
+        if type(v) == "table" then
+            if type(target[k]) ~= "table" then target[k] = {} end
+            ApplyDefaults(target[k], v)
+        elseif target[k] == nil then
+            target[k] = v
+        end
+    end
+end
+
+local function Migrate(db)
+    -- Future chapters add upgrade steps here, e.g.
+    -- if db.dbVersion < 2 then ... end
+    db.dbVersion = DB_VERSION
+end
+
+ns.RegisterEvent("ADDON_LOADED", function(_, loadedName)
+    if loadedName ~= ADDON_NAME then return end
+    if type(CoinwrightDB) ~= "table" then CoinwrightDB = {} end
+    ApplyDefaults(CoinwrightDB, DEFAULTS)
+    Migrate(CoinwrightDB)
+    ns.db = CoinwrightDB
+    ns.Fire("DB_READY")
+end)
+
+ns.RegisterEvent("PLAYER_LOGIN", function()
+    ns.ready = true
+    ns.Fire("PLAYER_READY")
+end)

@@ -1,0 +1,115 @@
+# Coinwright
+
+*A Ledger of Coin & Craft* — a World of Warcraft: Forever addon that helps you
+make gold with your professions, shown as an old parchment scroll.
+
+## What it does today (Chapter I)
+
+- **Knows your character by itself.** Name, level, race, class, faction, gold
+  and the zone you're in. Nothing to set up.
+- **Knows your professions.** Main professions and secondary skills
+  (Cooking, Fishing, First Aid), your skill points, your rank
+  (Apprentice, Journeyman, Expert, Artisan) and when you can train the next rank.
+- **Remembers every character.** Log in on an alt and Coinwright switches to that
+  character's professions. The **Roster** page lists all of them with their gold.
+- **Gives simple advice.** For example, which gathering profession pairs well with
+  your crafting one.
+- **Scroll-style journal**, a **minimap button**, and the **/coinwright** command.
+
+Coming in later chapters: Auction House scans and craft-or-sell advice (II),
+gold goals like your first mount (III), a travel arrow to trainers and farming
+spots (IV), and help posting auctions (V). Their tabs already sit in the
+journal so you can see what's planned.
+
+## Installing it (no GitHub knowledge needed)
+
+1. Download the addon as a zip file. Either use the `Coinwright.zip` file you were
+   given, or on this GitHub page click the green **Code** button, then
+   **Download ZIP**.
+2. Open the zip. Inside you'll find a folder called **`Coinwright`** (in the
+   GitHub download it's inside `coinwright-main`). That `Coinwright` folder is the addon.
+3. Copy the `Coinwright` folder into your WoW: Forever addons folder:
+
+   ```
+   World of Warcraft\_forever_\Interface\AddOns\
+   ```
+
+   On most Windows PCs the full path is
+   `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`.
+   If the `AddOns` folder doesn't exist yet, create it.
+
+   When you're done, this file should exist:
+   `...\Interface\AddOns\Coinwright\Coinwright_Forever.toc`
+   (If you see `AddOns\Coinwright\Coinwright\...`, you went one folder too deep.
+   Move the inner folder up.)
+4. Start the game (or type `/reload` if it's already running). On the character
+   screen, click **AddOns** in the bottom-left corner and make sure **Coinwright**
+   is ticked.
+
+> **CurseForge users:** the CurseForge app manages its own downloads. Coinwright
+> isn't published there yet, so install it by hand as above. It will sit
+> happily alongside your CurseForge addons.
+
+## Using it
+
+- Click the **gold coin** on the edge of your minimap, or type `/coinwright`
+  (short version: `/cw`).
+- Right-click the coin to jump to the Roster. Drag the coin to move it.
+- Drag the scroll by its parchment to move it. Press **Escape** to close it.
+
+| Command | What it does |
+| --- | --- |
+| `/coinwright` | Open or close the journal |
+| `/coinwright roster` | Show all your characters |
+| `/coinwright scan` | Re-read your character and professions right now |
+| `/coinwright minimap` | Hide or show the minimap button |
+| `/coinwright reset` | Move the journal back to the middle of the screen |
+| `/coinwright forget Name` | Remove a character from the Roster |
+| `/coinwright help` | List these commands in chat |
+
+## Testing checklist
+
+1. Log in. Click the minimap coin. The scroll opens on the **Character** page.
+2. Check your name, level, faction and gold are right.
+3. Check each profession shows the right skill (for example `120 / 150`).
+   Compare with your profession window.
+4. Gain a skill point or a level. The journal updates on its own.
+5. Log in on an alt, then open the **Roster**. Both characters should be listed.
+
+If something looks wrong, type `/coinwright scan` and see what it prints in chat.
+If you get a red Lua error, copy the text of the error and share it.
+
+## Where your data lives
+
+Coinwright stores what it learns in
+`World of Warcraft\_forever_\WTF\Account\<your account>\SavedVariables\Coinwright.lua`.
+It's saved when you log out or `/reload`. Delete that file to start fresh.
+
+## Rules we follow
+
+Coinwright follows Blizzard's UI Add-On Policy. It's free, its code is readable
+(not obfuscated), it has no ads, and it never plays the game for you.
+Anything that touches the Auction House will always need your own click.
+
+## For developers
+
+```
+Coinwright/                The addon folder (this goes into AddOns)
+  Coinwright_Forever.toc   Load list for WoW: Forever (Interface 16001)
+  Coinwright.toc           Same, as a fallback
+  Core.lua                 Namespace, saved data, events, internal messages
+  Data/Professions.lua     Profession ids, ranks, pairings
+  Character.lua            Character and profession scan, saved per character
+  UI/Theme.lua             Colours, fonts, scroll widgets
+  UI/Journal.lua           The scroll window and its page system
+  UI/Pages/*.lua           One file per journal page
+  UI/MinimapButton.lua     Minimap coin and Addon Compartment entry
+  Commands.lua             Slash commands
+  Media/*.tga              Art, generated by tools/make_textures.py
+tools/
+  make_textures.py         Rebuilds the art (needs Python + Pillow)
+  smoke_test.lua           Offline test with fake WoW APIs: lua5.1 tools/smoke_test.lua
+```
+
+A new chapter is a new file that calls `ns.Journal.RegisterPage{...}` and
+listens with `ns.On("CHARACTER_UPDATED", ...)`. Add it to both `.toc` files.
