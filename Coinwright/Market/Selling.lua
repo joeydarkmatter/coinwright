@@ -31,24 +31,48 @@ function Selling.FindInBags(itemID)
     if bestBag then return ItemLocation:CreateFromBagAndSlot(bestBag, bestSlot) end
 end
 
+-- The price Coinwright suggests: 1 copper under the cheapest listing, but
+-- never below the floor set by your selling rules.
+-- Returns price, floorUsed (true when undercutting would break the rules), floor.
+function Selling.SuggestedPrice(itemID)
+    local undercut = ns.Rules.ExpectedSalePrice(itemID)
+    local floor = ns.Advisor.FloorPrice(itemID)
+    if not undercut then return floor, floor ~= nil, floor end
+    if floor and undercut < floor then return floor, true, floor end
+    return math.max(1, math.floor(undercut)), false, floor
+end
+
 -- After the game fills the sell screen, suggest Coinwright's price.
 -- Only for "commodities" (materials, potions...), where the price box is
--- clearly per item. Gear keeps the game's own suggestion.
+-- clearly per item. Gear keeps the game's own suggestion, so we only warn.
 local function SuggestPrice(itemID)
-    if not ns.db.settings.fillPrice then return end
+    local price, floorUsed, floor = Selling.SuggestedPrice(itemID)
     local frame = AuctionHouseFrame and AuctionHouseFrame.CommoditiesSellFrame
-    if not frame or not frame:IsShown() then return end
-    local price = ns.Rules.ExpectedSalePrice(itemID)
-    local input = frame.PriceInput
-    if price and input and input.SetAmount then
-        price = math.max(1, math.floor(price))
+    local input = frame and frame:IsShown() and frame.PriceInput
+    if ns.db.settings.fillPrice and price and input and input.SetAmount then
         local ok = pcall(input.SetAmount, input, price)
         if ok then
             if frame.UpdatePostState then pcall(frame.UpdatePostState, frame) end
-            ns.Print("Price set to " .. ns.FormatMoney(price) .. " each (just under the cheapest listing). Change it if you like, then press Post.")
+            if floorUsed then
+                ns.Print(string.format("Price set to %s each: the cheapest listing is below your profit rules, so Coinwright will not undercut it. It may sell slowly.", ns.FormatMoney(price)))
+            else
+                ns.Print("Price set to " .. ns.FormatMoney(price) .. " each (just under the cheapest listing, and it meets your profit rules). Change it if you like, then press Post.")
+            end
+            return
         end
     end
+    if floor then
+        ns.Print(string.format("To meet your profit rules, don't list this below %s each.", ns.FormatMoney(floor)))
+    end
 end
+
+-- Labels that mean "selling this at the Auction House is not the advice".
+local NOT_FOR_AH = {
+    vendor = "Coinwright says Vendor it",
+    keep = "Coinwright says Keep it for skill-ups",
+    disenchant = "Coinwright says Disenchant it",
+    craft = "Coinwright says it is worth more crafted",
+}
 
 -- Returns true if the item was placed in the sell screen.
 function Selling.PutUpForSale(itemID)
@@ -70,6 +94,10 @@ function Selling.PutUpForSale(itemID)
     if not ok then
         ns.Print("The Auction House would not take that item (" .. tostring(err) .. ").")
         return false
+    end
+    local advice = ns.Advisor.ClassifyItem(itemID)
+    if NOT_FOR_AH[advice.label] then
+        ns.Print(NOT_FOR_AH[advice.label] .. ": " .. (advice.reason or "") .. " Placed in the sell screen anyway, in case you want to.")
     end
     C_Timer.After(0.2, function() SuggestPrice(itemID) end)
     return true

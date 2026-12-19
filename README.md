@@ -40,8 +40,9 @@ make gold with your professions, shown as an old parchment scroll.
   5g per batch of 5 are hidden. Every number can be changed on the **Settings** tab.
 - **Right-click to sell.** With the Auction House open, right-click an item in
   Coinwright's Market list or profession panel. It's placed in the Auction House
-  sell screen, and for materials Coinwright fills in its suggested price (1 copper
-  under the cheapest listing). You still pick the quantity and press **Post**
+  sell screen, and for materials Coinwright fills in its suggested price: 1 copper
+  under the cheapest listing, but never below what your profit rules allow. If the
+  item's advice is Vendor, Keep, Disenchant or Craft, chat tells you so first. You still pick the quantity and press **Post**
   yourself. Blizzard's rules require one click per post.
 - **Mastercraft friendly.** If you use the Mastercraft addon, Coinwright leaves
   levelling advice to it and sticks to gold (you can switch this off in Settings).

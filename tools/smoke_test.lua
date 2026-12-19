@@ -36,7 +36,7 @@ end
 UIParent, Minimap, GameTooltip = NewWidget(), NewWidget(), NewWidget()
 UISpecialFrames, SlashCmdList = {}, {}
 C_Timer = { After = function(d, fn) if d < 60 then fn() end end }
-C_AddOns = { GetAddOnMetadata = function() return "0.3.1" end,
+C_AddOns = { GetAddOnMetadata = function() return "0.3.2" end,
     GetNumAddOns = function() return 2 end,
     GetAddOnInfo = function(i) return ({ "Coinwright", "Details" })[i], "x" end,
     IsAddOnLoaded = function() return true end }
@@ -252,6 +252,17 @@ assert(posted and posted.bag == 0 and posted.slot == 1, "bag location")
 print("suggested price", priceSet)
 assert(priceSet and priceSet > 0)
 assert(not NS.Selling.PutUpForSale(2455), "not in bags")
+-- crafted potion: price never drops below the rules floor
+local floor, cost = NS.Advisor.FloorPrice(118)
+print("potion floor", floor, "craft cost", cost)
+assert(floor and cost and floor >= cost * 1.2)
+local p, used = NS.Selling.SuggestedPrice(118)
+assert(p >= floor and used == false, "undercut price above floor")
+NS.Rules.Set("minProfit", 1000000) -- 100g per item: undercut would break the rules
+local p2, used2 = NS.Selling.SuggestedPrice(118)
+print("with 100g minimum", p2, used2)
+assert(used2 == true and p2 > 1000000)
+NS.Rules.Set("minProfit", 5000)
 ev(frames[1], "AUCTION_HOUSE_CLOSED")
 assert(not NS.Selling.PutUpForSale(2447), "AH closed")
 ev(frames[1], "GET_ITEM_INFO_RECEIVED")

@@ -302,6 +302,40 @@ function Advisor.ReviewBags()
 end
 
 ---------------------------------------------------------------------------
+-- Lowest price that still passes the "List it" rules
+---------------------------------------------------------------------------
+
+-- What one of this item costs you to craft (cheapest of your recipes), or nil.
+function Advisor.CraftCostEach(itemID)
+    local best
+    for _, entry in ipairs(ns.Recipes.All(ns.currentKey)) do
+        if entry.recipe.o == itemID then
+            local eval = Advisor.EvaluateRecipe(entry.recipe)
+            if #eval.missing == 0 then
+                local each = eval.cost / (entry.recipe.q or 1)
+                if not best or each < best then best = each end
+            end
+        end
+    end
+    return best
+end
+
+-- The listing price (per item) below which selling breaks your rules:
+-- you must keep at least 1.5x the vendor price and, for things you craft,
+-- earn the minimum margin and minimum profit per item.
+function Advisor.FloorPrice(itemID)
+    local vendor = ns.Items.GetVendorSellPrice(itemID) or 0
+    local need = vendor * Rules.Get("vendorMultiple")
+    local cost = Advisor.CraftCostEach(itemID)
+    if cost and cost > 0 then
+        need = math.max(need, cost * (1 + Rules.Get("minMargin") / 100), cost + Rules.Get("minProfit"))
+    end
+    if need <= 0 then return nil end
+    local fees = Rules.Deposit(itemID) * Rules.ExpectedExpiries(itemID)
+    return math.ceil((need + fees) / (1 - Rules.Cut())), cost
+end
+
+---------------------------------------------------------------------------
 -- Formatting
 ---------------------------------------------------------------------------
 function Advisor.FormatProfit(copper)
