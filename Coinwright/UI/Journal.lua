@@ -50,17 +50,17 @@ end
 
 local function CreateTab(parent, page, index)
     local tab = CreateFrame("Button", nil, parent)
-    tab:SetSize(92, 26)
+    tab:SetSize(96, 28)
     tab.bg = tab:CreateTexture(nil, "BACKGROUND")
     tab.bg:SetAllPoints()
     tab.bg:SetTexture(T.media .. "Tab")
-    tab.label = T.Text(tab, 14, "title", T.colors.inkSoft)
+    tab.label = T.Text(tab, 14, "title", T.colors.tabText)
     tab.label:SetPoint("CENTER", 0, 1)
     tab.label:SetJustifyH("CENTER")
     tab.label:SetText(page.title)
     tab:SetScript("OnClick", function() Journal.ShowPage(page.id) end)
     tab:SetScript("OnEnter", function(self)
-        if Journal.currentPage ~= page.id then self.label:SetTextColor(unpack(T.colors.highlight)) end
+        if Journal.currentPage ~= page.id then self.label:SetTextColor(unpack(T.colors.tabHover)) end
         if page.tooltip then
             GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
             GameTooltip:SetText(page.title, 1, 0.82, 0)
@@ -95,24 +95,46 @@ function Journal.Create()
     RestorePosition(f)
     table.insert(UISpecialFrames, "CoinwrightJournal") -- Escape closes it
 
-    -- Paper: a plain colour first, so it still looks right if the
-    -- texture ever fails to load.
-    local base = f:CreateTexture(nil, "BACKGROUND", nil, -8)
-    base:SetAllPoints()
+    -- Soft drop shadow so the scroll lifts off the game world
+    local shade = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+    shade:SetTexture(T.media .. "Shadow")
+    shade:SetPoint("TOPLEFT", -44, 36)
+    shade:SetPoint("BOTTOMRIGHT", 44, -52)
+
+    -- Paper: a plain colour (inset behind the torn edges) in case the
+    -- texture ever fails to load, then the aged parchment on top.
+    local base = f:CreateTexture(nil, "BACKGROUND", nil, -7)
+    base:SetPoint("TOPLEFT", 20, -4)
+    base:SetPoint("BOTTOMRIGHT", -20, 4)
     base:SetColorTexture(unpack(T.colors.parchment))
-    local paper = f:CreateTexture(nil, "BACKGROUND", nil, -7)
+    local paper = f:CreateTexture(nil, "BACKGROUND", nil, -6)
     paper:SetAllPoints()
     paper:SetTexture(T.media .. "Parchment")
 
-    -- Wooden scroll rollers top and bottom
+    -- Ink flourishes in the lower corners
+    for _, corner in ipairs({ { "BOTTOMLEFT", 0, 1, 1, 0, 22 }, { "BOTTOMRIGHT", 1, 0, 1, 0, -22 } }) do
+        local tex = f:CreateTexture(nil, "BORDER")
+        tex:SetTexture(T.media .. "Corner")
+        tex:SetSize(60, 60)
+        tex:SetPoint(corner[1], corner[6], 34)
+        tex:SetTexCoord(corner[2], corner[3], corner[4], corner[5]) -- mirror into place
+    end
+
+    -- Turned-wood rollers with brass finials, top and bottom
     local top = f:CreateTexture(nil, "ARTWORK", nil, 2)
     top:SetTexture(T.media .. "Roller")
-    top:SetSize(WIDTH + 44, 40)
-    top:SetPoint("CENTER", f, "TOP", 0, 0)
+    top:SetSize(WIDTH + 80, 80)
+    top:SetPoint("CENTER", f, "TOP", 0, 2)
     local bottom = f:CreateTexture(nil, "ARTWORK", nil, 2)
     bottom:SetTexture(T.media .. "Roller")
-    bottom:SetSize(WIDTH + 44, 40)
-    bottom:SetPoint("CENTER", f, "BOTTOM", 0, 0)
+    bottom:SetSize(WIDTH + 80, 80)
+    bottom:SetPoint("CENTER", f, "BOTTOM", 0, -2)
+
+    -- Wax seal on the lower right
+    local seal = f:CreateTexture(nil, "ARTWORK", nil, 3)
+    seal:SetTexture(T.media .. "WaxSeal")
+    seal:SetSize(68, 68)
+    seal:SetPoint("CENTER", f, "BOTTOMRIGHT", -62, 52)
 
     -- Title
     local title = T.Text(f, 30, "title", T.colors.gold)
@@ -133,15 +155,15 @@ function Journal.Create()
     tabRow:SetSize(WIDTH - 40, 26)
     tabRow:SetPoint("TOP", 0, -88)
     local spacing = 4
-    local totalWidth = #Journal.pages * 92 + (#Journal.pages - 1) * spacing
+    local totalWidth = #Journal.pages * 96 + (#Journal.pages - 1) * spacing
     for i, page in ipairs(Journal.pages) do
         local tab = CreateTab(tabRow, page, i)
-        tab:SetPoint("LEFT", tabRow, "CENTER", -totalWidth / 2 + (i - 1) * (92 + spacing), 0)
+        tab:SetPoint("LEFT", tabRow, "CENTER", -totalWidth / 2 + (i - 1) * (96 + spacing), 0)
         f.tabs[page.id] = tab
     end
 
     local rule = T.Divider(f, WIDTH - 60)
-    rule:SetPoint("TOP", tabRow, "BOTTOM", 0, -4)
+    rule:SetPoint("TOP", tabRow, "BOTTOM", 0, -2)
 
     -- Content area
     local content = CreateFrame("Frame", nil, f)
@@ -189,8 +211,9 @@ function Journal.UpdateTabs()
     if not Journal.frame then return end
     for id, tab in pairs(Journal.frame.tabs) do
         local active = id == Journal.currentPage
-        tab.label:SetTextColor(unpack(active and T.colors.gold or T.colors.inkSoft))
-        tab.bg:SetVertexColor(active and 1 or 0.82, active and 1 or 0.78, active and 1 or 0.72)
+        tab.label:SetTextColor(unpack(active and T.colors.tabActive or T.colors.tabText))
+        local v = active and 1 or 0.72
+        tab.bg:SetVertexColor(v, v, v)
     end
 end
 

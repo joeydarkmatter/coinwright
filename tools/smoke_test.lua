@@ -34,7 +34,7 @@ end
 UIParent, Minimap, GameTooltip = NewWidget(), NewWidget(), NewWidget()
 UISpecialFrames, SlashCmdList = {}, {}
 C_Timer = { After = function(_, fn) fn() end }
-C_AddOns = { GetAddOnMetadata = function() return "0.1.0" end }
+C_AddOns = { GetAddOnMetadata = function() return "0.1.1" end }
 SOUNDKIT = {}
 PlaySound = noop
 SetPortraitTexture = noop

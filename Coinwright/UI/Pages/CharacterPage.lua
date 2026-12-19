@@ -117,7 +117,7 @@ function page:Build(content, width)
     self.portrait:SetPoint("TOPLEFT", 6, -4)
     local ring = content:CreateTexture(nil, "ARTWORK", nil, 2)
     ring:SetTexture(T.media .. "Ring")
-    ring:SetSize(82, 82)
+    ring:SetSize(86, 86)
     ring:SetPoint("CENTER", self.portrait, "CENTER")
 
     self.nameText = T.Text(content, 24, "title", C.ink)

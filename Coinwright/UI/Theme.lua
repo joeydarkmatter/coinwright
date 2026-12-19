@@ -20,6 +20,9 @@ T.colors = {
     green     = { 0.16, 0.40, 0.10 },
     red       = { 0.55, 0.12, 0.08 },
     highlight = { 0.55, 0.36, 0.12 },
+    tabText   = { 0.86, 0.76, 0.58 }, -- parchment-coloured text on leather tabs
+    tabHover  = { 1.00, 0.92, 0.70 },
+    tabActive = { 1.00, 0.82, 0.30 },
 }
 
 -- Morpheus is the game's own medieval quest-title font.
@@ -45,7 +48,7 @@ end
 function T.Divider(parent, width)
     local tex = parent:CreateTexture(nil, "ARTWORK")
     tex:SetTexture(T.media .. "Divider")
-    tex:SetSize(width or 300, 12)
+    tex:SetSize(width or 300, 20)
     return tex
 end
 
@@ -55,7 +58,7 @@ function T.Heading(parent, text, width)
     local fs = T.Text(parent, 17, "title", T.colors.gold)
     fs:SetText(text)
     local line = T.Divider(parent, width)
-    line:SetPoint("TOPLEFT", fs, "BOTTOMLEFT", -4, -1)
+    line:SetPoint("TOPLEFT", fs, "BOTTOMLEFT", -4, 2)
     return fs, line
 end
 
