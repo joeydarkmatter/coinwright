@@ -53,7 +53,8 @@ local function SuggestPrice(itemID)
     if not price and floor and lowest then
         local vendor = ns.Items.GetVendorSellPrice(itemID) or 0
         ns.Popup.Show({
-            title = "Not Worth Listing Today",
+            title = ns.Dwarf.Enabled() and "Not Worth Listin' Today" or "Not Worth Listing Today",
+            dwarf = "notWorth",
             text = string.format("%s is selling for %s each right now. After the Auction House cut and deposit you would keep less than 1.5x the %s a vendor pays.\n\nCoinwright suggests selling it to a vendor instead. You can still set your own price and post it.",
                 name, ns.FormatMoney(lowest), ns.FormatMoney(vendor)),
             accept = "Understood",
@@ -129,7 +130,8 @@ function Selling.PutUpForSale(itemID, confirmed)
     local advice = ns.Advisor.ClassifyItem(itemID)
     if not confirmed and NOT_FOR_AH[advice.label] then
         ns.Popup.Show({
-            title = "A Word of Caution",
+            title = ns.Dwarf.Enabled() and "A Word o' Caution" or "A Word of Caution",
+            dwarf = advice.label,
             text = NOT_FOR_AH[advice.label] .. "\n\n" .. (advice.reason or "") .. "\n\nSell " .. ns.Items.GetName(itemID) .. " at the Auction House anyway?",
             accept = "Sell anyway",
             onAccept = function() Selling.PutUpForSale(itemID, true) end,
@@ -142,6 +144,7 @@ function Selling.PutUpForSale(itemID, confirmed)
         ns.Print("The Auction House would not take that item (" .. tostring(err) .. ").")
         return false
     end
+    if advice.label == "sell" then ns.Dwarf.Print("sell") end
     SuggestWhenReady(itemID)
     return true
 end

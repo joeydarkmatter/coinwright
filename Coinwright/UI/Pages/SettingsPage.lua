@@ -17,6 +17,30 @@ local page = {
 
 local function Money(v) return ns.FormatMoney(v) end
 
+-- Steppers read the selling rules unless they bring their own get/set.
+local function GetValue(def)
+    if def.get then return def.get() end
+    return Rules.Get(def.key)
+end
+local function SetValue(def, v)
+    if def.set then
+        def.set(v)
+        ns.Fire("RULES_CHANGED")
+    else
+        Rules.Set(def.key, v)
+    end
+end
+
+local function DwarfSettings() return ns.db.settings.dwarf end
+local function VoiceIndex()
+    local voices = ns.Dwarf.GetVoices()
+    local current = ns.Dwarf.GetVoice()
+    for i, v in ipairs(voices) do
+        if current and v.voiceID == current.voiceID then return i end
+    end
+    return 1
+end
+
 local STEPPERS = {
     { key = "minMargin", label = "List it: lowest profit margin", step = 5, min = 0, max = 300, fmt = function(v) return v .. "%" end },
     { key = "minProfit", label = "List it: lowest profit per item", step = 1000, min = 0, max = 10000000, fmt = Money },
@@ -28,9 +52,33 @@ local STEPPERS = {
     { key = "batchSize", label = "Batch size (how many you craft at once)", step = 1, min = 1, max = 50, fmt = tostring },
     { key = "postHours", label = "Your usual auction length", cycle = { 2, 8, 24 }, fmt = function(v) return v .. " hours" end },
     { key = "undercut", label = "Undercut the cheapest listing by", step = 1, min = 0, max = 10000, fmt = Money },
+    { key = "voiceMode", label = "Coinwright's voice", cycle = { "dwarf", "tts", "off" },
+      get = function() return DwarfSettings().voiceMode or "dwarf" end,
+      set = function(v) DwarfSettings().voiceMode = v; ns.Dwarf.Say("greeting", true) end,
+      fmt = function(v) return ({ dwarf = "Dwarf clips", tts = "Read aloud", off = "Silent" })[v] or v end },
+    { key = "voice", label = "Read-aloud voice (from your computer)", step = 1, min = 1, max = 20,
+      get = VoiceIndex,
+      set = function(i)
+          local voices = ns.Dwarf.GetVoices()
+          local v = voices[math.min(i, #voices)]
+          if v then DwarfSettings().voice = v.voiceID end
+          ns.Dwarf.Say("greeting", true)
+      end,
+      fmt = function(i)
+          local v = ns.Dwarf.GetVoices()[i]
+          return v and (v.name or ("Voice " .. i)):gsub("^Microsoft ", ""):sub(1, 14) or "none"
+      end },
+    { key = "rate", label = "Speaking speed (lower is deeper and slower)", step = 1, min = -10, max = 10,
+      get = function() return DwarfSettings().rate or -2 end,
+      set = function(v) DwarfSettings().rate = v; ns.Dwarf.Say("greeting", true) end,
+      fmt = tostring },
 }
 
 local TOGGLES = {
+    { label = "Coinwright talks like a dwarf",
+      get = function() return DwarfSettings().text end,
+      set = function(v) DwarfSettings().text = v end },
+
     { label = "Let Mastercraft give levelling advice (when installed)",
       get = function() return Rules.Get("deferMastercraft") end,
       set = function(v) Rules.Set("deferMastercraft", v) end },
@@ -66,16 +114,16 @@ function page:Build(content, width)
         label:SetText(def.label)
 
         local plus = SmallButton(content, "+", function()
-            local v = Rules.Get(def.key)
+            local v = GetValue(def)
             if def.cycle then
                 for i, c in ipairs(def.cycle) do
                     if c == v then v = def.cycle[i % #def.cycle + 1] break end
                 end
-                if v == Rules.Get(def.key) then v = def.cycle[1] end
+                if v == GetValue(def) then v = def.cycle[1] end
             else
                 v = math.min(def.max, v + def.step)
             end
-            Rules.Set(def.key, v)
+            SetValue(def, v)
         end)
         plus:SetPoint("TOPRIGHT", -4, y)
         local value = T.Text(content, 12, "body", C.ink)
@@ -83,7 +131,7 @@ function page:Build(content, width)
         value:SetWidth(90)
         value:SetJustifyH("CENTER")
         local minus = SmallButton(content, "-", function()
-            local v = Rules.Get(def.key)
+            local v = GetValue(def)
             if def.cycle then
                 for i, c in ipairs(def.cycle) do
                     if c == v then v = def.cycle[(i - 2) % #def.cycle + 1] break end
@@ -91,7 +139,7 @@ function page:Build(content, width)
             else
                 v = math.max(def.min, v - def.step)
             end
-            Rules.Set(def.key, v)
+            SetValue(def, v)
         end)
         minus:SetPoint("RIGHT", value, "LEFT", -6, 0)
         table.insert(self.rows, { def = def, value = value })
@@ -135,7 +183,7 @@ end
 
 function page:Refresh()
     for _, row in ipairs(self.rows or {}) do
-        row.value:SetText(row.def.fmt(Rules.Get(row.def.key)))
+        row.value:SetText(row.def.fmt(GetValue(row.def)))
     end
     for _, t in ipairs(self.toggles or {}) do
         t.button.label:SetText(t.def.get() and "On" or "Off")

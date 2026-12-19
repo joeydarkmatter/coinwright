@@ -36,7 +36,7 @@ end
 UIParent, Minimap, GameTooltip = NewWidget(), NewWidget(), NewWidget()
 UISpecialFrames, SlashCmdList = {}, {}
 C_Timer = { After = function(d, fn) if d < 60 then fn() end end }
-C_AddOns = { GetAddOnMetadata = function() return "0.3.5" end,
+C_AddOns = { GetAddOnMetadata = function() return "0.4.0" end,
     GetNumAddOns = function() return 2 end,
     GetAddOnInfo = function(i) return ({ "Coinwright", "Details" })[i], "x" end,
     IsAddOnLoaded = function() return true end }
@@ -112,6 +112,11 @@ ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag = ba
 ProfessionsFrame = NewWidget(); ProfessionsFrame._shown = true
 SOUNDKIT = {}
 PlaySound = noop
+local clipsPlayed = {}
+PlaySoundFile = function(id) table.insert(clipsPlayed, id) return true end
+GetTime = function() return os.clock() * 1000 end
+C_VoiceChat = { GetTtsVoices = function() return { { voiceID = 0, name = "Microsoft David" } } end,
+    SpeakText = function(...) TTS_ARGS = { ... } end, StopSpeakingText = noop }
 SetPortraitTexture = noop
 geterrorhandler = function() return function(e) error(e, 2) end end
 time = os.time
@@ -284,4 +289,11 @@ assert(not NS.Selling.PutUpForSale(2447), "AH closed")
 ev(frames[1], "GET_ITEM_INFO_RECEIVED")
 SlashCmdList.COINWRIGHT("tooltip")
 SlashCmdList.COINWRIGHT("market")
+-- the dwarf
+assert(#clipsPlayed > 0, "dwarf clips played")
+print("dwarf says:", NS.Dwarf.Line("sell"), "clips:", #clipsPlayed)
+CoinwrightDB.settings.dwarf.voiceMode = "tts"
+NS.Dwarf.Say("vendor", true)
+assert(TTS_ARGS and TTS_ARGS[2]:find("merchant") or TTS_ARGS[2]:find("vendor"), "tts spoke")
+NS.Journal.ShowPage("settings")
 print("SMOKE TEST PASSED")

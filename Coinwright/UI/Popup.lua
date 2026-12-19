@@ -77,7 +77,12 @@ function Popup.Show(opts)
     Popup.frame = Popup.frame or Create()
     local f = Popup.frame
     f.title:SetText(opts.title or "Coinwright")
-    f.text:SetText(opts.text or "")
+    local text = opts.text or ""
+    local line = opts.dwarf and ns.Dwarf.Say(opts.dwarf, true)
+    if line then
+        text = "|cff5a3a14\"" .. line .. "\"|r\n\n" .. text
+    end
+    f.text:SetText(text)
     f.onAccept = opts.onAccept
     f.accept.label:SetText(opts.accept or "OK")
     f.accept:ClearAllPoints()

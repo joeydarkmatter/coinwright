@@ -36,6 +36,8 @@ local function AddLines(tooltip, itemID)
     if vendorBuy then
         tooltip:AddDoubleLine("Vendor sells it for", ns.FormatMoney(math.floor(vendorBuy)), 1, 1, 1, 1, 1, 1)
     end
+    local line = ns.Dwarf.Line(advice.label)
+    if line then tooltip:AddLine("\"" .. line .. "\"", 0.88, 0.75, 0.5, true) end
     if advice.reason and advice.label ~= "unknown" and advice.label ~= "sell" then
         tooltip:AddLine(advice.reason, 0.9, 0.85, 0.7, true)
     end

@@ -188,6 +188,7 @@ function Journal.Create()
 
     f:SetScript("OnShow", function()
         PlaySound(SOUNDKIT and SOUNDKIT.IG_SPELLBOOK_OPEN or 829)
+        if ns.Dwarf.Enabled() then ns.Dwarf.PlayClip("greeting") end
         Journal.Refresh()
     end)
     f:SetScript("OnHide", function()

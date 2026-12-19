@@ -64,6 +64,8 @@ function page:Build(content, width)
     self.sellHint = T.Text(content, 11, "body", C.inkSoft)
     self.sellHint:SetJustifyH("RIGHT")
     self.sellHint:SetText("Right-click a row to sell it at the Auction House")
+    self.dwarfLine = T.Text(content, 13, "title", C.highlight)
+    self.dwarfLine:SetWidth(width - 10)
     self.bagEmpty = T.Text(content, 12, "body", C.inkSoft)
     self.bagEmpty:SetWidth(width - 10)
     self.bagRows = ns.Widgets.RowPool(content, width)
@@ -106,6 +108,33 @@ function page:Refresh(content, width)
     y = y - 30
     self.bagRows:Reset()
     local bags = Advisor.ReviewBags()
+
+    -- Coinwright's verdict on your bags, in his own words
+    local ready = 0
+    for _, entry in ipairs(bags) do
+        if entry.advice.label == "sell" then ready = ready + 1 end
+    end
+    local quote
+    if ns.Dwarf.Enabled() and #bags > 0 then
+        if ready > 0 then
+            quote = string.format("\"Ye've got %d thing%s fit tae list, lad! Look for the stars and right-click 'em at the auction house.\"", ready, ready == 1 and "" or "s")
+        else
+            quote = "\"Nothin' worth listin' right now. Keep, craft or vendor as I've marked, and scan again later.\""
+        end
+        if GetTime() - (self.lastSay or -999) > 60 then
+            self.lastSay = GetTime()
+            ns.Dwarf.PlayClip(ready > 0 and "sell" or "hold")
+        end
+    end
+    if quote then
+        self.dwarfLine:ClearAllPoints()
+        self.dwarfLine:SetPoint("TOPLEFT", content, "TOPLEFT", 8, y)
+        self.dwarfLine:SetText(quote)
+        self.dwarfLine:Show()
+        y = y - self.dwarfLine:GetStringHeight() - 8
+    else
+        self.dwarfLine:Hide()
+    end
     if #bags == 0 then
         self.bagEmpty:ClearAllPoints()
         self.bagEmpty:SetPoint("TOPLEFT", content, "TOPLEFT", 8, y)

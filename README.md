@@ -48,6 +48,12 @@ make gold with your professions, shown as an old parchment scroll.
   item's advice is Vendor, Keep, Disenchant or Craft, a parchment pop-up asks
   before it goes in. Another pop-up tells you when Coinwright refused to undercut. You still pick the quantity and press **Post**
   yourself. Blizzard's rules require one click per post.
+- **Coinwright is a dwarf.** His advice, pop-ups and chat lines are in a gruff
+  dwarven voice ("Aye, that's the stuff! List it, lad!"). You hear him through
+  the game's own dwarf voice clips (cheers, "Well met!", "No!"...), matched to his
+  mood. Nothing is downloaded or bundled. On the Settings tab you can switch to
+  *Read aloud* (the game's text-to-speech, which uses your computer's voices, so
+  no accent) or *Silent*, and turn the dwarf talk off.
 - **Mastercraft friendly.** If you use the Mastercraft addon, Coinwright leaves
   levelling advice to it and sticks to gold (you can switch this off in Settings).
 - **Tooltips** show the Auction House price, what you'd keep after fees, and the label.

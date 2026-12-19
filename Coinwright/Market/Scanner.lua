@@ -56,6 +56,7 @@ local function Finish()
     ns.Prices.StoreScan(entries, auctions, Scanner.scope)
     local info = ns.db.scans[Scanner.scope]
     ns.Print(string.format("Scan complete: %d auctions, %d different items priced.", auctions, info and info.items or 0))
+    ns.Dwarf.Print("scanDone")
     ns.Fire("SCAN_STATE")
 end
 
@@ -91,6 +92,7 @@ function Scanner.Start()
     Scanner.scope = ns.Prices.GetScope(ns.Prices.IsAtNeutralAuctionHouse())
     ns.db.settings.lastFullScan = time()
     ns.Print("Scanning the Auction House... this can take up to a minute.")
+    ns.Dwarf.Print("scanStart")
     AH.ReplicateItems()
     ns.Fire("SCAN_STATE")
     -- If the server never answers, give up after two minutes.
