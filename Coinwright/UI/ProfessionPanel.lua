@@ -108,6 +108,7 @@ function Panel.Refresh()
         row.onRightClick = ns.Selling.PutUpForSale
         row.title:SetText(entry.recipe.n or "?")
         row.value:SetText(ns.Rules.Badge(eval.label) .. " " .. Advisor.FormatProfit(eval.profit))
+        row:SetPerfect(eval.label == "list")
         if eval.skill and eval.label ~= "list" then
             row.detail:SetText(string.format("%s: %s per skill point%s", ns.Rules.Badge("skill"),
                 ns.FormatMoney(math.floor(eval.skill.perPoint)), eval.skill.chance < 1 and " (yellow: not every craft gives one)" or ""))
@@ -122,6 +123,7 @@ function Panel.Refresh()
         row:SetPoint("TOPLEFT", f.content, "TOPLEFT", 0, 0)
         row.itemID = nil
         row.onRightClick = nil
+        row:SetPerfect(false)
         row.icon:SetTexture("Interface\\Icons\\INV_Misc_Book_09")
         row.title:SetText("Reading your recipes...")
         row.value:SetText("")

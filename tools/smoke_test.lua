@@ -36,7 +36,7 @@ end
 UIParent, Minimap, GameTooltip = NewWidget(), NewWidget(), NewWidget()
 UISpecialFrames, SlashCmdList = {}, {}
 C_Timer = { After = function(d, fn) if d < 60 then fn() end end }
-C_AddOns = { GetAddOnMetadata = function() return "0.3.4" end,
+C_AddOns = { GetAddOnMetadata = function() return "0.3.5" end,
     GetNumAddOns = function() return 2 end,
     GetAddOnInfo = function(i) return ({ "Coinwright", "Details" })[i], "x" end,
     IsAddOnLoaded = function() return true end }

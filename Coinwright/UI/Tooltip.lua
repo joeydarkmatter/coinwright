@@ -20,6 +20,9 @@ local function AddLines(tooltip, itemID)
 
     tooltip:AddLine(" ")
     tooltip:AddDoubleLine("Coinwright", ns.Rules.Badge(advice.label), GOLD[1], GOLD[2], GOLD[3])
+    if advice.label == "sell" then
+        tooltip:AddLine("Perfect! This passes every one of your selling rules.", 0.3, 1, 0.3, true)
+    end
     if market then
         tooltip:AddDoubleLine("Auction House (each)", ns.FormatMoney(market), 1, 1, 1, 1, 1, 1)
         if lowest and lowest < market then
@@ -33,7 +36,7 @@ local function AddLines(tooltip, itemID)
     if vendorBuy then
         tooltip:AddDoubleLine("Vendor sells it for", ns.FormatMoney(math.floor(vendorBuy)), 1, 1, 1, 1, 1, 1)
     end
-    if advice.reason and advice.label ~= "unknown" then
+    if advice.reason and advice.label ~= "unknown" and advice.label ~= "sell" then
         tooltip:AddLine(advice.reason, 0.9, 0.85, 0.7, true)
     end
     tooltip:Show()

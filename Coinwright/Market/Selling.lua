@@ -105,7 +105,8 @@ local NOT_FOR_AH = {
     vendor = "Coinwright advises: Vendor it",
     keep = "Coinwright advises: Keep it for skill-ups",
     disenchant = "Coinwright advises: Disenchant it",
-    craft = "Coinwright advises: Craft it first",
+    craft = "Coinwright advises: Use it for crafting",
+    hold = "Coinwright advises: Keep it for now",
 }
 
 -- Returns true if the item was placed in the sell screen.

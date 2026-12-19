@@ -69,7 +69,7 @@ function Advisor.ClassifyCraft(recipe, r)
             r.reason = "Only sells to a vendor."
         elseif r.margin >= Rules.Get("minMargin") and bigEnough and beatsVendor and sells then
             r.label = "list"
-            r.reason = string.format("%d%% margin, %s profit each.", math.floor(r.margin), Money(r.profitEach))
+            r.reason = string.format("Perfect! %d%% margin, %s profit each, and it sells steadily.", math.floor(r.margin), Money(r.profitEach))
         elseif r.profit > 0 and r.margin >= Rules.Get("thinMargin") then
             r.label = "thin"
             if sells == false then
@@ -240,16 +240,21 @@ function Advisor.ClassifyItem(itemID)
         and a.best.perUnit >= sellValue * (1 + Rules.Get("minMargin") / 100)
     local deWins = a.de and a.de >= sellValue * (1 + Rules.Get("deMargin") / 100)
     local sells = Rules.Sells(itemID)
-    local listWorthy = a.raw and a.raw >= (a.vendor or 0) * Rules.Get("vendorMultiple") and sells ~= false
+    local beatsVendor = a.raw and a.raw >= (a.vendor or 0) * Rules.Get("vendorMultiple")
+    local craftCost = a.raw and Advisor.CraftCostEach(itemID)
+    local marginOk = not craftCost or craftCost <= 0
+        or (a.raw - craftCost) / craftCost * 100 >= Rules.Get("minMargin")
+    -- "List it" only when every rule passes
+    local perfect = beatsVendor and sells == true and marginOk
 
     if craftWins then
         a.label = "craft"
         local where = a.best.key ~= ns.currentKey and (" on " .. a.best.crafter) or ""
-        a.reason = string.format("Craft %s%s: worth %s each instead of %s.", a.best.name, where, Money(a.best.perUnit), Money(sellValue))
+        a.reason = string.format("Use it to craft %s%s: worth %s each that way, instead of %s sold as is.", a.best.name, where, Money(a.best.perUnit), Money(sellValue))
         a.each = a.best.perUnit
     elseif need then
         a.label = "keep"
-        a.reason = string.format("Keep it: %s can use it to gain skill crafting %s.", need.crafter, need.name)
+        a.reason = string.format("Keep it: %s needs it to gain skill crafting %s.", need.crafter, need.name)
         a.each = sellValue
     elseif deWins then
         a.label = "disenchant"
@@ -257,10 +262,20 @@ function Advisor.ClassifyItem(itemID)
         a.reason = who and string.format("Send to %s to disenchant: about %s in materials.", who, Money(a.de))
             or string.format("Disenchant it: about %s in materials.", Money(a.de))
         a.each = a.de
-    elseif listWorthy then
+    elseif perfect then
         a.label = "sell"
-        a.reason = string.format("You keep about %s each after fees.", Money(a.raw))
-        if sells == nil then a.reason = a.reason .. " Seen in one scan so far." end
+        local ratio = (a.vendor and a.vendor > 0) and a.raw / a.vendor
+        local times = ratio and (ratio >= 10 and ", far more than a vendor pays" or string.format(", %.1fx what a vendor pays", ratio)) or ""
+        a.reason = string.format("Perfect! Passes every rule: you keep %s each after fees%s, and it sells steadily.", Money(a.raw), times)
+        a.each = a.raw
+    elseif beatsVendor and sells == nil then
+        a.label = "hold"
+        a.reason = "Keep it for now: it has only shown up in one scan. Scan again in 15 minutes or more to see if it really sells."
+        a.each = a.raw
+    elseif beatsVendor and sells ~= false and not marginOk then
+        a.label = "hold"
+        a.reason = string.format("Keep it for now: today's price (%s after fees) is under what it cost to make plus your %d%% margin. Check again after your next scan.",
+            Money(a.raw), Rules.Get("minMargin"))
         a.each = a.raw
     elseif a.vendor then
         a.label = "vendor"
@@ -297,7 +312,13 @@ function Advisor.ReviewBags()
             table.insert(list, { itemID = itemID, count = count, advice = a, total = (a.each or 0) * count })
         end
     end
-    table.sort(list, function(a, b) return a.total > b.total end)
+    -- list-ready items first, then by value
+    local order = { sell = 1, craft = 2, disenchant = 3, keep = 4, hold = 5, vendor = 6, unknown = 7 }
+    table.sort(list, function(a, b)
+        local oa, ob = order[a.advice.label] or 9, order[b.advice.label] or 9
+        if oa ~= ob then return oa < ob end
+        return a.total > b.total
+    end)
     return list
 end
 

@@ -27,10 +27,11 @@ make gold with your professions, shown as an old parchment scroll.
 
   | Label | Means |
   | --- | --- |
-  | **List it** | At least 20% profit, at least 50s per item, keeps 1.5x the vendor price, and seen selling in 2+ scans |
+  | **★ LIST IT! ★** | Passes every rule: at least 20% profit (and 50s per item for crafts), keeps 1.5x the vendor price, and seen selling in 2+ scans. Rows glow green and sort to the top |
+  | **Keep for now** | Almost there: seen in only one scan, or today's price is under what it cost to make plus your margin |
   | **Thin** | Profitable, but by too little: one undercut would wipe it out |
   | **Not worth it** | Under 5% profit or a loss (hidden unless you press *Show all*) |
-  | **Craft it** | This material earns more crafted (on you or an alt) than sold raw |
+  | **Use for crafting** | This material earns more crafted (on you or an alt) than sold as is |
   | **Keep (skill-up)** | Needed for one of your cheapest skill-up recipes |
   | **Disenchant** | Its enchanting materials are worth 10%+ more than selling it (says which alt to send it to) |
   | **Vendor it** | The Auction House pays less than 1.5x the vendor, or it has expired 3 times for you |

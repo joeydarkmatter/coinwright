@@ -129,19 +129,26 @@ end
 -- Labels
 ---------------------------------------------------------------------------
 Rules.LABELS = {
-    list       = { text = "List it",         color = "1f6b12" },
-    sell       = { text = "List it",         color = "1f6b12" },
-    craft      = { text = "Craft it",        color = "1f6b12" },
+    list       = { text = "CRAFT & LIST IT!", color = "0f8a00", star = true },
+    sell       = { text = "LIST IT!",        color = "0f8a00", star = true },
+    craft      = { text = "Use for crafting", color = "1a4f8a" },
+    hold       = { text = "Keep for now",    color = "1a4f8a" },
     thin       = { text = "Thin",            color = "9a6a00" },
     skip       = { text = "Not worth it",    color = "7a6a55" },
     vendor     = { text = "Vendor it",       color = "6b3a14" },
     disenchant = { text = "Disenchant",      color = "6a2a9a" },
     keep       = { text = "Keep (skill-up)", color = "1a4f8a" },
+    -- "Perfect" labels: list (crafts) and sell (items) pass every rule
     skill      = { text = "Craft for skill", color = "1a4f8a" },
     unknown    = { text = "No price yet",    color = "7a6a55" },
 }
 
 function Rules.Badge(label)
     local l = Rules.LABELS[label] or Rules.LABELS.unknown
-    return "|cff" .. l.color .. l.text .. "|r"
+    local text = "|cff" .. l.color .. l.text .. "|r"
+    if l.star then
+        local star = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_1:12|t"
+        text = star .. " " .. text .. " " .. star
+    end
+    return text
 end

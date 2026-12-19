@@ -127,6 +127,7 @@ function page:Refresh(content, width)
             row.onRightClick = ns.Selling.PutUpForSale
             row.value:SetText(Rules.Badge(a.label) .. "  " .. ns.FormatMoney(math.floor(entry.total)))
             row.detail:SetText(a.reason or "")
+            row:SetPerfect(a.label == "sell")
             y = y - ROW_STEP
         end
         y = y - 6
@@ -178,6 +179,7 @@ function page:Refresh(content, width)
             row.onRightClick = ns.Selling.PutUpForSale
             row.title:SetText(entry.recipe.n or ns.Items.GetName(entry.recipe.o))
             row.value:SetText(Rules.Badge(eval.label) .. "  " .. Advisor.FormatProfit(eval.profit))
+            row:SetPerfect(eval.label == "list")
             if eval.profit then
                 row.detail:SetText(string.format("Costs %s, you keep %s. %s", ns.FormatMoney(math.floor(eval.cost)),
                     ns.FormatMoney(math.floor(eval.value)), eval.reason or ""))

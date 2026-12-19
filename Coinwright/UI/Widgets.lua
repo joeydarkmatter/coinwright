@@ -39,6 +39,13 @@ function W.ItemRow(parent, width)
     local row = CreateFrame("Frame", nil, parent)
     row:SetSize(width, 42)
 
+    -- soft green wash for "LIST IT!" rows
+    row.glow = row:CreateTexture(nil, "BACKGROUND")
+    row.glow:SetAllPoints()
+    row.glow:SetColorTexture(0.25, 0.6, 0.1, 0.16)
+    row.glow:Hide()
+    function row:SetPerfect(on) self.glow:SetShown(on and true or false) end
+
     local holder = CreateFrame("Frame", nil, row)
     holder:SetSize(32, 32)
     holder:SetPoint("TOPLEFT", 4, -4)
