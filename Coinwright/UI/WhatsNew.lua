@@ -9,8 +9,10 @@ local _, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
-WhatsNew.version = "1.3.2"
+WhatsNew.version = "1.3.3"
 WhatsNew.text = table.concat({
+    "|cff2a6b1aNew in 1.3.3:|r the trainer list marks spells you already have as \"stronger rank; you have it\" (the game's trainer doesn't name ranks).",
+    "",
     "|cff2a6b1aNew in 1.3.2:|r",
     "- Bars: the game answers \"which spell is in this slot?\" without the spell, so Coinwright couldn't tell what was there. It now asks the game to search for the spell and compares icons too. Tracking spells (Find Treasure) stay off your bars.",
     "- The report's Action bars section now shows, slot by slot, what happened the last time Coinwright arranged them.",

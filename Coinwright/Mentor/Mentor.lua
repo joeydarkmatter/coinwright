@@ -162,8 +162,22 @@ end
 
 function Mentor.HasTrainerList(rec) return Record(rec) ~= nil end
 
+-- Names of the spells in your spellbook (cached briefly).
+local knownNames, knownAt = nil, 0
+local function KnowsName(name)
+    if not ns.Bars or not name then return false end
+    if not knownNames or (GetTime and GetTime() - knownAt > 5) then
+        knownNames = {}
+        for _, sp in ipairs(ns.Bars.KnownSpells()) do if sp.name then knownNames[sp.name] = true end end
+        knownAt = GetTime and GetTime() or 0
+    end
+    return knownNames[name] == true
+end
+
 function Mentor.Describe(s)
     if s.r and not CATEGORIES[s.r] then return s.n .. " (" .. s.r .. ")" end
+    -- Forever's trainer gives no rank: a spell you already have is a stronger rank
+    if KnowsName(s.n) then return s.n .. " (stronger rank; you have it)" end
     return s.n
 end
 
