@@ -199,6 +199,27 @@ function Report.FeedbackText()
         for _, s in ipairs(ns.Mentor.Upcoming(rec, 4)) do Add("  coming: %s (level %d)", ns.Mentor.Describe(s), s.lvl) end
     end)
 
+    Section("Action bars")
+    Try("bars", function()
+        local main, offset = ns.Bars.MainSlots()
+        Add("Main bar you see: slots %d-%d (stance/form offset %d, page %s)", main[1], main[12], offset, tostring(GetActionBarPage and GetActionBarPage() or "?"))
+        local layout = ns.Bars.Layout(rec)
+        local wrong = 0
+        for _, slot in ipairs(main) do
+            local want = layout[slot]
+            local kind, id = GetActionInfo and GetActionInfo(slot)
+            local have = kind and (kind .. " " .. tostring(id)) or "empty"
+            if want then
+                local ok = kind == want.kind and id == want.id
+                if not ok then wrong = wrong + 1 end
+                Add("  slot %d: wants %s (%s %s), has %s%s", slot, tostring(want.name), want.kind, tostring(want.id), have, ok and "" or "  <- different")
+            elseif kind then
+                Add("  slot %d: has %s", slot, have)
+            end
+        end
+        Add("Spells known: %d, auto arrange %s, undo %s", #ns.Bars.KnownSpells(), ns.db.settings.autoBars ~= false and "on" or "off", ns.Bars.CanUndo() and "available" or "none")
+    end)
+
     Section("Hearth suggestions")
     Try("suggestions", function()
         local steps = ns.Hearth.Steps()

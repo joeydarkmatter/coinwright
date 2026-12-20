@@ -1161,5 +1161,21 @@ do
     C_Item.GetItemInfoInstant = realInstant
     assert(cons[1] and cons[1].id == 118 and cons[1].use == "health", "healing potion for the consumables bar")
     C_Container.GetContainerItemInfo = realInfo
+    -- a warrior in Battle Stance sees slots 73-84, not 1-12
+    GetBonusBarOffset = function() return 1 end
+    local main = NS.Bars.MainSlots()
+    assert(main[1] == 73 and main[12] == 84, "battle stance bar is 73-84")
+    NS.Bars.Setup()
+    assert(ACTIONS and true)
+    local onStance = 0
+    for slot = 73, 84 do if HasAction(slot) then onStance = onStance + 1 end end
+    assert(onStance >= 2, "spells land on the stance bar you see: " .. onStance)
+    assert(NS.Bars.Where(75) == "main bar, key 3", "where text")
+    GetBonusBarOffset = function() return 0 end
+    -- quest log lines matched by name, and "slain" is a fight
+    local objs = { { kind = "talk", name = "Rockjaw Trogg" }, { kind = "collect", name = "Gozwin's Mechanic's Log" } }
+    local entry = { objectives = { { text = "Gozwin's Mechanic's Log: 0/1", type = "item" }, { text = "Rockjaw Trogg slain: 0/6", type = "monster" } } }
+    local m = NS.Leveling.MatchLog(objs, entry)
+    assert(m[1] == 2 and m[2] == 1 and objs[1].kind == "kill", "log matched by name, slain = kill")
     print("1.3 CHECK PASSED")
 end

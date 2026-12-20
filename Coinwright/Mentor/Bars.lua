@@ -22,19 +22,86 @@ local _, ns = ...
 local Bars = {}
 ns.Bars = Bars
 
-local MAIN = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }
-local LEFT = { 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72 }       -- bottom-left bar
-local RIGHT = { 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60 }      -- bottom-right bar
-local PARK = { 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48 }
-Bars.MAIN, Bars.LEFT, Bars.RIGHT = MAIN, LEFT, RIGHT
-local ALL_SLOTS = 120
-
 local function Safe(fn, ...)
     if type(fn) ~= "function" then return nil end
     local r = { pcall(fn, ...) }
     if not r[1] then return nil end
     return unpack(r, 2, table.maxn(r))
 end
+
+local MAIN = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 } -- page 1; see Bars.MainSlots for the one you see
+local LEFT = { 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72 }       -- bottom-left bar
+local RIGHT = { 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60 }      -- bottom-right bar
+local PARK = { 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48 }
+Bars.MAIN, Bars.LEFT, Bars.RIGHT = MAIN, LEFT, RIGHT
+local ALL_SLOTS = 120
+
+-- The slots of the main bar you actually see. A warrior's stance, a
+-- druid's form, a rogue's stealth (and shadowform) swap in their own main
+-- bar: Battle Stance shows slots 73-84, not 1-12. Spells put in 1-12 then
+-- never appear (the 1.3.0 bug).
+function Bars.MainSlots()
+    local offset = GetBonusBarOffset and Safe(GetBonusBarOffset) or 0
+    local page = GetActionBarPage and Safe(GetActionBarPage) or 1
+    local first
+    if (offset or 0) > 0 and (page or 1) == 1 then
+        first = (6 + offset - 1) * 12 -- NUM_ACTIONBAR_PAGES (6) + offset
+    else
+        first = ((page or 1) - 1) * 12
+    end
+    local out = {}
+    for i = 1, 12 do out[i] = first + i end
+    return out, offset or 0
+end
+
+-- The button frame that shows a slot (for the glow), if the game has one.
+function Bars.ButtonFor(slot)
+    local main = Bars.MainSlots()
+    for i, s in ipairs(main) do if s == slot then return _G["ActionButton" .. i], "main bar", i end end
+    if slot >= 61 and slot <= 72 then return _G["MultiBarBottomLeftButton" .. (slot - 60)], "bottom-left bar", slot - 60 end
+    if slot >= 49 and slot <= 60 then return _G["MultiBarBottomRightButton" .. (slot - 48)], "bottom-right bar", slot - 48 end
+    if slot >= 25 and slot <= 36 then return _G["MultiBarRightButton" .. (slot - 24)], "right bar", slot - 24 end
+    if slot >= 37 and slot <= 48 then return _G["MultiBarLeftButton" .. (slot - 36)], "second right bar", slot - 36 end
+    return nil, "bar", slot
+end
+
+-- "main bar, key 3" / "bottom-left bar, button 2"
+function Bars.Where(slot)
+    local _, bar, n = Bars.ButtonFor(slot)
+    if bar == "main bar" then
+        local key = ({ [10] = "0", [11] = "-", [12] = "=" })[n] or tostring(n)
+        return "main bar, key " .. key
+    end
+    return bar .. ", button " .. n
+end
+
+-- A gold pulse around the slot for a few seconds, so you see where it went.
+local glows = {}
+function Bars.Glow(slot)
+    local button = Bars.ButtonFor(slot)
+    if not button or not button.IsVisible or not button:IsVisible() then return end
+    local g = glows[button]
+    if not g then
+        g = CreateFrame("Frame", nil, button)
+        g:SetPoint("TOPLEFT", -6, 6)
+        g:SetPoint("BOTTOMRIGHT", 6, -6)
+        g:SetFrameLevel((button:GetFrameLevel() or 1) + 5)
+        g.tex = g:CreateTexture(nil, "OVERLAY")
+        g.tex:SetAllPoints()
+        g.tex:SetTexture("Interface\\Buttons\\CheckButtonHilight")
+        g.tex:SetBlendMode("ADD")
+        g.tex:SetVertexColor(1, 0.85, 0.2)
+        glows[button] = g
+    end
+    g.left = 8
+    g:Show()
+    g:SetScript("OnUpdate", function(self, elapsed)
+        self.left = self.left - elapsed
+        self.tex:SetAlpha(0.55 + 0.45 * math.sin(self.left * 6))
+        if self.left <= 0 then self:Hide(); self:SetScript("OnUpdate", nil) end
+    end)
+end
+
 
 local function InCombat() return InCombatLockdown and InCombatLockdown() end
 local function Settings() return ns.db.settings end
@@ -144,6 +211,7 @@ function Bars.Layout(rec)
         end
     end
     local layout, overflow = {}, {}
+    local MAIN = Bars.MainSlots()
     local i = 1
     for _, kind in ipairs({ "core", "cooldown", "utility" }) do
         for _, want in ipairs(byKind[kind]) do
@@ -176,8 +244,13 @@ local function Same(slot, want)
     return kind == want.kind and id == want.id
 end
 
+-- Where it already sits: the normal bars and the main bar you see, never
+-- another stance's or form's bar (that would empty it).
 local function FindOnBars(want)
-    for slot = 1, ALL_SLOTS do
+    local slots = {}
+    for slot = 1, 72 do slots[#slots + 1] = slot end
+    for _, slot in ipairs(Bars.MainSlots()) do if slot > 72 then slots[#slots + 1] = slot end end
+    for _, slot in ipairs(slots) do
         local kind, id = Current(slot)
         if kind == want.kind and id == want.id then return slot end
     end
@@ -244,8 +317,10 @@ end
 -- Puts `layout` on the bars. Returns how many slots changed and how many
 -- buttons had nowhere to go. reset: empty the managed bars first.
 local function Apply(layout, reset)
+    local MAIN = Bars.MainSlots()
     if Holding() then ClearCursor() end
     local changed, lost = 0, 0
+    local moved = {} -- { name, slot } for the report and the glow
     local avoid = {}
     for slot in pairs(layout) do avoid[slot] = true end
     if reset then
@@ -278,16 +353,24 @@ local function Apply(layout, reset)
             end
             if Holding() then ClearCursor() end
             changed = changed + 1
+            if Same(slot, want) then moved[#moved + 1] = { name = want.name, slot = slot, kind = want.kind } end
         end
     end
-    return changed, lost
+    return changed, lost, moved
 end
 
-local function Report(changed, lost, auto)
+local function Report(changed, lost, auto, moved)
     if changed == 0 then
         if not auto then ns.Print("Your bars already match the recommended layout.") end
         return
     end
+    -- say exactly where each one went, and make those slots glow
+    local lines = {}
+    for _, m in ipairs(moved or {}) do
+        if m.kind == "spell" and m.name then lines[#lines + 1] = m.name .. ": " .. Bars.Where(m.slot) end
+        Bars.Glow(m.slot)
+    end
+    if #lines > 0 then ns.Print("Where your spells are now: " .. table.concat(lines, ";  ") .. ".") end
     ns.Print(string.format("%s your bars: core spells from key 1, then cooldowns and utility; buffs on the bottom-left bar; food, drink, potions and bandages on the bottom-right bar. Don't like it? Undo on the Mentor page, or /cw bars undo.",
         auto and "Updated" or "Arranged"))
     if lost > 0 then
@@ -307,9 +390,9 @@ function Bars.Setup(auto)
     end
     local snap = Bars.Snapshot()
     local layout = Bars.Layout()
-    local changed, lost = Apply(layout, false)
+    local changed, lost, moved = Apply(layout, false)
     if changed > 0 then SaveUndo(snap) end
-    Report(changed, lost, auto)
+    Report(changed, lost, auto, moved)
     ns.Fire("BARS_CHANGED")
     return changed
 end
@@ -318,9 +401,9 @@ end
 function Bars.Reset()
     if InCombat() then ns.Print("Not in combat: reset your bars once the fight is over.") return 0 end
     local snap = Bars.Snapshot()
-    local changed, lost = Apply(Bars.Layout(), true)
+    local changed, lost, moved = Apply(Bars.Layout(), true)
     if changed > 0 then SaveUndo(snap) end
-    Report(changed, lost, false)
+    Report(changed, lost, false, moved)
     ns.Fire("BARS_CHANGED")
     return changed
 end
@@ -377,6 +460,8 @@ end
 for _, e in ipairs({ "LEARNED_SPELL_IN_SKILL_LINE", "LEARNED_SPELL_IN_TAB" }) do
     ns.RegisterEvent(e, function() if ns.ready then Queue() end end)
 end
+-- A new stance or form shows another main bar: arrange that one too.
+ns.RegisterEvent("UPDATE_BONUS_ACTIONBAR", function() if ns.ready then Queue() end end)
 ns.RegisterEvent("PLAYER_REGEN_ENABLED", function()
     if Bars.pending then Bars.pending = false; Queue() end
 end)

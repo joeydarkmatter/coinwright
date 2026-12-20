@@ -9,8 +9,13 @@ local _, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
-WhatsNew.version = "1.3.0"
+WhatsNew.version = "1.3.1"
 WhatsNew.text = table.concat({
+    "|cff2a6b1aFixed in 1.3.1: \"Set up my bars\" really works now|r",
+    "- In a stance or form (a warrior's Battle Stance, a druid's forms, stealth), the game shows a different main bar. Coinwright filled the hidden one, so nothing seemed to happen. It now fills the bar you see, and arranges the new bar when you change stance.",
+    "- After every change it says in chat exactly where each spell went (\"Rend: main bar, key 3\"), and those buttons glow gold for a few seconds.",
+    "- Quest steps: \"Talk to\" no longer appears for monsters you have to kill, and each step shows its own progress.",
+    "",
     "|cff2a6b1aNew in 1.3.0: your bars|r",
     "- \"Set up my bars\" now arranges them in the recommended layout: core spells from key 1, then cooldowns and utility; buffs on the bottom-left bar; food, drink, potions and bandages on the bottom-right bar. Your hearthstone stays in your bags.",
     "- Your own buttons that are in the way move to the side bars. Undo puts everything back; Reset to defaults builds the layout from scratch (Mentor page).",

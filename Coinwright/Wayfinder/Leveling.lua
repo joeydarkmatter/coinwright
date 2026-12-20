@@ -246,6 +246,7 @@ end
 local function ObjectiveText(o)
     if o.kind == "kill" then return string.format("Kill %s", o.name or "the monsters") end
     if o.kind == "collect" then
+        if o.fromObject and o.fromObject == o.name then return string.format("Pick up %s (it lies on the ground)", o.name) end
         if o.fromObject then return string.format("Collect %s from %s", o.name or "the items", o.fromObject) end
         return string.format("Collect %s%s", o.name or "the items", o.dropFrom and (" (dropped by " .. o.dropFrom .. ")") or "")
     end
@@ -260,6 +261,45 @@ local function LevelText(o)
         return o.minLevel == o.maxLevel and (" (level " .. o.minLevel .. ")") or string.format(" (levels %d-%d)", o.minLevel, o.maxLevel)
     end
     return ""
+end
+
+-- Which quest log line belongs to each objective. The quest database and
+-- the game list them in different orders, so match by name first, then by
+-- kind. A log line that says "slain" makes it a fight, whatever the
+-- database thought.
+local LOG_TYPE = { kill = "monster", talk = "monster", collect = "item", buy = "item", use = "object", explore = "event" }
+function Lev.MatchLog(objs, entry)
+    local map, used = {}, {}
+    local logs = entry and entry.objectives or {}
+    for i, o in ipairs(objs) do
+        local name = o.name and o.name:lower()
+        if name and name ~= "" then
+            for j, lo in ipairs(logs) do
+                if not used[j] and lo.text and lo.text:lower():find(name, 1, true) then
+                    map[i], used[j] = j, true
+                    break
+                end
+            end
+        end
+    end
+    for i, o in ipairs(objs) do
+        if not map[i] then
+            for j, lo in ipairs(logs) do
+                if not used[j] and (lo.type == nil or lo.type == LOG_TYPE[o.kind]) then
+                    map[i], used[j] = j, true
+                    break
+                end
+            end
+        end
+    end
+    for i, o in ipairs(objs) do
+        local lo = map[i] and logs[map[i]]
+        local text = lo and lo.text and lo.text:lower() or ""
+        if o.kind == "talk" and (text:find("slain") or text:find("killed") or text:find("destroyed")) then
+            o.kind = "kill"
+        end
+    end
+    return map
 end
 
 local function ObjectiveStep(q, entry, index, o, centre, patch, rec)
@@ -581,14 +621,15 @@ function Lev.PlanNow(rec)
                 local ok = Lev.Worth(q, rec, prof)
                 if ok then
                     local objs = Quests.Objectives(q)
-                    local matched = #objs == #entry.objectives
+                    local map = Lev.MatchLog(objs, entry)
                     for i, o in ipairs(objs) do
-                        local lo = matched and entry.objectives[i]
+                        local li = map[i]
+                        local lo = li and entry.objectives[li]
                         if not (lo and lo.done) then
                             local centre, patch = Quests.Centre(o.spots, here)
                             local d = centre and here and Quests.Distance(here, centre)
                             if centre and (not here or (d and d < Lev.LOCAL_RADIUS * 2)) then
-                                objectives[#objectives + 1] = { step = ObjectiveStep(q, entry, matched and i or 0, o, centre, patch, rec), spot = centre }
+                                objectives[#objectives + 1] = { step = ObjectiveStep(q, entry, li or 0, o, centre, patch, rec), spot = centre }
                             end
                         end
                     end

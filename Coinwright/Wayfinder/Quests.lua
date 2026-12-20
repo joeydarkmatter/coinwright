@@ -407,7 +407,11 @@ function Quests.Objectives(q)
     end
     local function AddNpc(kind, id, text, extra)
         local name, rank, minL, maxL, spots = NpcInfo(lib, id)
-        if kind == "kill" and Friendly(id) then kind, minL, maxL, rank = "talk", nil, nil, 0 end
+        -- (Forever's database marks some monsters friendly to both sides:
+        -- a "slain" objective is always a fight)
+        local says = (text or ""):lower()
+        local fight = says:find("slain") or says:find("kill")
+        if kind == "kill" and not fight and Friendly(id) then kind, minL, maxL, rank = "talk", nil, nil, 0 end
         local o = { kind = kind, text = text, name = name, spots = spots, minLevel = minL, maxLevel = maxL,
             elite = rank == 1 or rank == 2 or rank == 3, npcs = { id } }
         for k, v in pairs(extra or {}) do o[k] = v end
