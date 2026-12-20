@@ -495,3 +495,6 @@ ns.On("PLAYER_READY", function()
         if Places.HasQuestie() then Quests.Index() else Quests.state = "missing" end
     end)
 end)
+ns.On("QUESTIEDB_FOUND", function()
+    if Quests.state == "missing" or Quests.state == "none" then Quests.state = "none"; Quests.Index() end
+end)

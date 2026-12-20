@@ -498,6 +498,7 @@ end
 
 function Lev.Status()
     if not Places.HasQuestie() then return "missing" end
+    if Quests.state == "missing" then Quests.state = "none"; Quests.Index() end -- found it on a later look
     return Quests.state
 end
 
@@ -673,7 +674,10 @@ function Lev.AbandonCandidates(rec)
 end
 
 local lastAsk = 0
-function Lev.AskAbandonNow() Lev.AskAbandon(true) end
+function Lev.AskAbandonNow()
+    if Lev.Status() ~= "ready" then ns.Guide.ExplainBlocked(Lev.Status()) return end
+    Lev.AskAbandon(true)
+end
 function Lev.AskAbandon(byHand)
     local rec = ns.Character.GetCurrent()
     if not rec or InCombatLockdown() then return end

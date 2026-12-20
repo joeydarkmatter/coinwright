@@ -187,7 +187,7 @@ local QQUEST = {
 }
 wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
 GetLibQuestieDB = function(contract, who)
-    assert(contract == 7 and who == "Coinwright")
+    assert(contract == 6 and who == "Coinwright")
     local Npc = {
         GetAllIds = function() return { 1, 2, 3, 4 } end,
         subName = function(id) return QNPC[id][2] end,

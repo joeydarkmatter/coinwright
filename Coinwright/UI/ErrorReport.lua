@@ -167,6 +167,7 @@ function Report.FeedbackText()
         local p = ns.Profile.Get(rec) or {}
         local w = p.weights or {}
         Add("Status: %s, %d quests indexed, rewards read: %s", tostring(ns.Leveling.Status()), ns.Quests.count or 0, tostring(ns.Leveling.RewardsState()))
+        Add("Questie: %s", ns.Places.QuestieDiagnosis())
         Add("Profile: spec %s (%s), end-game %s, mode %s, speed/gold/gear %d/%d/%d%%, danger %s, auto quests %s",
             tostring(p.spec), tostring(p.specFrom), tostring(p.endSpec), tostring(p.mode), math.floor((w.speed or 0) * 100 + 0.5),
             math.floor((w.gold or 0) * 100 + 0.5), math.floor((w.gear or 0) * 100 + 0.5), tostring(p.danger), p.autoQuest and "on" or "off")

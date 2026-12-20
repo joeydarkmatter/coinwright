@@ -214,16 +214,53 @@ end)
 local questie = { state = "none", kinds = {} }
 Places.questie = questie
 
+-- Questie's own contract is 6; every call Coinwright makes exists there,
+-- so ask for 6 (newer QuestieDB releases still serve it). Asking for a
+-- newer contract than the installed QuestieDB has is refused.
+local CONTRACTS = { 6, 5 }
 local function QDB()
-    if questie.lib == nil then
-        questie.lib = false
-        if type(GetLibQuestieDB) == "function" then
-            local ok, lib = pcall(GetLibQuestieDB, 7, ns.ADDON_NAME)
-            if ok and lib then questie.lib = lib end
+    if questie.lib then return questie.lib end
+    local now = GetTime and GetTime() or 0
+    if questie.triedAt and now - questie.triedAt < 30 then return nil end
+    questie.triedAt = now
+    if type(GetLibQuestieDB) == "function" then
+        for _, contract in ipairs(CONTRACTS) do
+            local ok, lib, message = pcall(GetLibQuestieDB, contract, ns.ADDON_NAME)
+            if ok and lib then
+                questie.lib, questie.contract, questie.why = lib, contract, nil
+                return lib
+            end
+            questie.why = ok and (message or "refused") or tostring(lib)
         end
+    elseif type(LibQuestieDB) == "table" and LibQuestieDB.Quest then
+        questie.lib, questie.contract, questie.why = LibQuestieDB, "global", nil -- an older QuestieDB
+        return questie.lib
+    else
+        questie.why = "QuestieDB isn't loaded (GetLibQuestieDB missing)"
     end
-    return questie.lib or nil
+    return nil
 end
+
+-- For the feedback report: is Questie there, and why can't we read it?
+function Places.QuestieDiagnosis()
+    local function Loaded(name)
+        local f = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+        if not f then return "?" end
+        local ok, loaded = pcall(f, name)
+        return ok and (loaded and "loaded" or "not loaded") or "?"
+    end
+    return string.format("Questie %s, QuestieDB %s, GetLibQuestieDB %s, contract %s%s", Loaded("Questie"), Loaded("QuestieDB"),
+        type(GetLibQuestieDB) == "function" and "found" or "missing", tostring(questie.contract or "none"),
+        questie.why and (", problem: " .. questie.why) or "")
+end
+
+-- Questie (or QuestieDB) loading after us: look again.
+ns.RegisterEvent("ADDON_LOADED", function(_, name)
+    if name == "Questie" or name == "QuestieDB" then
+        questie.triedAt = nil
+        if not questie.lib and QDB() then ns.Fire("QUESTIEDB_FOUND") end
+    end
+end)
 
 function Places.HasQuestie() return QDB() ~= nil end
 Places.QDB = QDB
@@ -429,6 +466,8 @@ function Places.Find(kind, rec)
     local home = Data.homeCity[race or ""] or (Data.capitals[faction] or {})[1]
     local kindName, value = kind:match("^(%a+):?(.*)$")
     if kindName == "class" then
+        -- under level 10 your trainer is in your starting area, not the capital
+        if (rec.level or 1) < 10 then return nil end
         for _, map in ipairs(Data.classCities[value] or {}) do
             if map == home then return CityGuess(home, (rec.className or "class") .. " trainer") end
         end

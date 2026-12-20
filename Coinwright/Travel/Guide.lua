@@ -909,8 +909,37 @@ local function Follow(step)
     ns.Fire("GUIDE_CHANGED")
 end
 
+-- Why the leveling route can't run yet (nil when it can, or at level 60).
+function Guide.RouteBlocked(rec)
+    rec = rec or ns.Character.GetCurrent()
+    if not rec or (rec.level or 1) >= ns.LevelingData.maxLevel or not ns.Leveling then return nil end
+    local state = ns.Leveling.Status()
+    if state == "ready" then return nil end
+    return state
+end
+
+function Guide.ExplainBlocked(state)
+    if state == "missing" then
+        ns.Popup.Show({
+            title = "The Route Needs Questie",
+            text = "I can't see any quests yet: the Questie addon isn't loaded.\n\n1. In the CurseForge app, search for Questie and install it (it brings QuestieDB along).\n2. Make sure both are ticked in the AddOns list on the character screen.\n3. Log in again, or type /reload.\n\n"
+                .. "What I found: " .. ns.Places.QuestieDiagnosis(),
+            accept = "OK",
+        })
+    elseif state == "reading" or state == "none" then
+        ns.Print("Still reading the quest database. Give me a few seconds and press Start again.")
+    else
+        ns.Print("Reading the quest database failed. Please send a feedback report (/coinwright report).")
+    end
+end
+
 function Guide.Start()
     local plan = Guide.BuildPlan()
+    local blocked = Guide.RouteBlocked()
+    if blocked then
+        Guide.ExplainBlocked(blocked)
+        if #plan == 0 then return false end
+    end
     if #plan == 0 then
         ns.Dwarf.Print("guideNothing", true)
         return false
