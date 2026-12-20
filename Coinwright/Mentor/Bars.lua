@@ -106,7 +106,10 @@ end
 local function InCombat() return InCombatLockdown and InCombatLockdown() end
 local function Settings() return ns.db.settings end
 
-local IGNORE = { ["Attack"] = true, ["Auto Attack"] = true, ["Revive Battle Pets"] = true, ["Summon Random Favorite Mount"] = true }
+local IGNORE = { ["Attack"] = true, ["Auto Attack"] = true, ["Revive Battle Pets"] = true, ["Summon Random Favorite Mount"] = true,
+    -- tracking lives on the minimap, not on your bars
+    ["Find Treasure"] = true, ["Find Minerals"] = true, ["Find Herbs"] = true, ["Track Beasts"] = true, ["Track Humanoids"] = true,
+    ["Find Fish"] = true, ["Sense Undead"] = true, ["Sense Demons"] = true }
 
 ---------------------------------------------------------------------------
 -- What you have
@@ -239,10 +242,31 @@ local function Current(slot)
     return kind, id
 end
 
+-- Forever can answer GetActionInfo with "spell" and no id (seen in a
+-- 1.3.1 report), so spells are also matched by the game's own spell
+-- search and by icon.
+local function SpellIcon(id)
+    if C_Spell and C_Spell.GetSpellTexture then return Safe(C_Spell.GetSpellTexture, id) end
+end
+local function SpellSlots(id)
+    local fn = C_ActionBar and C_ActionBar.FindSpellActionButtons
+    local list = fn and Safe(fn, id)
+    local set = {}
+    for _, s in ipairs(type(list) == "table" and list or {}) do set[s] = true end
+    return set
+end
 local function Same(slot, want)
     local kind, id = Current(slot)
-    return kind == want.kind and id == want.id
+    if kind == want.kind and id == want.id then return true end
+    if want.kind ~= "spell" or (kind ~= nil and kind ~= "spell") then return false end
+    if SpellSlots(want.id)[slot] then return true end
+    if kind == "spell" and id == nil then
+        local icon = GetActionTexture and Safe(GetActionTexture, slot)
+        return icon ~= nil and icon == SpellIcon(want.id)
+    end
+    return false
 end
+Bars.Same = Same
 
 -- Where it already sits: the normal bars and the main bar you see, never
 -- another stance's or form's bar (that would empty it).
@@ -251,8 +275,7 @@ local function FindOnBars(want)
     for slot = 1, 72 do slots[#slots + 1] = slot end
     for _, slot in ipairs(Bars.MainSlots()) do if slot > 72 then slots[#slots + 1] = slot end end
     for _, slot in ipairs(slots) do
-        local kind, id = Current(slot)
-        if kind == want.kind and id == want.id then return slot end
+        if Safe(HasAction, slot) and Same(slot, want) then return slot end
     end
 end
 
@@ -316,10 +339,13 @@ end
 
 -- Puts `layout` on the bars. Returns how many slots changed and how many
 -- buttons had nowhere to go. reset: empty the managed bars first.
+local trace = {}
 local function Apply(layout, reset)
     local MAIN = Bars.MainSlots()
     if Holding() then ClearCursor() end
     local changed, lost = 0, 0
+    trace = {}
+    Bars.trace = trace
     local moved = {} -- { name, slot } for the report and the glow
     local avoid = {}
     for slot in pairs(layout) do avoid[slot] = true end
@@ -350,8 +376,13 @@ local function Apply(layout, reset)
             elseif PickupThing(want) then
                 Safe(PlaceAction, slot)
                 if Holding() and not Park(avoid) then lost = lost + 1 end
+            else
+                trace[#trace + 1] = string.format("slot %d: couldn't pick up %s", slot, tostring(want.name))
             end
             if Holding() then ClearCursor() end
+            local k, i = Safe(GetActionInfo, slot)
+            trace[#trace + 1] = string.format("slot %d: %s %s -> now %s %s, has action %s, same %s", slot, src and ("moved from " .. src) or "placed",
+                tostring(want.name), tostring(k), tostring(i), tostring(Safe(HasAction, slot)), tostring(Same(slot, want)))
             changed = changed + 1
             if Same(slot, want) then moved[#moved + 1] = { name = want.name, slot = slot, kind = want.kind } end
         end

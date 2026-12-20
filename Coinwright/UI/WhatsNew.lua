@@ -9,8 +9,14 @@ local _, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
-WhatsNew.version = "1.3.1"
+WhatsNew.version = "1.3.2"
 WhatsNew.text = table.concat({
+    "|cff2a6b1aNew in 1.3.2:|r",
+    "- Bars: the game answers \"which spell is in this slot?\" without the spell, so Coinwright couldn't tell what was there. It now asks the game to search for the spell and compares icons too. Tracking spells (Find Treasure) stay off your bars.",
+    "- The report's Action bars section now shows, slot by slot, what happened the last time Coinwright arranged them.",
+    "- Quests where you gather items among monsters now count those monsters' level (The Perfect Stout waits until you're ready).",
+    "- Quest rewards that all sell for nothing no longer say \"sells for the most (0)\".",
+    "",
     "|cff2a6b1aFixed in 1.3.1: \"Set up my bars\" really works now|r",
     "- In a stance or form (a warrior's Battle Stance, a druid's forms, stealth), the game shows a different main bar. Coinwright filled the hidden one, so nothing seemed to happen. It now fills the bar you see, and arranges the new bar when you change stance.",
     "- After every change it says in chat exactly where each spell went (\"Rend: main bar, key 3\"), and those buttons glow gold for a few seconds.",

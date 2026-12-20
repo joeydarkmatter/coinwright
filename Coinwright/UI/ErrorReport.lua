@@ -209,15 +209,23 @@ function Report.FeedbackText()
             local want = layout[slot]
             local kind, id = GetActionInfo and GetActionInfo(slot)
             local have = kind and (kind .. " " .. tostring(id)) or "empty"
+            local icon = GetActionTexture and GetActionTexture(slot)
+            have = have .. " icon " .. tostring(icon)
             if want then
-                local ok = kind == want.kind and id == want.id
+                local ok = ns.Bars.Same(slot, want)
                 if not ok then wrong = wrong + 1 end
                 Add("  slot %d: wants %s (%s %s), has %s%s", slot, tostring(want.name), want.kind, tostring(want.id), have, ok and "" or "  <- different")
             elseif kind then
                 Add("  slot %d: has %s", slot, have)
             end
         end
-        Add("Spells known: %d, auto arrange %s, undo %s", #ns.Bars.KnownSpells(), ns.db.settings.autoBars ~= false and "on" or "off", ns.Bars.CanUndo() and "available" or "none")
+        Add("Spells known: %d, auto arrange %s, undo %s, wrong slots %d", #ns.Bars.KnownSpells(), ns.db.settings.autoBars ~= false and "on" or "off", ns.Bars.CanUndo() and "available" or "none", wrong)
+        if ns.Bars.trace and #ns.Bars.trace > 0 then
+            Add("Last arrange (what happened, slot by slot):")
+            for i = 1, math.min(#ns.Bars.trace, 20) do Add("  %s", ns.Bars.trace[i]) end
+        else
+            Add("No arrange since login: press Set up my bars, then send this report.")
+        end
     end)
 
     Section("Hearth suggestions")

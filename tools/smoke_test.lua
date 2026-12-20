@@ -1171,6 +1171,12 @@ do
     for slot = 73, 84 do if HasAction(slot) then onStance = onStance + 1 end end
     assert(onStance >= 2, "spells land on the stance bar you see: " .. onStance)
     assert(NS.Bars.Where(75) == "main bar, key 3", "where text")
+    -- Forever answered GetActionInfo with "spell" and no id: still recognised
+    local realGAI = GetActionInfo
+    GetActionInfo = function(slot) local a = ACTIONS[slot]; if a then return a[1], (a[1] ~= "spell") and a[2] or nil end end
+    C_ActionBar = { FindSpellActionButtons = function(id) local out = {} for slot, a in pairs(ACTIONS) do if a[2] == id then out[#out + 1] = slot end end return out end }
+    assert(NS.Bars.Setup() == 0, "spells without ids still count as in place")
+    GetActionInfo, C_ActionBar = realGAI, nil
     GetBonusBarOffset = function() return 0 end
     -- quest log lines matched by name, and "slain" is a fight
     local objs = { { kind = "talk", name = "Rockjaw Trogg" }, { kind = "collect", name = "Gozwin's Mechanic's Log" } }

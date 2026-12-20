@@ -55,6 +55,9 @@ function AQ.BestReward()
         local link = GetQuestItemLink("choice", bestUp)
         return bestUp, string.format("take %s: %s for your %s", link or "it", ns.Gear.UpgradeText(bestUpPct), ns.Profile.Get(rec).spec or "spec"), bestUpPct >= 0.05
     end
+    if bestSell and bestSellValue <= 0 then
+        return nil, "no upgrade here and none of them sells for anything: pick whichever you like", false
+    end
     if bestSell then
         local link = GetQuestItemLink("choice", bestSell)
         return bestSell, string.format("no upgrade here, so take %s: it sells for the most (%s)", link or "it", ns.FormatMoney(math.floor(bestSellValue))), false
@@ -96,6 +99,8 @@ ns.RegisterEvent("QUEST_COMPLETE", function()
         Mark(best)
         ns.Print("Reward: " .. why .. ".")
         AQ.lastAdvice = why
+    elseif n > 1 and why then
+        ns.Print("Reward: " .. why .. ".")
     end
     if not On() then return end
     if n <= 1 then

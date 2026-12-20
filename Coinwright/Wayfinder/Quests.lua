@@ -474,7 +474,9 @@ function Quests.Objectives(q)
             for _, s in ipairs(Places.Spots(okS and spawns)) do entry.spots[#entry.spots + 1] = s end
         end
         -- also lies around as an object: no fight needed
-        if okOD and type(objDrops) == "table" and #objDrops > 0 then elite, minL, maxL, easiest = false, nil, nil, nil end
+        -- (the monsters that also drop it usually stand around those objects,
+        -- so their level still counts as the danger of going there)
+        if okOD and type(objDrops) == "table" and #objDrops > 0 then elite = false end
         -- sold by a merchant (malt, thread, bait): a shopping stop
         if #entry.spots == 0 and lib.Item.vendors then
             if not okV then okV, vendors = pcall(lib.Item.vendors, itemId) end
