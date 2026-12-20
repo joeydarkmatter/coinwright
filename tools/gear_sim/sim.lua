@@ -1,0 +1,66 @@
+-- Gear sim: real QuestieDB (Forever) + Coinwright's best-gear engine.
+-- Run from a QuestieDB checkout:  lua5.1 <coinwright>/tools/gear_sim/sim.lua [class] [level]
+-- Offline there is no item data from the game, so equip slots and stats are
+-- made up from QuestieDB's item level: this checks sources and timing, not scores.
+local CLASS = arg[1] or "WARRIOR"
+local LEVEL = tonumber(arg[2] or "20")
+local client = dofile("emulator/client.lua")
+local emulator = dofile("emulator/metadata.lua")
+local config = dofile("src/config.lua")
+client.reset()
+client.install({ expansion = "Forever", gameType = "forever", faction = "Horde", classFile = CLASS, classId = 1,
+    className = CLASS, raceName = "Orc", raceFile = "Orc", raceId = 2, level = LEVEL })
+emulator.loadAddon("QuestieDB.toc", config.addonName)
+local REAL_GET = GetLibQuestieDB
+local LIB = REAL_GET(6, "Coinwright")
+P = { race = "Orc", raceFile = "Orc", raceId = 2, faction = "Horde", className = CLASS, classFile = CLASS, classId = 1 }
+SIM_LEVEL = LEVEL
+dofile((os.getenv("COINWRIGHT_DIR") or "/home/user/coinwright") .. "/tools/route_sim/stubs.lua")
+GetLibQuestieDB = function(c, w) return REAL_GET(c, w) end
+local function Pump()
+    local n = 0
+    while #TIMERS > 0 do local fn = table.remove(TIMERS, 1); fn(); n = n + 1; if n > 200000 then error("timer storm") end end
+end
+-- made-up item data from QuestieDB
+local LOCS = { [1] = { "INVTYPE_HEAD", "INVTYPE_CHEST", "INVTYPE_LEGS", "INVTYPE_FEET", "INVTYPE_HAND", "INVTYPE_WRIST", "INVTYPE_WAIST", "INVTYPE_SHOULDER" } }
+local function Loc(id)
+    local cls, sub = LIB.Item.class(id), LIB.Item.subClass(id)
+    if cls == 2 then return (sub == 1 or sub == 5 or sub == 8 or sub == 6 or sub == 10) and "INVTYPE_2HWEAPON" or (sub == 2 or sub == 3 or sub == 18) and "INVTYPE_RANGED" or "INVTYPE_WEAPON" end
+    if sub == 6 then return "INVTYPE_SHIELD" end
+    if sub == 0 then local m = { "INVTYPE_FINGER", "INVTYPE_NECK", "INVTYPE_TRINKET", "INVTYPE_CLOAK" }; return m[id % 4 + 1] end
+    return LOCS[1][id % 8 + 1]
+end
+C_Item = C_Item or {}
+C_Item.GetItemInfoInstant = function(id) return id, "", "", Loc(id), 0, LIB.Item.class(id), LIB.Item.subClass(id) end
+C_Item.GetItemInfo = function(id)
+    if type(id) == "string" then id = tonumber(id:match("item:(%d+)")) end
+    local name = LIB.Item.name(id)
+    if not name then return nil end
+    return name, "item:" .. id, 2, LIB.Item.itemLevel(id), LIB.Item.requiredLevel(id) or 0, "", "", 1, Loc(id), 0, 0, LIB.Item.class(id), LIB.Item.subClass(id)
+end
+C_Item.GetItemStats = function(link)
+    local id = tonumber(link:match("item:(%d+)"))
+    local il = LIB.Item.itemLevel(id) or 1
+    return { ITEM_MOD_STRENGTH_SHORT = math.floor(il / 3), ITEM_MOD_STAMINA_SHORT = math.floor(il / 4) }
+end
+C_TooltipInfo = nil
+local ev = frames[1]._scripts.OnEvent
+ev(frames[1], "ADDON_LOADED", "Coinwright")
+ev(frames[1], "PLAYER_LOGIN")
+Pump()
+local NS = NS
+local rec = NS.Character.GetCurrent()
+rec.level = LEVEL
+NS.Quests.Index(); Pump()
+local t0 = os.clock()
+NS.BiS.Index(rec); Pump()
+print(string.format("indexed %d candidates in %.2fs (state %s)", NS.BiS.count or 0, os.clock() - t0, NS.BiS.state))
+local kinds = {}
+for _, c in ipairs(NS.BiS.Candidates()) do kinds[c.src.kind] = (kinds[c.src.kind] or 0) + 1 end
+for k, v in pairs(kinds) do print("  " .. k, v) end
+t0 = os.clock()
+NS.BiS.Build(rec); Pump()
+print(string.format("built in %.2fs", os.clock() - t0))
+for _, g in ipairs(NS.BiS.GROUPS) do
+    print(NS.BiS.Describe(g.slots[1], rec), "[" .. tostring(rec.bis.slots[g.key].status) .. "]")
+end

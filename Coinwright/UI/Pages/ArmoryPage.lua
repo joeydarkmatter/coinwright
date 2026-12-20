@@ -14,6 +14,7 @@ local page = {
     id = "armory",
     module = "armory",
     title = "Armory",
+    subtitle = "Auction finds",
     order = 25,
 }
 

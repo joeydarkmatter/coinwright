@@ -24,6 +24,7 @@ local HELP = {
     "/coinwright plan  -  copy everything the guide is thinking (for your helper)",
     "/coinwright gold  -  your gold target for this level, and what it's for",
     "/coinwright professions  -  which professions I suggest, and why",
+    "/coinwright gear  -  your gear and the best for your level (gear check: check every slot now)",
     "/coinwright bars  -  arrange your bars in the recommended layout (bars undo, bars reset)",
     "/coinwright replan  -  forget your buy/farm answers and plan afresh",
     "/coinwright stop  -  stop the travel arrow",
@@ -71,7 +72,9 @@ local function Handle(input)
         ns.GoldPlan.ShowPick(nil, true)
     elseif command == "bars" then
         if rest == "undo" then ns.Bars.Undo() elseif rest == "reset" then ns.Bars.Reset() else ns.Bars.Setup() end
-    elseif command == "armory" or command == "gear" then
+    elseif command == "gear" then
+        if rest == "check" then ns.BiS.Check() else ns.Journal.Open("gear") end
+    elseif command == "armory" then
         ns.Journal.Open("armory")
     elseif command == "new" or command == "whatsnew" then
         ns.WhatsNew.Show()

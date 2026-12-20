@@ -96,7 +96,15 @@ function page:Refresh(content, width)
         end
         local isMe = rec.key == ns.currentKey
         row.name:SetText(rec.name .. (isMe and "  (you)" or ""))
-        row.desc:SetText(string.format("Level %d %s", rec.level or 0, rec.className or ""))
+        local gearText = ""
+        if rec.bis and rec.bis.slots and ns.BiS then
+            local good, total = 0, 0
+            for _, e in pairs(rec.bis.slots) do
+                if e.status ~= "unknown" and e.status ~= "twohand" then total = total + 1; if e.status == "best" then good = good + 1 end end
+            end
+            gearText = string.format(", gear: %d of %d slots best at level %d", good, total, rec.bis.level or 0)
+        end
+        row.desc:SetText(string.format("Level %d %s%s", rec.level or 0, rec.className or "", gearText))
         row.money:SetText(ns.FormatMoney(rec.money))
 
         local profs = {}

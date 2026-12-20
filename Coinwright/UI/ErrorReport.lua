@@ -199,6 +199,26 @@ function Report.FeedbackText()
         for _, s in ipairs(ns.Mentor.Upcoming(rec, 4)) do Add("  coming: %s (level %d)", ns.Mentor.Describe(s), s.lvl) end
     end)
 
+    Section("Gear")
+    Try("gear", function()
+        local rec = ns.Character.GetCurrent() or {}
+        local B = ns.BiS
+        Add("Engine: %s, %s candidates", tostring(B.state), tostring(B.count or "?"))
+        if not rec.bis then Add("Not checked yet.") return end
+        local good, total = B.Count(rec)
+        Add("Checked at level %d for %s: %d of %d best, %d items not sent by the game yet", rec.bis.level or 0, tostring(rec.bis.spec), good, total, rec.bis.unloaded or 0)
+        for _, g in ipairs(B.GROUPS) do
+            for _, slot in ipairs(g.slots) do
+                local e, best = B.ForSlot(slot, rec)
+                local worn
+                for _, w in ipairs(e and e.worn or {}) do if w.slot == slot then worn = w end end
+                Add("  %s: %s | wear %s (%.1f) | best %s (%.1f, %s)%s", g.key, B.SlotStatus(slot, rec), tostring(worn and worn.name),
+                    worn and worn.score or 0, tostring(best and best.name), best and best.score or 0, tostring(best and best.kind),
+                    e and e.untilLevel and string.format(" until %d then %s", e.untilLevel, tostring(e.next.name)) or "")
+            end
+        end
+    end)
+
     Section("Action bars")
     Try("bars", function()
         local main, offset = ns.Bars.MainSlots()

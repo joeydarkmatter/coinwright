@@ -9,8 +9,18 @@ local _, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
-WhatsNew.version = "1.4.0"
+WhatsNew.version = "1.5.0"
 WhatsNew.text = table.concat({
+    "|cff2a6b1aNew in 1.5.0: the Gear page (part 1 of the gear module)|r",
+    "- Armory > Gear: your character in 3D (drag to turn it) with your slots around it, like the game's character window. Green tick: the best Coinwright can find for your level. Gold arrow: something better is out there (hover it to see what and where). Red: an empty slot.",
+    "- Your stats, with the ones your spec wants most starred.",
+    "- Slot by slot in plain words: the best item for your level, where it comes from (quest, dungeon boss, named monster, vendor, craft or Auction House), how many levels it stays the best, and what replaces it.",
+    "- \"Check my gear\" (Gear page, Settings, the Character window, or /cw gear check) checks every slot now. A reminder pops up by itself when you level up or change spec and something better is out there. The Gear page keeps the history of every suggestion.",
+    "- The game's own Character window (C) gets the same marks, and its slot tooltips say what's better. The Roster shows how many slots each character has at best.",
+    "- \"Best\" is Coinwright's own list, not a website's: every quest, dungeon, vendor and Auction House item it can find, scored with your spec's stat weights. World drops in zones off your path point you to the Auction House.",
+    "",
+    "|cffa02020Not built yet (part 2, next):|r acting on a missing item: the arrow to the quest or dungeon (with prerequisite checks), the craft-or-farm prompt, wish lists for your alts with one-click mailing, the Auction House button that searches your gear and offers the buyout, and farming for the gold when you're short. Most world drops only count once an Auction House scan shows them.",
+    "",
     "|cff2a6b1aNew in 1.4.0: professions, gold and gathering in the main arrow|r",
     "- From level 5, a pop-up suggests the best two professions for your class and race and says why. Accept and the arrow takes you to the nearest trainer first. Decline and you choose yourself. See it again any time: /cw professions, or Settings.",
     "- A gold target for your level: the spells marked Train (now and at your next visit), Auction House gear upgrades for your level, 20 food, 20 drink and 5 potions, the next profession rank, and savings for riding at 40. Your gold plus junk counts. See it with /cw gold.",

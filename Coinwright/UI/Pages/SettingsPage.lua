@@ -168,6 +168,12 @@ local SECTIONS = {
         rows = {
             Toggle("Put on upgrades by myself", "When an upgrade for your spec reaches your bags, Coinwright puts it on (out of combat) and says why. Bind on Equip items always ask first.",
                 function() return S().autoEquip ~= false end, function(v) S().autoEquip = v end, true),
+            Toggle("Gear reminders", "When you level up or change spec, a pop-up names the slots where something better is out there, and where it comes from. The Gear page keeps the history.",
+                function() return S().gearReminders ~= false end, function(v) S().gearReminders = v end, true),
+            Toggle("Marks on the Character window", "The game's own Character window (C) shows Coinwright's marks on each slot, and its tooltips say what's better.",
+                function() return S().characterMarks ~= false end, function(v) S().characterMarks = v; ns.CharacterMarks.Update() end, true),
+            { kind = "button", title = "Check my gear", desc = "Compares every slot with the best items Coinwright can find for your level, and says what's missing.",
+              label = "Check", run = function() ns.BiS.Check() end },
             Toggle("Marks on bag icons", "A coin on junk and a green arrow with the percent on upgrades, in the game's own bags.",
                 function() return S().bagMarks ~= false end, function(v) S().bagMarks = v; ns.Bags.Refresh() end, true),
         },

@@ -178,6 +178,16 @@ function H.NextSteps(rec)
         end
     end
 
+    if ns.BiS and rec.bis then
+        local missing = ns.BiS.Missing(rec)
+        if #missing > 0 then
+            steps[#steps + 1] = { score = 40, icon = "Interface\\Icons\\INV_Chest_Chain_04",
+                text = string.format("%d gear upgrade%s you can get", #missing, #missing == 1 and "" or "s"),
+                why = (missing[1].text or "") .. (#missing > 1 and " The Gear page lists the rest." or ""),
+                button = "Show me", action = function() ns.Journal.Open("gear") end }
+        end
+    end
+
     if ns.GoldPlan and level >= 5 then
         local st = ns.GoldPlan.Status(rec)
         if st and st.farming then

@@ -1272,3 +1272,84 @@ do
     assert(NS.Detours.Step(me, routeStep) == nil, "a pause before the next detour")
     print("1.4 CHECK PASSED")
 end
+
+-- 1.5.0: best gear for your level, the Gear page, Character window marks
+do
+    local me = NS.Character.GetCurrent()
+    me.level = 23
+    local lib = NS.Places.QDB()
+    QNPC[6] = { "Mutanus the Devourer", "", 0, nil, { [718] = { { 50, 50 } } }, 25, 25, 1 }
+    local FAKE = {
+        [9001] = { "Quest Helm", 4, 3, "INVTYPE_HEAD", 20, { ITEM_MOD_STRENGTH_SHORT = 8 }, quest = { 101 } },
+        [9002] = { "Dungeon Blade", 2, 8, "INVTYPE_2HWEAPON", 22, { ITEM_MOD_STRENGTH_SHORT = 15 }, drops = { 6 } },
+        [9003] = { "Future Helm", 4, 3, "INVTYPE_HEAD", 26, { ITEM_MOD_STRENGTH_SHORT = 14 }, vendor = { 2 } },
+        [9004] = { "Wand of Nope", 2, 19, "INVTYPE_RANGEDRIGHT", 20, { ITEM_MOD_INTELLECT_SHORT = 9 }, quest = { 101 } },
+        [9005] = { "Monster - Big Axe", 2, 1, "INVTYPE_2HWEAPON", 20, { ITEM_MOD_STRENGTH_SHORT = 99 }, quest = { 101 } },
+    }
+    local realAll, realName, realQR, realReq, realDrops, realVend = lib.Item.GetAllIds, lib.Item.name, lib.Item.questRewards, lib.Item.requiredLevel, lib.Item.npcDrops, lib.Item.vendors
+    lib.Item.GetAllIds = function() return { 9001, 9002, 9003, 9004, 9005 } end
+    lib.Item.class = function(id) return FAKE[id] and FAKE[id][2] end
+    lib.Item.subClass = function(id) return FAKE[id] and FAKE[id][3] end
+    lib.Item.name = function(id) return FAKE[id] and FAKE[id][1] or realName(id) end
+    lib.Item.requiredLevel = function(id) return FAKE[id] and FAKE[id][5] or realReq(id) end
+    lib.Item.itemLevel = function(id) return FAKE[id] and FAKE[id][5] + 5 or 0 end
+    lib.Item.questRewards = function(id) return FAKE[id] and FAKE[id].quest or realQR(id) end
+    lib.Item.npcDrops = function(id) return FAKE[id] and FAKE[id].drops or realDrops(id) end
+    lib.Item.vendors = function(id) return FAKE[id] and FAKE[id].vendor or realVend(id) end
+    lib.Item.IdsByName = function() return nil end
+    local realInfo, realInstant, realStats = C_Item.GetItemInfo, C_Item.GetItemInfoInstant, C_Item.GetItemStats
+    local function Id(x) if type(x) == "string" then return tonumber(x:match("item:(%d+)")) end return x end
+    C_Item.GetItemInfo = function(x)
+        local id = Id(x); local f = FAKE[id]
+        if not f then return realInfo(x) end
+        return f[1], "|Hitem:" .. id .. "|h[" .. f[1] .. "]|h", 2, f[5] + 5, f[5], "", "", 1, f[4], 134400, 100, f[2], f[3]
+    end
+    C_Item.GetItemInfoInstant = function(x)
+        local id = Id(x); local f = FAKE[id]
+        if not f then return realInstant(x) end
+        return id, "", "", f[4], 134400, f[2], f[3]
+    end
+    C_Item.GetItemStats = function(link) local f = FAKE[Id(link)]; return f and f[6] or (realStats and realStats(link)) or {} end
+
+    NS.BiS.Reset()
+    NS.BiS.Index(me)
+    assert(NS.BiS.state == "ready", "gear indexed: " .. tostring(NS.BiS.state))
+    local kinds = {}
+    for _, c in ipairs(NS.BiS.Candidates()) do kinds[c.id] = c.src.kind end
+    assert(kinds[9001] == "quest" and kinds[9002] == "dungeon" and kinds[9003] == "vendor", "sources: quest, dungeon, vendor")
+    assert(not kinds[9004] and not kinds[9005], "no wands for warriors, no client art")
+    local result
+    NS.BiS.Build(me, function(r) result = r end)
+    assert(result and me.bis, "best gear built")
+    local head = me.bis.slots.Head
+    assert(head.best[1].id == 9001 and head.untilLevel == 25 and head.next.id == 9003 and head.next.at == 26, "the quest helm lasts until 25, then the vendor helm")
+    assert(me.bis.slots["Main hand"].best[1].id == 9002 and me.bis.slots["Main hand"].best[1].where:find("Wailing Caverns"), "dungeon blade")
+    assert(NS.BiS.SlotStatus(17, me) == "twohand", "off hand free with a two-hander")
+    assert(NS.BiS.SlotStatus(1, me) == "empty", "empty head slot")
+    assert(NS.BiS.Describe(1, me):find("best until level 25"), "describe says how long it lasts")
+    local missing = NS.BiS.Missing(me)
+    assert(#missing >= 2, "missing slots listed")
+    NS.BiS.Remind(me)
+    assert(NS.Popup.frame._shown and NS.Popup.frame.title:GetText() == "Gear Upgrades You Can Get", "upgrade pop-up")
+    assert(#NS.BiS.History(me) >= 2, "suggestions kept in the history")
+    NS.Popup.frame:Hide()
+    NS.BiS.Remind(me)
+    assert(not NS.Popup.frame._shown, "no repeat for the same upgrade")
+    NS.BiS.Remind(me, true)
+    assert(NS.Popup.frame._shown, "Check my gear says it all again")
+    NS.Popup.frame:Hide()
+    -- the Gear page and the game's Character window
+    NS.Journal.ShowPage("gear")
+    local lines = NS.GearPage.SlotLines(1, me)
+    assert(lines[1][1]:find("Quest Helm") and lines[2][1]:find("Quilboar Trouble"), "slot tooltip names the item and where")
+    CharacterHeadSlot = NewWidget()
+    NS.CharacterMarks.Hook()
+    NS.CharacterMarks.Update()
+    assert(type(CharacterHeadSlot.cwGearMark) == "table", "mark on the Character window")
+    lib.Item.GetAllIds, lib.Item.name, lib.Item.questRewards, lib.Item.requiredLevel = realAll, realName, realQR, realReq
+    lib.Item.npcDrops, lib.Item.vendors = realDrops, realVend
+    C_Item.GetItemInfo, C_Item.GetItemInfoInstant, C_Item.GetItemStats = realInfo, realInstant, realStats
+    local report = NS.ErrorReport.FeedbackText()
+    assert(report:find("== Gear ==", 1, true) and report:find("Head: empty", 1, true), "gear in the feedback report")
+    print("1.5 CHECK PASSED")
+end
