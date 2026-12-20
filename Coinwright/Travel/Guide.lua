@@ -515,6 +515,7 @@ function Guide.FarmPlan(rec, info)
             local src = ns.Sources.Find(n.itemID, n.name, rec, knows)
             if src.how == "smelt" then
                 local oreNeed = math.ceil(n.short * (src.per or 1))
+                n.make, n.per = src.make, src.per
                 for _, ore in ipairs({ src.ore, src.also }) do
                     local d = Decide(n, ore, nil, oreNeed)
                     d.smeltInto = n
@@ -628,6 +629,16 @@ local function FarmSteps(rec, key, info, steps)
         if d.smeltInto and not smelted[d.smeltInto.name] then
             smelted[d.smeltInto.name] = true
             local bar = d.smeltInto
+            if bar.make == "tailor" then
+                steps[#steps + 1] = {
+                    id = "smelt:" .. key .. ":" .. bar.name, kind = "read", openProf = CurrentProf(197) or { skillLine = 197, name = "Tailoring" },
+                    title = "Make " .. bar.name,
+                    what = string.format("Open Tailoring and make %d %s from your %s.", bar.need, bar.name, gatherName),
+                    why = string.format("The recipe uses bolts, and Tailoring turns cloth into bolts anywhere: %d %s per bolt.", bar.per or 1, gatherName),
+                    how = "Press Open below, find " .. bar.name .. " in the list and press Create All. No trainer or forge needed.",
+                    progress = BagProgress({ bar }), done = function() return HaveAll({ bar }) end,
+                }
+            else
             steps[#steps + 1] = {
                 id = "smelt:" .. key .. ":" .. bar.name, kind = "smelt", place = Places.Find("forge", rec),
                 title = "Smelt " .. bar.name,
@@ -637,6 +648,7 @@ local function FarmSteps(rec, key, info, steps)
                 look = "a forge: a glowing furnace, usually beside an anvil (every capital and most towns have one)",
                 progress = BagProgress({ bar }), done = function() return HaveAll({ bar }) end,
             }
+            end
         end
     end
     BuyStep(rec, key, buyVendor, "vendor", steps)
@@ -657,9 +669,18 @@ local function RecipeTrainStep(rec, prof, key, steps)
         done = function()
             local r = ns.Character.GetCurrent()
             local book = r and r.recipes and r.recipes[prof.skillLine]
-            return book ~= nil and Cheapest(book, 0) ~= nil
+            if book ~= nil and Cheapest(book, 0) ~= nil then return true end
+            return Guide.TrainerHadNothing(r, prof, key)
         end,
     }
+end
+
+-- You visited this profession's trainer at your current skill and still
+-- have no orange recipe: then (and only then) a yellow one is the best there is.
+function Guide.TrainerHadNothing(rec, prof, key)
+    local seen = rec and rec.profTrainerSeen and rec.profTrainerSeen[key]
+    local p = CurrentProf(prof.skillLine) or prof
+    return seen ~= nil and seen == (p.rank or 0)
 end
 
 local function CraftStep(rec, prof, key, steps)
@@ -685,7 +706,12 @@ local function CraftStep(rec, prof, key, steps)
         RecipeTrainStep(rec, prof, key, steps)
         return
     end
-    if not info.sure then RecipeTrainStep(rec, prof, key, steps) end
+    -- Orange only: a skill point every time. Yellow comes in only when the
+    -- trainer had nothing new for you at this skill.
+    if not info.sure and not Guide.TrainerHadNothing(rec, prof, key) then
+        RecipeTrainStep(rec, prof, key, steps)
+        return
+    end
     local s = State()
     s.craftChoice = s.craftChoice or {}
     local choiceKey = key .. ":" .. tostring(info.id) .. ":" .. info.target

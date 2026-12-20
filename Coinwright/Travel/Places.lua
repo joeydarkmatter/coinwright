@@ -169,6 +169,16 @@ ns.RegisterEvent("TRAINER_SHOW", function()
     if kind then Places.Learn(kind, name, title) end
     local rec = ns.Character.GetCurrent()
     if rec and kind and kind:find("^class:") then rec.classTrainedAt = rec.level end
+    local profKey = rec and kind and kind:match("^prof:(.+)$")
+    if profKey then
+        for _, p in ipairs(rec.professions or {}) do
+            if (p.key or p.name) == profKey then
+                rec.profTrainerSeen = rec.profTrainerSeen or {}
+                rec.profTrainerSeen[profKey] = p.rank or 0
+                ns.Fire("PLACES_UPDATED")
+            end
+        end
+    end
 end)
 
 ns.On("AH_OPENED", function()

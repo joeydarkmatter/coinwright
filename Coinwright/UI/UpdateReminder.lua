@@ -48,7 +48,7 @@ function Update.Check()
     if gameID and u.game and u.game ~= gameID then
         reasons[#reasons + 1] = string.format("The game has been patched since you last played (%s, now %s).", u.game, gameID)
     end
-    local mine = tonumber(Meta("Interface"))
+    local mine = tonumber((Meta("Interface") or Meta("X-Interface")))
     if toc and mine and toc > mine and u.warnedToc ~= toc then
         reasons[#reasons + 1] = string.format("The game now expects addons for version %d, and this Coinwright was made for %d.", toc, mine)
         u.warnedToc = toc
@@ -91,6 +91,6 @@ end)
 function Update.Describe()
     local version, build, toc = Update.GameInfo()
     return string.format("Coinwright %s (made %s, for game interface %s). Game %s, build %s, interface %s.",
-        tostring(ns.version), tostring(Meta("X-Date") or "?"), tostring(Meta("Interface") or "?"),
+        tostring(ns.version), tostring(Meta("X-Date") or "?"), tostring((Meta("Interface") or Meta("X-Interface")) or "?"),
         tostring(version), tostring(build), tostring(toc))
 end

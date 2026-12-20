@@ -90,6 +90,36 @@ end
 
 local NOTE = "My note: "
 
+-- Gold icons don't survive copy and paste: write 12g 34s 56c instead.
+local function PlainMoney(text)
+    return (text:gsub("|T[^|]*GoldIcon[^|]*|t", "g"):gsub("|T[^|]*SilverIcon[^|]*|t", "s")
+        :gsub("|T[^|]*CopperIcon[^|]*|t", "c"):gsub("|T.-|t", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
+Report.PlainMoney = PlainMoney
+
+-- What the game offers for talents (so we can learn Forever's talent API).
+local function TalentProbe()
+    local names = { "GetUnspentTalentPoints", "UnitCharacterPoints", "GetNumTalentTabs", "GetTalentTabInfo",
+        "GetTalentInfo", "GetNumTalents", "C_ClassTalents", "C_Traits", "C_SpecializationInfo", "C_Talent", "GetActiveTalentGroup" }
+    local have = {}
+    for _, n in ipairs(names) do if _G[n] ~= nil then have[#have + 1] = n end end
+    local extra = ""
+    if GetTalentTabInfo then
+        local parts = {}
+        for tab = 1, 3 do
+            local r = { pcall(GetTalentTabInfo, tab) }
+            if r[1] then
+                local vals = {}
+                for i = 2, math.min(#r, 9) do vals[#vals + 1] = tostring(r[i]) end
+                parts[#parts + 1] = table.concat(vals, "/")
+            end
+        end
+        extra = "; tabs: " .. table.concat(parts, " | ")
+    end
+    if UnitCharacterPoints then extra = extra .. "; UnitCharacterPoints=" .. tostring((select(2, pcall(UnitCharacterPoints, "player")))) end
+    return (#have > 0 and table.concat(have, ", ") or "none of the usual") .. extra
+end
+
 function Report.FeedbackText()
     local out = { "Coinwright feedback report", NOTE, "" }
     local function Add(...) out[#out + 1] = string.format(...) end
@@ -115,8 +145,9 @@ function Report.FeedbackText()
         Add("Professions: %s", #profs > 0 and table.concat(profs, ", ") or "none")
         local p = ns.Hearth.Progress(rec)
         Add("XP %d / %d, rested %d, XP per hour %s", p.xp, p.max, p.rested, p.perHour and tostring(math.floor(p.perHour)) or "not yet")
-        Add("Talent points unspent: %s", tostring(ns.Mentor.UnspentTalents()))
-        Add("Free bag slots: %s, lowest durability: %s", tostring(ns.Hearth.FreeBagSlots()),
+        Add("Talent points unspent: %s", tostring((ns.Mentor.UnspentTalents())))
+        Add("Talent API: %s", TalentProbe())
+        Add("Free bag slots: %s, lowest durability: %s", tostring((ns.Hearth.FreeBagSlots())),
             ns.Hearth.LowestDurability() and (math.floor(ns.Hearth.LowestDurability() * 100) .. "%") or "?")
     end)
 
@@ -156,7 +187,7 @@ function Report.FeedbackText()
 
     Section("Guide plan")
     Try("plan", function() out[#out + 1] = ns.Guide.Dump() end)
-    return table.concat(out, "\n")
+    return PlainMoney(table.concat(out, "\n"))
 end
 
 -- Everything is selected the moment the box opens: just press Ctrl+C.

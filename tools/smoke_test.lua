@@ -809,6 +809,7 @@ ev(frames[1], "MERCHANT_SHOW")
 assert(#sold == 0, "switch off works")
 C_Container.GetContainerItemInfo = realInfo
 -- feedback report: one box, everything in it
+UnitCharacterPoints = nil -- Forever may have no talent API we know: must not break the report
 SlashCmdList.COINWRIGHT("report")
 local fb = NS.ErrorReport.frame.box:GetText()
 print(fb:sub(1, 600))
@@ -816,6 +817,29 @@ for _, want in ipairs({ "My note:", "== Versions ==", "== Character ==", "== Cla
     assert(fb:find(want, 1, true), "feedback report has " .. want)
 end
 assert(not fb:find("could not be read"), "every section read")
+assert(NS.ErrorReport.PlainMoney("60|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t 10|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t") == "60g 10s", "plain gold in the report")
+-- bolts are tailored from cloth, not bought
+local boltInfo = { name = "Green Silk Pack", needs = { { itemID = 4305, name = "Bolt of Silk Cloth", need = 5, short = 3 } } }
+local boltPlan = NS.Guide.FarmPlan(NS.Character.GetCurrent(), boltInfo)
+assert(boltPlan[1].name == "Silk Cloth" and boltPlan[1].need == 12 and boltPlan[1].smeltInto.make == "tailor", "bolt from 4 silk cloth each")
+-- orange only: a yellow-only profession goes to the trainer, until the trainer had nothing new
+RECIPE_D[100] = 1
+CoinwrightDB.settings.guide.batch = {}
+NS.Guide.Invalidate()
+local sawCraft, sawTrain
+for _, st in ipairs(NS.Guide.BuildPlanNow()) do
+    if st.id == "craft:Alchemy" or st.id == "choose:Alchemy" then sawCraft = true end
+    if st.id == "recipes:Alchemy" then sawTrain = true end
+end
+assert(sawTrain and not sawCraft, "no yellow crafting before visiting the trainer")
+local meA = NS.Character.GetCurrent()
+for _, p in ipairs(meA.professions) do if p.skillLine == 171 then meA.profTrainerSeen = { Alchemy = p.rank } end end
+NS.Guide.Invalidate()
+sawCraft = false
+for _, st in ipairs(NS.Guide.BuildPlanNow()) do if st.id == "craft:Alchemy" or st.id == "choose:Alchemy" then sawCraft = true end end
+assert(sawCraft, "trainer had nothing new: yellow is allowed")
+RECIPE_D[100] = 0
+meA.profTrainerSeen = nil
 local hp2
 for _, pg in ipairs(NS.Journal.pages) do if pg.id == "hearth" then hp2 = pg end end
 NS.Journal.ShowPage("hearth")
