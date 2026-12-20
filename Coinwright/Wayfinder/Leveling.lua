@@ -54,6 +54,8 @@ function Lev.Worth(q, rec, prof)
     prof = prof or Profile(rec)
     local level = rec.level or 1
     if Quests.IsGrey(q, level) then return false, "grey: almost no XP left at your level" end
+    -- you chose this quest for its gear reward
+    if rec.gearQuests and rec.gearQuests[q.id] and (q.req or 1) <= level then return true, "for your gear" end
     local limit = level + ns.Profile.DangerLevels(rec)
     -- the monsters' level (checked below) is the real danger; the quest's
     -- own level may run two above it (orange quests are normal leveling)

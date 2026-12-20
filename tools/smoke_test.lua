@@ -1330,14 +1330,15 @@ do
     local missing = NS.BiS.Missing(me)
     assert(#missing >= 2, "missing slots listed")
     NS.BiS.Remind(me)
-    assert(NS.Popup.frame._shown and NS.Popup.frame.title:GetText() == "Gear Upgrades You Can Get", "upgrade pop-up")
+    local list = _G.CoinwrightGearList
+    assert(list and list._shown, "the Gear You Can Get list")
     assert(#NS.BiS.History(me) >= 2, "suggestions kept in the history")
-    NS.Popup.frame:Hide()
+    list:Hide()
     NS.BiS.Remind(me)
-    assert(not NS.Popup.frame._shown, "no repeat for the same upgrade")
+    assert(not list._shown, "no repeat for the same upgrade")
     NS.BiS.Remind(me, true)
-    assert(NS.Popup.frame._shown, "Check my gear says it all again")
-    NS.Popup.frame:Hide()
+    assert(list._shown, "Check my gear says it all again")
+    list:Hide()
     -- the Gear page and the game's Character window
     NS.Journal.ShowPage("gear")
     local lines = NS.GearPage.SlotLines(1, me)
@@ -1546,4 +1547,182 @@ do
     C_QuestLog.GetQuestsOnMap = nil
     NPC_NAME = "Makaru"
     print("1.5.5 CHECK PASSED")
+end
+
+-- 1.6: getting gear: ways ranked, steps for the arrow, the list, the AH button, wish lists and mail
+do
+    local A, UI = NS.Acquire, NS.AcquireUI
+    local me = NS.Character.GetCurrent()
+    local mainKey = NS.currentKey
+    ITEMS[9100] = { "Copper Boots", 4, 50, 2, 10 }
+    ITEMS[9101] = { "Auction Cloak", 4, 100, 2, 12 }
+    ITEMS[9102] = { "Alt Bracers", 4, 100, 2, 12 }
+    local book = NS.db.prices[NS.Prices.GetScope()] or {}
+    NS.db.prices[NS.Prices.GetScope()] = book
+    local realFind = NS.Places.Find
+    NS.Places.Find = function(kind) return { map = 1426, x = 0.4, y = 0.4, name = kind } end
+
+    -- every way, cheapest and fastest first (time counts as gold)
+    book[9100] = { p = 5000, m = 5000, q = 1, t = time() }
+    NS.db.vendor[9100] = 2000
+    local entry = { id = 9100, kind = "vendor", name = "Copper Boots", npc = 1, map = 1426, x = 0.5, y = 0.5, where = "Sold by Bootmaker" }
+    local opts = A.Options(9100, me, entry)
+    assert(#opts == 2 and opts[1].kind == "vendor" and opts[2].kind == "auction", "vendor beats the dearer auction")
+    local cmp = A.Compare(opts)
+    assert(cmp:find("vendor (", 1, true) and cmp:find(" or buy (", 1, true), "compare text: " .. cmp)
+    -- crafting it yourself: Minor Healing Potion, short one Empty Vial
+    local craft
+    for _, o in ipairs(A.Options(118, me)) do if o.kind == "craft" then craft = o end end
+    assert(craft and craft.text:find("farm 1 material", 1, true), "craft option: " .. tostring(craft and craft.text))
+
+    -- a quest chain: the first quest you still need
+    local byId = NS.Quests.byId
+    byId[5001] = { id = 5001, name = "Part One", req = 1 }
+    byId[5002] = { id = 5002, name = "Part Two", req = 1, preSingle = { 5001 } }
+    local first, before = A.ChainStart(byId[5002], me)
+    assert(first.id == 5001 and before == 1, "chain starts with Part One")
+    byId[5003] = { id = 5003, name = "Too Soon", req = 50 }
+    assert(select(3, A.ChainStart(byId[5003], me)) == "from level 50", "level check")
+    byId[5001], byId[5002], byId[5003] = nil, nil, nil
+
+    -- the list asks, Get it puts it on the arrow
+    local realMissing = NS.BiS.Missing
+    NS.BiS.Missing = function() return { { slot = 8, group = "Feet", best = entry } } end
+    me.gearPlan, me.gearNever, me.gearLater = nil, nil, nil
+    assert(#A.ToAsk(me) == 1, "one item to ask about")
+    assert(UI.Show(me, true), "list shown")
+    local list = _G.CoinwrightGearList
+    assert(list._shown, "Gear You Can Get window")
+    local row = list.rows[1]
+    assert(row.ways[1]._shown and row.ways[2]._shown, "both ways shown side by side")
+    assert(row.ways[2].text:GetText():find("Auction House", 1, true), "second way: the AH")
+    row.ways[1].pick._scripts.OnClick(row.ways[1].pick)
+    assert(me.gearPlan[9100] and me.gearPlan[9100].kind == "vendor", "Get it planned the vendor")
+    assert(#A.ToAsk(me) == 0, "not asked again once planned")
+    list:Hide()
+    local function Find(steps, kind) for _, s in ipairs(steps) do if s.kind == kind then return s end end end
+    local buy = Find(A.Steps(me), "gearbuy")
+    assert(buy and buy.place and buy.title == "Buy Copper Boots" and not buy.done(), "buy step for the arrow")
+    local found
+    for _, s in ipairs(NS.Guide.BuildPlanNow()) do if s.id == buy.id then found = true end end
+    assert(found, "buy step in the guide")
+    local money = MONEY
+    MONEY = 500
+    local funds = Find(A.Steps(me), "gearfunds")
+    assert(funds and not funds.done() and funds.title:find("Gold for Copper Boots", 1, true), "too poor: farm the gold first")
+    MONEY = 2500
+    assert(funds.done(), "funds step ends when you have the gold")
+    MONEY = money
+    -- Later and Never
+    A.Drop(me, 9100)
+    A.Later(me, 9100)
+    assert(#A.ToAsk(me) == 0, "later: not this level")
+    me.level = me.level + 1
+    assert(#A.ToAsk(me) == 1, "later: asked again next level")
+    me.level = me.level - 1
+    A.Never(me, 9100)
+    assert(#A.ToAsk(me) == 0, "never means never")
+    NS.BiS.Missing = realMissing
+
+    -- the Auction House: Find my gear, one click to buy
+    book[9101] = { p = 5000, m = 5000, q = 1, t = time() }
+    local ahOpt = A.Options(9101, me, nil)[1]
+    assert(ahOpt.kind == "auction", "auction option")
+    A.Get(me, 9101, 15, ahOpt, "Auction Cloak")
+    assert(Find(A.Steps(me), "gearah"), "auction step")
+    local searched, bid
+    C_AuctionHouse.MakeItemKey = function(id) return { itemID = id } end
+    C_AuctionHouse.SendSearchQuery = function(key) searched = key.itemID end
+    C_AuctionHouse.GetNumItemSearchResults = function() return 2 end
+    C_AuctionHouse.GetItemSearchResultInfo = function(_, i) return ({ { auctionID = 1, buyoutAmount = 6000 }, { auctionID = 2, buyoutAmount = 4500 } })[i] end
+    C_AuctionHouse.PlaceBid = function(id, amount) bid = { id, amount } end
+    NS.Popup.frame:Hide()
+    UI.FindMyGear()
+    assert(searched == 9101, "searched for the cloak")
+    ev(frames[1], "ITEM_SEARCH_RESULTS_UPDATED", { itemID = 9101 })
+    assert(NS.Popup.frame._shown and NS.Popup.frame.title:GetText() == "Buy Your Gear?", "asks before buying")
+    assert(not bid, "nothing bought before the click")
+    NS.Popup.frame.accept._scripts.OnClick()
+    assert(bid and bid[1] == 2 and bid[2] == 4500, "bought the cheapest buyout")
+    NS.Popup.frame:Hide()
+    MONEY, searched = 100, nil
+    UI.FindMyGear()
+    ev(frames[1], "ITEM_SEARCH_RESULTS_UPDATED", { itemID = 9101 })
+    assert(not NS.Popup.frame._shown and me.gearPlan[9101].option.cost == 4500, "too dear: no pop-up, the plan learns the price")
+    MONEY = money
+    A.Drop(me, 9101)
+
+    -- wish list: an alt crafts it and mails it
+    local altKey = "Alty - Test"
+    NS.db.characters[altKey] = { name = "Alty", level = 20, makes = { [333] = { [9102] = { n = "Alt Bracers", l = true } } },
+        recipeProfessions = { [333] = "Leatherworking" }, recipes = { [333] = { [555] = { o = 9102, r = { [2447] = 2, [765] = 30 } } } }, bags = {} }
+    local alt
+    for _, o in ipairs(A.Options(9102, me, nil)) do if o.kind == "alt" then alt = o end end
+    assert(alt and alt.crafter == altKey and alt.text:find("Alty", 1, true), "an alt can craft it")
+    A.Get(me, 9102, 9, alt, "Alt Bracers")
+    local wish = A.Wishes()[#A.Wishes()]
+    assert(wish.item == 9102 and wish.crafter == altKey and wish.state == "open", "wish list entry")
+    -- the main has 20 Peacebloom and 8 Silverleaf for it: send 2 Peacebloom (split) and all 8 Silverleaf
+    local picked, split, attached, sent = {}, {}, {}, nil
+    C_Container.PickupContainerItem = function(b, s) picked[#picked + 1] = s end
+    C_Container.SplitContainerItem = function(b, s, n) split[#split + 1] = { s, n } end
+    ClickSendMailItemButton = function(n) attached[#attached + 1] = n end
+    SendMail = function(to, subject) sent = { to, subject } end
+    ClearSendMail = noop
+    -- the Wish Lists box, styled like a quest
+    local stages = A.Stages(wish)
+    assert(#stages == 5 and stages[1].key == "send" and not stages[1].done and stages[1].text:find("2 Peacebloom", 1, true), "stage 1: the main mails what it has")
+    assert(stages[2].ready and not stages[3].ready, "gathering can start, crafting waits")
+    NS.WishTracker.Refresh()
+    local wbox = _G.CoinwrightWishTracker
+    assert(wbox and wbox._shown and wbox.groups[1].title.text:GetText():find("Wish List: Alt Bracers (0/5)", 1, true), "wish box: " .. tostring(wbox and wbox.groups[1].title.text:GetText()))
+    local sendStep = Find(A.Steps(me), "wishsend")
+    assert(sendStep and sendStep.place and not sendStep.done(), "main: mail the materials")
+    NS.WishTracker.Click(#A.Wishes(), 1)
+    assert(NS.Guide.step and NS.Guide.step.id == sendStep.id, "clicking the line points the arrow")
+    NS.WishTracker.Fold(#A.Wishes())
+    assert(not wbox.groups[1].lines[1]._shown, "folded away")
+    NS.WishTracker.Fold(#A.Wishes())
+    ev(frames[1], "MAIL_SHOW")
+    assert(NS.Popup.frame._shown and NS.Popup.frame.text:GetText():find("2 Peacebloom", 1, true), "main is offered to send materials")
+    NS.Popup.frame.accept._scripts.OnClick()
+    assert(sent and sent[1] == "Alty" and #attached == 2 and split[1][1] == 1 and split[1][2] == 2 and picked[1] == 2, "materials mailed: 2 split off, the Silverleaf stack whole")
+    NS.Popup.frame:Hide()
+    -- the alt logs in: steps, then the mailbox
+    NS.currentKey = altKey
+    assert(A.Stages(wish)[1].done, "stage 1 done once mailed")
+    local craftStep = Find(A.Steps(NS.db.characters[altKey]), "wishgather")
+    assert(craftStep and craftStep.title:find("Silverleaf for Alt Bracers", 1, true), "alt: get the Silverleaf still needed: " .. tostring(craftStep and craftStep.title))
+    assert(not Find(A.Steps(NS.db.characters[altKey]), "wishcraft"), "alt: no crafting before the materials")
+    NS.db.characters[altKey].recipes[333][555].r = { [2447] = 2 }
+    assert(Find(A.Steps(NS.db.characters[altKey]), "wishcraft"), "alt: craft it")
+    wish.item, wish.name = 9999, "Green Boots" -- now it's in the bags (slot 4)
+    NS.db.characters[altKey].makes[333][9999] = { n = "Green Boots", l = true }
+    NS.db.characters[altKey].recipes[333][555].o = 9999
+    assert(Find(A.Steps(NS.db.characters[altKey]), "wishmail"), "alt: mail it")
+    assert(wish.state == "made", "made once it's in the alt's bags")
+    sent, picked, attached = nil, {}, {}
+    ev(frames[1], "MAIL_SHOW")
+    assert(NS.Popup.frame._shown and NS.Popup.frame.accept.label:GetText() == "Send Green Boots", "alt is offered to send it")
+    NS.Popup.frame.accept._scripts.OnClick()
+    assert(sent and sent[1] == me.name and picked[1] == 4 and wish.state == "sent", "sent to the main")
+    NS.Popup.frame:Hide()
+    NS.currentKey = mainKey
+    local equip = Find(A.Steps(me), "wishequip")
+    assert(equip and equip.title == "Equip Green Boots" and not equip.done(), "main: equip it")
+    local realWorn = IsEquippedItem
+    IsEquippedItem = function(id) return id == 9999 end
+    assert(equip.done() and wish.state == "done", "done once you wear it")
+    NS.WishTracker.Refresh()
+    assert(not wbox._shown, "box gone when every wish list is done")
+    IsEquippedItem = realWorn
+    wish.state = "sent" -- keep one for the report below
+
+    -- the report
+    local report = NS.ErrorReport.FeedbackText()
+    assert(report:find("== Getting gear ==", 1, true) and report:find("wish: Green Boots from", 1, true) and report:find("never: Copper Boots", 1, true), "report section")
+    NS.db.characters[altKey] = nil
+    me.gearPlan, me.gearNever, me.gearLater = nil, nil, nil
+    NS.Places.Find = realFind
+    print("1.6 CHECK PASSED")
 end

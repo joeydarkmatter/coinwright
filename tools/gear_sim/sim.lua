@@ -52,7 +52,8 @@ local MAPNAMES = { [1426] = "Dun Morogh", [1429] = "Elwynn Forest", [1438] = "Te
     [1420] = "Tirisfal Glades", [1455] = "Ironforge", [1453] = "Stormwind City", [1457] = "Darnassus", [1454] = "Orgrimmar",
     [1456] = "Thunder Bluff", [1458] = "Undercity", [1432] = "Loch Modan", [1436] = "Westfall", [1439] = "Darkshore",
     [1413] = "The Barrens", [1421] = "Silverpine Forest", [2521] = "Zephras Isle", [1437] = "Wetlands", [1433] = "Redridge Mountains",
-    [1431] = "Duskwood", [1440] = "Ashenvale", [1442] = "Stonetalon Mountains", [1424] = "Hillsbrad Foothills", [1434] = "Stranglethorn Vale" }
+    [1431] = "Duskwood", [1440] = "Ashenvale", [1442] = "Stonetalon Mountains", [1424] = "Hillsbrad Foothills", [1434] = "Stranglethorn Vale",
+    [1450] = "Moonglade", [2482] = "Mount Hyjal", [2524] = "Darkspear Islands" }
 C_Map.GetMapInfo = function(id) return { name = MAPNAMES[id] or ("Map" .. id) } end
 local ev = frames[1]._scripts.OnEvent
 ev(frames[1], "ADDON_LOADED", "Coinwright")
@@ -80,3 +81,30 @@ end end
 for _, g in ipairs(NS.BiS.GROUPS) do
     print(NS.BiS.Describe(g.slots[1], rec), "[" .. tostring(rec.bis.slots[g.key].status) .. "]")
 end
+
+-- 1.6: every way to get each missing item, from real QuestieDB data
+print("== ways to get it ==")
+local problems = 0
+local asks = NS.Acquire.ToAsk(rec)
+for _, a in ipairs(asks) do
+    print(string.format("%s (%s): %s", a.name or "?", a.group or "?", NS.Acquire.Compare(a.options)))
+    local e = select(2, NS.BiS.ForSlot(a.slot, rec))
+    if e and e.kind == "named" then print(string.format("   dropper rank %s, %s spawn points, %s droppers", tostring(e.rank), tostring(e.spawnCount), tostring(e.droppers))) end
+    for _, o in ipairs(a.options) do
+        print("   " .. (o.text or o.kind) .. (o.place and string.format("  @%s %.2f %.2f", tostring(o.place.map), o.place.x or 0, o.place.y or 0) or "  (no place)"))
+        if (o.kind == "quest" or o.kind == "vendor" or o.kind == "named") and not o.place and not o.blocked then
+            problems = problems + 1
+            print("   PROBLEM: no place for the arrow")
+        end
+    end
+    -- choosing it must give the arrow a step (or say why not)
+    NS.Acquire.Get(rec, a.id, a.slot, a.options[1], a.name)
+end
+local steps = NS.Acquire.Steps(rec)
+local planned = 0
+for _ in pairs(rec.gearPlan or {}) do planned = planned + 1 end
+for _, s in ipairs(steps) do
+    print(string.format("  step %-12s %s%s", s.kind or "?", s.title or "?", (s.place or s.loop) and "" or "  (no place)"))
+    if not s.title or s.title == "" then problems = problems + 1 print("   PROBLEM: step without a title") end
+end
+print(string.format("== %d items, %d planned, %d steps, %d problems", #asks, planned, #steps, problems))

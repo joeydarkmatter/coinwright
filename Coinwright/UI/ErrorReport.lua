@@ -207,6 +207,9 @@ function Report.FeedbackText()
     Section("Live positions (from the game)")
     Try("live", function() ns.Live.FullReport(Add) end)
 
+    Section("Getting gear")
+    Try("acquire", function() ns.Acquire.Report(Add) end)
+
     Section("Gear")
     Try("gear", function()
         local rec = ns.Character.GetCurrent() or {}

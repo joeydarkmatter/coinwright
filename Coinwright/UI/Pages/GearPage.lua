@@ -171,6 +171,11 @@ function page:Build(content, width)
     end
 
     self.check = ns.Widgets.Button(content, "Check my gear", 170, function() ns.BiS.Check() end)
+    self.getGear = ns.Widgets.Button(content, "Get my gear", 170, function()
+        if not (ns.AcquireUI and ns.AcquireUI.Show(nil, true)) then
+            ns.Print("Coinwright: nothing new to get. Items you chose are already in the arrow; \"Never\" ones stay off the list.")
+        end
+    end)
     self.stats = T.Text(content, 12, "body", C.ink)
     self.stats:SetWidth(width - 16)
     self.list = T.Text(content, 12, "body", C.ink)
@@ -239,6 +244,8 @@ function page:Refresh()
 
     self.check:ClearAllPoints()
     self.check:SetPoint("TOPLEFT", 8, y)
+    self.getGear:ClearAllPoints()
+    self.getGear:SetPoint("LEFT", self.check, "RIGHT", 10, 0)
     y = y - 44
 
     local stats, why = page.StatsText(rec)

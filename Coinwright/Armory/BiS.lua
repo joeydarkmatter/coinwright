@@ -139,7 +139,10 @@ function BiS.Source(lib, id, eff, rec)
                 local at = PlaceLevel(rec, spot.map, math.max(eff, (Safe(lib.Npc.minLevel, npc) or 0) - 3))
                 if at then
                     if at <= eff + 6 then
+                        local points = 0
+                        for _, list in pairs(spawns) do points = points + #list end
                         return { kind = "named", at = at, npc = npc, map = spot.map, x = spot.x, y = spot.y,
+                            rank = Safe(lib.Npc.rank, npc) or 0, spawnCount = points, droppers = #drops,
                             where = string.format("drops from %s in %s", NpcName(lib, npc), ns.Places.MapName(spot.map)) }
                     end
                 end
@@ -253,7 +256,8 @@ function BiS.Reset() candidates, indexedFor = nil, nil; BiS.state = "none" end
 local function Item(c, info, score)
     return { id = c.id, name = info.name, link = info.link, score = score, at = c.at, kind = c.src.kind,
         where = c.src.where, quest = c.src.quest, dungeon = c.src.dungeon, npc = c.src.npc,
-        map = c.src.map, x = c.src.x, y = c.src.y, loc = c.loc, reqLevel = info.reqLevel }
+        map = c.src.map, x = c.src.x, y = c.src.y, loc = c.loc, reqLevel = info.reqLevel,
+        rank = c.src.rank, spawnCount = c.src.spawnCount, droppers = c.src.droppers }
 end
 
 -- Auction House finds from your scans join the candidates.
@@ -626,6 +630,8 @@ function BiS.Remind(rec, force)
     end
     while #h > 60 do table.remove(h) end
     if #fresh > 6 then lines[#lines + 1] = string.format("...and %d more on the Gear page.", #fresh - 6) end
+    -- the "Get it?" list: every missing item with its ways to get it
+    if ns.AcquireUI and ns.AcquireUI.Show(rec, force) then return end
     ns.Popup.Show({
         title = "Gear Upgrades You Can Get",
         dwarf = "guideAsk",

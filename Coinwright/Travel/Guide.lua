@@ -906,6 +906,10 @@ function Guide.BuildPlanNow()
     -- crafting first when you can level it from your bags, gathering otherwise
     for _, g in ipairs(gathering) do GatherStep(rec, g[1], g[2], steps) end
     for _, c in ipairs(crafting) do CraftStep(rec, c[1], c[2], steps) end
+    -- gear you chose to get (gear module part 2)
+    if ns.Acquire then
+        for _, step in ipairs(ns.Acquire.Steps(rec)) do steps[#steps + 1] = step end
+    end
     -- professions you agreed to in the advice pop-up: their trainers come first
     local learnSeen = {}
     for _, prof in ipairs(ns.GoldPlan and ns.GoldPlan.ToLearn(rec) or {}) do
@@ -929,10 +933,14 @@ function Guide.BuildPlanNow()
             if Keep(step) then if step.near then near[#near + 1] = step else later[#later + 1] = step end end
         end
         local gather = ns.Profile.Get(rec).gather
+        local front = {}
         for _, step in ipairs(steps) do
-            if Keep(step) and (gather or step.kind ~= "gather") then
+            if Keep(step) and step.goNow then
+                front[#front + 1] = step -- "Go now" on a wish list
+            elseif Keep(step) and (gather or step.kind ~= "gather") then
                 local d = step.place and Places.Measure(step.place)
-                local close = d and d < 400
+                -- a wish list step you can do on the spot (crafting, equipping) fits in now
+                local close = (d and d < 400) or (step.wish and not step.place and not step.loop)
                 -- class training on an even level is worth a short trip
                 if close or (step.kind == "train" and step.id:find("class", 1, true) and d and d < 2500)
                     or (step.profPick and d and (d < 600 or ((rec.level or 1) >= 10 and d < 4000))) then
@@ -942,6 +950,7 @@ function Guide.BuildPlanNow()
                 end
             end
         end
+        for _, step in ipairs(front) do out[#out + 1] = step end
         for _, step in ipairs(near) do out[#out + 1] = step end
         if farm then out[#out + 1] = farm end
         for _, step in ipairs(route) do if Keep(step) then out[#out + 1] = step end end
@@ -949,8 +958,9 @@ function Guide.BuildPlanNow()
         return Guide.WithDetour(rec, out)
     end
     if farm then out[#out + 1] = farm end
+    for _, step in ipairs(steps) do if Keep(step) and step.goNow then table.insert(out, farm and 2 or 1, step) end end
     for _, step in ipairs(steps) do
-        if Keep(step) and not (farm and step.id == "gather:" .. (farm.profKey or "")) then out[#out + 1] = step end
+        if Keep(step) and not step.goNow and not (farm and step.id == "gather:" .. (farm.profKey or "")) then out[#out + 1] = step end
     end
     return Guide.WithDetour(rec, out)
 end
@@ -1102,6 +1112,16 @@ function Guide.Paused()
 end
 
 function Guide.Resume() return Guide.Start() end
+
+-- Point the arrow at one step (a line clicked in the Wish Lists box).
+-- When it's done, the guide carries on with its own plan.
+function Guide.Go(step)
+    if not step then return false end
+    State().running = true
+    State().paused = nil
+    Follow(step)
+    return true
+end
 
 function Guide.Toggle()
     if Guide.IsRunning() then Guide.Stop(true) else Guide.Start() end

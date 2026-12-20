@@ -119,12 +119,12 @@ end
 function Recipes.WhoMakes(itemID)
     local out = {}
     if not ns.db or not itemID then return out end
-    for _, rec in pairs(ns.db.characters) do
+    for key, rec in pairs(ns.db.characters) do
         for skillLine, makes in pairs(rec.makes or {}) do
             local m = makes[itemID]
             if m then
-                out[#out + 1] = { char = rec.name, prof = (rec.recipeProfessions or {})[skillLine] or "a profession",
-                    learned = m.l, recipe = m.n }
+                out[#out + 1] = { char = rec.name, key = key, prof = (rec.recipeProfessions or {})[skillLine] or "a profession",
+                    learned = m.l, recipe = m.n, skillLine = skillLine }
             end
         end
     end

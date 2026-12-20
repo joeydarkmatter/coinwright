@@ -9,8 +9,16 @@ local _, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
-WhatsNew.version = "1.5.5"
+WhatsNew.version = "1.6.0"
 WhatsNew.text = table.concat({
+    "|cff2a6b1aNew in 1.6.0: getting your gear|r",
+    "- When an item would be better than what you wear, the \"Gear You Can Get\" list shows every way to get it side by side, with its cost and time. Each way has its own \"This way\" button. Nothing is picked for you. \"Later\" asks again next level, and \"Never\" stops asking. The Gear page has a \"Get my gear\" button for it.",
+    "- The arrow then leads you: pick up the quest (the first one of the chain), hunt the named monster, run the dungeon, buy from the vendor, or craft it. If you're short of gold for it, you first farm the gold, and the step ends when you have enough.",
+    "- Drops from ordinary monsters count as world drops: Coinwright watches the Auction House for them instead of sending you to grind.",
+    "- At the Auction House, \"Find my gear\" searches for the items you chose to buy. It asks before each buyout, one click each. If one costs more than you have, the arrow farms the difference first.",
+    "- Wish lists: if one of your other characters can craft it, they get a wish list, in this order: your main mails the materials it has, the crafter gets the rest, crafts it and mails it back, then you equip it. Mailbox pop-ups fill in the letters for you, and stacks are split so only what's needed is sent.",
+    "- The new \"Wish Lists\" box under the quest tracker shows each wish list like a quest, with every step and who does it. Steps tick themselves off. Click a line to point the arrow at it, or the title to fold it. \"Go now\" puts it first, and X cancels it. Otherwise wish steps join the route when they're on your way.",
+    "",
     "|cff2a6b1aNew in 1.5.5: live positions from the game|r",
     "- Questie's Forever positions are mostly copied from Classic, so anything Forever moved is in the wrong place there.",
     "- Every NPC you talk to (quests, trainers, vendors, inns, flight masters) is remembered where you really met them. That spot beats Questie's from then on, for all your characters.",
