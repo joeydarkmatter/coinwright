@@ -98,6 +98,9 @@ function Places.KindFromTitle(title, isTrainer)
     if t:find("trade suppl") or t:find("trade good") then return "supplies" end
     if t:find("auctioneer") then return "auction" end
     if t == "banker" or t:find("^bank") then return "bank" end
+    if t:find("flight master") or t:find("wind rider master") or t:find("gryphon master")
+        or t:find("hippogryph master") or t:find("bat handler") or t:find("flight path") then return "flight" end
+    if t:find("innkeeper") then return "inn" end
     if not isTrainer and not t:find("trainer") and not t:find("instructor") then return nil end
     if t:find("riding") or t:find("instructor") or t:find("kennel") or t:find("pilot") or t:find("mount") then
         return "riding"
@@ -170,6 +173,22 @@ end)
 
 ns.On("AH_OPENED", function()
     Places.Learn("auction", UnitName("npc") or "Auctioneer", "Auctioneer")
+end)
+
+-- Flight masters, inns and mailboxes: learned the moment you use them.
+ns.RegisterEvent("TAXIMAP_OPENED", function()
+    Places.Learn("flight", UnitName("npc") or "Flight master", NpcTitle() or "Flight Master")
+end)
+ns.RegisterEvent("GOSSIP_SHOW", function()
+    local title = NpcTitle()
+    if Places.KindFromTitle(title, false) == "inn" then Places.Learn("inn", UnitName("npc"), title) end
+end)
+ns.RegisterEvent("HEARTHSTONE_BOUND", function()
+    local title = NpcTitle()
+    Places.Learn("inn", UnitName("npc") or "Innkeeper", title or "Innkeeper")
+end)
+ns.RegisterEvent("MAIL_SHOW", function()
+    Places.Learn("mailbox", "Mailbox", "Mailbox")
 end)
 
 ns.RegisterEvent("MERCHANT_SHOW", function()
@@ -259,7 +278,8 @@ function Places.IndexQuestie()
                 npcFlags = okF and npcFlags or 0
                 local isTrainer = band(npcFlags, TRAINER) ~= 0
                 local kind = Places.KindFromTitle(title, isTrainer)
-                if kind and (isTrainer or kind == "auction" or kind == "bank" or (kind == "supplies" and band(npcFlags, VENDOR) ~= 0)) then
+                if kind and (isTrainer or kind == "auction" or kind == "bank" or kind == "flight" or kind == "inn"
+                    or (kind == "supplies" and band(npcFlags, VENDOR) ~= 0)) then
                     local v = lib.Npc.GetAll(id, { "name", "friendlyToFaction", "spawns" })
                     if v then
                         local list = questie.kinds[kind] or {}
@@ -300,6 +320,28 @@ function Places.NodeSpots(nodes, map)
         end
     end
     return out
+end
+
+-- Mailboxes and forges are objects in QuestieDB; read them once, when first asked.
+local OBJECT_KINDS = { mailbox = { "Mailbox" }, forge = { "Forge" } }
+local function QuestieObjects(kind)
+    if questie.kinds[kind] then return questie.kinds[kind] end
+    local lib = QDB()
+    local names = OBJECT_KINDS[kind]
+    if not lib or not names or not lib.Object or not lib.Object.IdsByName then return nil end
+    local list = {}
+    for _, name in ipairs(names) do
+        local ok, ids = pcall(lib.Object.IdsByName, name)
+        for _, id in ipairs(ok and ids or {}) do
+            local okS, spawns = pcall(lib.Object.spawns, id)
+            for _, s in ipairs(Spots(okS and spawns)) do
+                s.name, s.title = name, name
+                list[#list + 1] = s
+            end
+        end
+    end
+    questie.kinds[kind] = list
+    return list
 end
 
 ---------------------------------------------------------------------------
@@ -345,8 +387,14 @@ function Places.Find(kind, rec)
     -- a spot you've visited wins, unless only QuestieDB knows one on this continent
     local learned, learnedDist = Nearest(Learned()[kind], faction)
     local q, qDist
-    if questie.state == "ready" then q, qDist = Nearest(questie.kinds[kind], faction) end
-    if learned and (learnedDist or not qDist) then
+    if OBJECT_KINDS[kind] then
+        local list = QuestieObjects(kind)
+        if list then q, qDist = Nearest(list, faction) end
+    elseif questie.state == "ready" then
+        q, qDist = Nearest(questie.kinds[kind], faction)
+    end
+    local qMuchNearer = q and qDist and learnedDist and qDist + 300 < learnedDist
+    if learned and (learnedDist or not qDist) and not qMuchNearer then
         return setmetatable({ source = "learned" }, { __index = learned })
     end
     if q then return setmetatable({ source = "questie" }, { __index = q }) end
@@ -375,6 +423,9 @@ function Places.Find(kind, rec)
         return home and CityGuess(home, "Auction House")
     elseif kindName == "bank" then
         return home and CityGuess(home, "bank")
+    elseif kindName == "inn" or kindName == "mailbox" or kindName == "forge" then
+        local words = { inn = "inn", mailbox = "nearest mailbox", forge = "forge" }
+        return home and CityGuess(home, words[kindName])
     end
 end
 

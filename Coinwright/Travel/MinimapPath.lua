@@ -111,7 +111,7 @@ function MP.Draw()
     local dest = ns.Navigator.dest
     if not dest or not Minimap:IsShown() then HideAll() return end
     local pmap, px, py = Places.PlayerPos()
-    local pc, pn, pw = pmap and Places.World(pmap, px, py)
+    local pc, pn, pw = Places.World(pmap, px, py)
     if not pc then HideAll() return end
     local ppy, radius = Scale()
     local rot = Rotation()
@@ -153,26 +153,40 @@ function MP.Draw()
             end
         end
     end
-    -- the trail from you to where you're heading, like a dotted road
-    local tc, tn, tw = Places.World(dest.map, dest.x, dest.y)
-    if tc == pc then
-        local dn, dw = tn - pn, tw - pw
+    -- the trail from you to where you're heading, like a dotted road: along
+    -- the roads you've walked (bends and all) to the end of this leg
+    local trail = ns.Navigator.TrailPoints and ns.Navigator.TrailPoints() or {}
+    if #trail == 0 then
+        local tc, tn, tw = Places.World(dest.map, dest.x, dest.y)
+        if tc then trail = { { cont = tc, n = tn, w = tw } } end
+    end
+    local step = math.max(DOT_EVERY * 0.6, 8 / ppy) -- at least 8 pixels apart
+    local an, aw = pn, pw
+    local carry = 0
+    local outside = false
+    for i, pt in ipairs(trail) do
+        if pt.cont ~= pc or outside then break end
+        local dn, dw = pt.n - an, pt.w - aw
         local len = math.sqrt(dn * dn + dw * dw)
-        local step = math.max(DOT_EVERY * 0.6, 8 / ppy) -- at least 8 pixels apart
-        local n = math.floor(len / step)
-        for s = 1, n do
+        local t = carry
+        while t + step <= len do
+            t = t + step
             if used.dots >= MAX_DOTS then break end
-            local t = s * step / len
-            local x, y = ToMinimap(dn * t, dw * t, ppy, rot)
-            if math.sqrt(x * x + y * y) > radius - 6 then break end
-            PlaceDot(x, y, 6, 1, 1, 1)
+            local x, y = ToMinimap(an + dn * t / len - pn, aw + dw * t / len - pw, ppy, rot)
+            if math.sqrt(x * x + y * y) > radius - 6 then outside = true break end
+            -- the road part is gold, the last straight bit white
+            if i < #trail then PlaceDot(x, y, 6, 1, 0.85, 0.35) else PlaceDot(x, y, 6, 1, 1, 1) end
         end
+        carry = t - len
+        an, aw = pt.n, pt.w
     end
     for i = used.dots + 1, #dots do dots[i]:Hide() end
     for i = used.glows + 1, #glows do glows[i]:Hide() end
 
-    -- the marker for where you're heading, held at the rim when far away
-    local c, n, w = Places.World(dest.map, dest.x, dest.y)
+    -- the marker for where you're heading (this leg's end), held at the rim when far away
+    local last = trail[#trail]
+    local c, n, w
+    if last then c, n, w = last.cont, last.n, last.w else c, n, w = Places.World(dest.map, dest.x, dest.y) end
     if c == pc then
         local x, y = ToMinimap(n - pn, w - pw, ppy, rot)
         local dist = math.sqrt(x * x + y * y)

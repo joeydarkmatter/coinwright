@@ -36,7 +36,7 @@ end
 UIParent, Minimap, GameTooltip = NewWidget(), NewWidget(), NewWidget()
 UISpecialFrames, SlashCmdList = {}, {}
 C_Timer = { After = function(d, fn) if d < 60 then fn() end end }
-C_AddOns = { GetAddOnMetadata = function() return "0.7.3" end,
+C_AddOns = { GetAddOnMetadata = function() return "0.8.0" end,
     GetNumAddOns = function() return 2 end,
     GetAddOnInfo = function(i) return ({ "Coinwright", "Details" })[i], "x" end,
     IsAddOnLoaded = function() return true end }
@@ -65,10 +65,11 @@ C_Container = {
     GetContainerNumSlots = function(bag) return bag == 0 and 5 or (bag == -1 and BANK_OPEN and 1) or 0 end,
     GetContainerItemInfo = function(bag, slot)
         if bag == -1 then return { itemID = 765, stackCount = 6 } end
-        local t = { { itemID = 2447, stackCount = 20 }, { itemID = 765, stackCount = 8 }, { itemID = 6948, stackCount = 1, isBound = true }, { itemID = 9999, stackCount = 1 }, { itemID = 118, stackCount = 3 } }
+        local t = { { itemID = 2447, stackCount = 20 }, { itemID = 765, stackCount = BAG_SILVERLEAF or 8 }, { itemID = 6948, stackCount = 1, isBound = true }, { itemID = 9999, stackCount = 1 }, { itemID = 118, stackCount = 3 } }
         return t[slot]
     end,
 }
+RECIPE_D = { [100] = 0 } -- Minor Healing is orange, the rest yellow
 local RECIPES = {
     [100] = { name = "Minor Healing Potion", out = 118, reagents = { { 2447, 1 }, { 765, 1 }, { 3371, 1 } } },
     [101] = { name = "Minor Mana Potion", out = 2455, reagents = { { 2447, 1 }, { 3371, 1 } } },
@@ -78,7 +79,9 @@ C_TradeSkillUI = {
     IsTradeSkillLinked = function() return false end,
     GetBaseProfessionInfo = function() return { professionID = 171, professionName = "Alchemy" } end,
     GetAllRecipeIDs = function() return { 100, 101, 102 } end,
-    GetRecipeInfo = function(id) return { learned = id ~= 102, name = RECIPES[id] and RECIPES[id].name, relativeDifficulty = 1 } end,
+    GetRecipeInfo = function(id) return { learned = id ~= 102, name = RECIPES[id] and RECIPES[id].name, relativeDifficulty = RECIPE_D[id] or 1 } end,
+    CraftRecipe = function(id, n) CRAFTED = { id, n } end,
+    OpenRecipe = function(id) OPENED = id end,
     GetRecipeSchematic = function(id)
         local r = RECIPES[id]
         local slots = {}
@@ -451,7 +454,11 @@ Nav.Update()
 assert(f.info:GetText():find("can't see the map"), "no map indoors")
 PLAYER_MAP = 1454
 Nav.Start({ map = 1453, x = 0.5, y = 0.5, name = "Stormwind" })
-assert(f.info:GetText():find("Eastern Kingdoms"), "other continent")
+-- another continent: walk to the zeppelin tower, then take the zeppelin
+print("legs:", NS.Route.Describe(Nav.legs))
+assert(Nav.legs and #Nav.legs == 2 and Nav.legs[2].kind == "boat", "zeppelin leg planned")
+print("step text:", f.stepText:GetText())
+assert(Nav.legs[1].text:find("docks") and f.stepText:GetText():find("Leg 1 of 2"), "leg shown on the arrow")
 assert(CoinwrightDB.settings.travel.dest.name == "Stormwind", "destination saved")
 -- a route of two stops, arriving at each
 Nav.StartRoute({ { map = 1454, x = 0.5, y = 0.9, name = "Far" }, { map = 1454, x = 0.5, y = 0.6, name = "Near" } })
@@ -514,6 +521,7 @@ ev(frames[1], "BANKFRAME_OPENED")
 assert(NS.Character.GetCurrent().bank[765] == 6, "bank read")
 ev(frames[1], "BANKFRAME_CLOSED")
 BANK_OPEN = false
+BAG_SILVERLEAF = 2 -- used some: now 2 in bags + 6 in the bank, 10 needed
 Guide.Skip()
 assert(Guide.step.kind == "choose", "asks buy or farm: " .. Guide.step.kind)
 print("choose:", Guide.step.what, "|", Guide.step.why)
@@ -536,9 +544,12 @@ assert(boar.how == "loot" and boar.map == 1411 and boar.look:find("Quilboar"), "
 assert(Guide.step.kind == "bank", "guide moved to the bank step: " .. Guide.step.kind)
 -- choosing to buy instead lists the Auction House
 CoinwrightDB.settings.guide.craftChoice = {}
+Guide.Invalidate()
 local plan2 = Guide.BuildPlan()
 for _, st in ipairs(plan2) do if st.choices then Guide.Choose(st.choiceKey, "buy") end end
-for i, st in ipairs(Guide.BuildPlan()) do print("buy plan " .. i .. ":", st.kind, st.title) end
+local buySeen = {}
+for i, st in ipairs(Guide.BuildPlan()) do print("buy plan " .. i .. ":", st.kind, st.title) buySeen[st.id] = st end
+assert(buySeen["buy:Alchemy"] and not buySeen["farm:Alchemy:Silverleaf"], "buying means the Auction House, no farming")
 -- scan reminders only in auction towns
 CoinwrightDB.settings.lastFullScan = time() - 3600
 NS.Popup.frame._shown = false
@@ -574,4 +585,110 @@ SlashCmdList.COINWRIGHT("errors")
 assert(NS.ErrorReport.frame.box:GetText():find("frame boom"), "report shows the error")
 SlashCmdList.COINWRIGHT("errors clear")
 geterrorhandler = realHandler
+-- the batch stays put after one craft: 9 left, not 10 again
+local rec0 = NS.Character.GetCurrent()
+local alchemy
+for _, p in ipairs(rec0.professions) do if p.skillLine == 171 then alchemy = p end end
+local info1 = Guide.CraftInfo(rec0, alchemy)
+profs[2][3] = 96; NS.Character.Scan()
+for _, p in ipairs(NS.Character.GetCurrent().professions) do if p.skillLine == 171 then alchemy = p end end
+local info2 = Guide.CraftInfo(NS.Character.GetCurrent(), alchemy)
+print("batch:", info1.count, info1.target, "->", info2.count, info2.target)
+assert(info1.target == info2.target and info2.count == info1.count - 1, "one craft done, one fewer to go")
+-- farming without the gathering profession: learn it first (a slot is free)
+local noHerb = setmetatable({ professions = {} }, { __index = NS.Character.GetCurrent() })
+for _, p in ipairs(NS.Character.GetCurrent().professions) do if p.skillLine ~= 182 then table.insert(noHerb.professions, p) end end
+local fp = Guide.FarmPlan(noHerb, info2)
+local herbDecision
+for _, d in ipairs(fp) do print("farm decision:", d.name, d.action, d.reason or "") if d.name == "Silverleaf" then herbDecision = d end end
+assert(herbDecision and herbDecision.action == "learn" and herbDecision.prof == "Herbalism", "learn Herbalism to farm Silverleaf")
+-- ...but with both slots full it says why it has to buy
+local full = setmetatable({ professions = { noHerb.professions[1], { name = "Tailoring", skillLine = 197, rank = 1, maxRank = 75 } } }, { __index = noHerb })
+for _, d in ipairs(Guide.FarmPlan(full, info2)) do
+    if d.name == "Silverleaf" then assert(d.action == "ah" and d.reason:find("slots are full"), "slots full: " .. tostring(d.reason)) end
+end
+-- an item whose name the game hasn't loaded yet is still known
+local saved = ITEMS[765]; ITEMS[765] = nil
+NS.Sources.ClearCache()
+local early = NS.Sources.Find(765, NS.Items.GetName(765), NS.Character.GetCurrent(), function() return true end)
+assert(early.how == "gather" and early.map, "Silverleaf found before its name loads: " .. tostring(early.how))
+ITEMS[765] = saved
+-- the craft button: one click, one craft, then the skill check
+Guide.Invalidate()
+local craftStep
+for _, st in ipairs(Guide.BuildPlanNow()) do if st.kind == "craft" then craftStep = st end end
+Guide.step = craftStep
+local label = NS.Crafting.ButtonFor(craftStep)
+print("craft button:", label)
+CRAFTED = nil
+NS.Crafting.Click(craftStep)
+assert(CRAFTED and CRAFTED[1] == 100 and CRAFTED[2] == 1, "Craft button crafts exactly one")
+ev(frames[1], "UNIT_SPELLCAST_START", "player", "cast", 100)
+profs[2][3] = 97
+ev(frames[1], "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 100)
+print("after craft:", NS.Crafting.RecentResult())
+assert(NS.Crafting.RecentResult():find("%+1 Alchemy: 97"), "skill point confirmed")
+ev(frames[1], "UNIT_SPELLCAST_START", "player", "cast", 100)
+ev(frames[1], "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 100)
+print("after miss:", NS.Crafting.RecentResult())
+assert(NS.Crafting.RecentResult():find("No point"), "a missed point is said plainly")
+Guide.step = nil
+-- only yellow recipes: go and learn orange ones
+RECIPE_D[100] = 1
+CoinwrightDB.settings.guide.batch = {}
+Guide.Invalidate()
+local yellowSeen
+for _, st in ipairs(Guide.BuildPlanNow()) do if st.id == "recipes:Alchemy" then yellowSeen = st end end
+assert(yellowSeen, "no orange recipe: visit the trainer for new ones")
+RECIPE_D[100] = 0
+-- travel legs: walk to the flight master, fly, walk
+C_TaxiMap = { GetTaxiNodesForMap = function(map)
+    if map ~= 1414 then return {} end
+    return { { name = "Orgrimmar, Durotar", position = CreateVector2D(0.5, 0.46), state = 1, faction = 1 },
+             { name = "Crossroads, The Barrens", position = CreateVector2D(0.5, 3.0), state = 1, faction = 1 },
+             { name = "Camp Taurajo, The Barrens", position = CreateVector2D(0.5, 3.35), state = 2, faction = 1 } } end }
+PLAYER_MAP, PLAYER_X, PLAYER_Y = 1454, 0.5, 0.5
+Nav.Start({ map = 1413, x = 0.5, y = 3.3, name = "Far camp" })
+print("flight route:\n" .. NS.Route.Describe(Nav.legs))
+assert(Nav.legs[1].kind == "walk" and Nav.legs[2].kind == "fly" and Nav.legs[2].to == "Crossroads, The Barrens", "walk, then fly")
+PLAYER_Y = 0.46; Nav.Update()
+assert(Nav.leg == 2, "at the flight master: next leg is the flight")
+UnitOnTaxi = function() return true end
+PLAYER_Y = 1.5; Nav.Update()
+assert(f.info:GetText():find("In flight"), "in flight")
+UnitOnTaxi = function() return false end
+PLAYER_Y = 3.0; Nav.lastPlan = nil; Nav.Update()
+assert(Nav.legs[1].kind == "walk" and #Nav.legs >= 1, "landed: walk the rest")
+print("after landing:\n" .. NS.Route.Describe(Nav.legs))
+-- a new flight point near a farming spot gets picked up on the way
+local legsFP = NS.Route.Plan({ map = 1413, x = 0.5, y = 3.4, name = "Patch" }, { learnFlight = true })
+print("with new flight point:\n" .. NS.Route.Describe(legsFP))
+assert(NS.Route.Describe(legsFP):find("learn the Camp Taurajo"), "learn the new flight path on the way")
+-- hearthstone home when it's quicker
+GetBindLocation = function() return "Orgrimmar" end
+C_Item.GetItemCount = function(id) return id == 6948 and 1 or 0 end
+PLAYER_MAP, PLAYER_X, PLAYER_Y = 1413, 0.5, 6
+C_TaxiMap = nil
+local home = NS.Route.Plan({ map = 1454, x = 0.5, y = 0.6, name = "Bank" })
+print("hearth route:\n" .. NS.Route.Describe(home))
+assert(home[1].kind == "hearth", "hearth home")
+-- roads: walk an L, then get guided round the corner
+NS.Navigator.Stop()
+PLAYER_MAP = 1454
+for i = 0, 40 do PLAYER_X, PLAYER_Y = 0.2, 0.2 + i * 0.01; NS.Roads.Record() end
+for i = 1, 40 do PLAYER_X, PLAYER_Y = 0.2 + i * 0.01, 0.6; NS.Roads.Record() end
+print("road squares:", NS.Roads.Count())
+PLAYER_X, PLAYER_Y = 0.2, 0.2
+Nav.Start({ map = 1454, x = 0.6, y = 0.6, name = "Round the corner" })
+assert(Nav.wp and #Nav.wp >= 1, "a road was found")
+local t = Nav.Target()
+print("first road point:", t.n, t.w, "->", #Nav.wp, "bends")
+assert(math.abs(t.w + 200) < 25, "heads along the road first, not straight across")
+NS.MinimapPath.Draw()
+NS.Navigator.Stop()
+-- /coinwright plan
+SlashCmdList.COINWRIGHT("plan")
+local dump = NS.ErrorReport.frame.box:GetText()
+print(dump)
+assert(dump:find("plan report") and dump:find("Profession: Alchemy") and dump:find("farm Silverleaf"), "plan report")
 print("SMOKE TEST PASSED")

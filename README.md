@@ -96,10 +96,32 @@ make gold with your professions, shown as an old parchment scroll.
   the arrow from spot to spot gathering it, or killing the monsters that drop
   it. Smelt bars at a forge, then craft. Only things that can't be farmed at
   all (like vials and thread) send you to a vendor, and the step says why.
-  Each stop says exactly what to look for.
-- **Minimap guidance.** While guiding, the minimap shows a marker for where
-  you're heading, a dotted path round the farming loop, and a golden glow
-  over each farming patch.
+  Each stop says exactly what to look for. If a material needs Herbalism,
+  Mining or Skinning and you don't have it, he takes you to learn it first
+  (when you have a free profession slot). The buy-or-farm question lists,
+  material by material, where each one would come from before you choose.
+- **Craft button and skill check.** Crafting steps put a button on the arrow:
+  **Open Alchemy**, then **Craft** (one click, one craft). Coinwright always
+  picks an orange recipe, the colour that gives a point every time. After
+  every craft he tells you plainly: "+1 Alchemy: 62 / 75" or "No point that
+  time". If a recipe turns yellow he switches you to an orange one; if none is
+  left he sends you to the trainer for new recipes.
+- **Every leg of the trip.** The arrow splits a journey into legs and shows
+  "Leg 2 of 4" with what to do and what to look for: walk to the flight
+  master (by name, when known) and fly, take the boat or zeppelin across,
+  use your Hearthstone when that's quicker, pick up a new flight path near
+  where you're farming, check your mail when gold is waiting. Flight points
+  come from the game's own flight map data, checked against the ones this
+  character has really learned.
+- **Learns the roads you walk.** An addon can't see walls, cliffs or rivers.
+  So Coinwright remembers where you walk and ride, and once he knows a road he
+  guides you along it, round the hill and through the gate, instead of in a
+  straight line. The minimap trail shows the road in gold. Where you've never
+  been, he points straight, and learns the way as you go.
+- **Minimap guidance.** While guiding, the minimap shows a dotted trail to the
+  end of the current leg (gold along known roads), a marker for where you're
+  heading, a dotted path round the farming loop, and a golden glow over each
+  farming patch.
 - **Scan reminders.** Walk into a town with an Auction House when your prices
   are over 15 minutes old and Coinwright reminds you to scan. While you stay
   there, he reminds you every 15 minutes. Out in the wild he stays quiet. You
@@ -162,6 +184,8 @@ Coming in the last chapter (V): help posting auctions.
 | `/coinwright errors` | Show any problems Coinwright hit, ready to copy (Ctrl+C) |
 | `/coinwright guide` | Start or stop the step-by-step guide |
 | `/coinwright skip` | Skip the guide's current step |
+| `/coinwright plan` | Show everything the guide is thinking, ready to copy (Ctrl+C) |
+| `/coinwright replan` | Forget your buy-or-farm answers and plan afresh |
 | `/coinwright stop` | Stop the travel arrow |
 | `/coinwright scan` | At the Auction House: scan all prices |
 | `/coinwright tooltip` | Turn tooltip prices on or off |
@@ -228,6 +252,17 @@ Selling rules:
 21. Walk into a capital whose last scan was over 15 minutes ago. A "Time for a
     Scan" pop-up should appear.
 
+22. Pick **Farm them**. Every material should go to a place out in the world
+    (or a "Learn Herbalism" step first); only vials, thread and the like go to
+    a vendor. Type `/coinwright plan` and check each "farm" line.
+
+23. On a crafting step press **Open**, then **Craft** once. Chat should say
+    "+1 ..." with your new skill, or "No point that time".
+
+24. Start a trip to another zone. The arrow should show "Leg 1 of 3" and
+    send you to the flight master if flying is quicker. Walk the same road
+    twice, then guide along it: the minimap trail should follow it in gold.
+
 If something looks wrong, type `/coinwright refresh` and see what it prints in chat.
 If Coinwright hits a problem, it switches off just that part and says so in
 chat. Type `/coinwright errors`, press Ctrl+C, and paste the text to whoever is
@@ -279,7 +314,11 @@ Coinwright/                The addon folder (this goes into AddOns)
   Goals/Goals.lua          Goal list, alts' gold, the fastest road, cheers and pop-ups
   Data/Places.lua          Cities, riding trainers, farming zones by skill (hand-written)
   Travel/Places.lua        Finds spots: places you've been, QuestieDB, or Data/Places.lua
-  Travel/Navigator.lua     The travel arrow, routes, farming loops, the map pin
+  Travel/Navigator.lua     The travel arrow, legs, roads, farming loops, the map pin
+  Travel/Route.lua         Plans the legs: walk, fly, boat or zeppelin, hearthstone
+  Travel/Roads.lua         Remembers roads you walk, finds a way along them (A*)
+  Travel/Crafting.lua      Craft button, skill-point check after every craft
+  Data/Travel.lua          Boats, zeppelins and travel speeds
   Travel/Guide.lua         The step-by-step plan: what, why, how, and when it's done
   Travel/Learn.lua         Learns gathering patches, nodes per hour, points per craft
   Travel/MinimapPath.lua   Minimap marker, dotted path and farming-area glow

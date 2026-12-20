@@ -26,7 +26,8 @@ function Items.GetName(itemID)
     if not name and GetItemInfo then name = GetItemInfo(itemID) end
     if name then return name end
     RequestLoad(itemID)
-    return "Item " .. itemID
+    local known = ns.MaterialData and ns.MaterialData.ids[itemID]
+    return known or ("Item " .. itemID)
 end
 
 function Items.GetIcon(itemID)

@@ -166,6 +166,16 @@ LINES = {
     "guideAsk": ["Ye're short a few materials, lad. Shall we buy them, or go and fetch them ourselves?"],
     "guideBuy": ["Buyin' it is! Quick and easy. Tae the auction house!"],
     "guideFarm": ["Farmin' it is! Free materials and a bit o' fresh air. Follow me!"],
+    "craftPoint": [
+        "There's a point! Keep hammerin', lad.",
+        "Another point in the bag! Ye're gettin' good at this.",
+    ],
+    "craftNoPoint": ["Nae point that time. Don't fret, I'll sort out a better recipe."],
+    "legNext": ["Right, next bit o' the road. Follow the arrow."],
+    "legFly": ["Tae the flight master! Me old legs thank ye."],
+    "legBoat": ["We're takin' the boat. Hold on tae yer beard!"],
+    "legHearth": ["Use yer hearthstone, lad. Quickest way home."],
+    "learnProf": ["Ye'll need tae learn the trade first. It's cheap, I promise."],
     "scanRemind": [
         "There's an auction house here, lad! Let's count the board before we do anythin' daft.",
         "Me prices are gettin' stale. Pop intae the auction house and press scan, would ye?",

@@ -165,6 +165,23 @@ local function SellStep(rec, steps)
     }
 end
 
+local function MailStep(rec, steps)
+    if not HasNewMail or not HasNewMail() then return end
+    local place = Places.Find("mailbox", rec)
+    local d = place and Places.Measure(place)
+    if not d or d > 800 then return end -- only when one's close by
+    steps[#steps + 1] = {
+        id = "mail", kind = "mail", place = place,
+        title = "Collect your mail",
+        what = "Open the mailbox and take everything out.",
+        why = "Gold from Auction House sales, and anything that didn't sell, waits in your mail. It doesn't count until you collect it.",
+        how = "Click the mailbox, then Open All (or click each letter and take the gold and items).",
+        look = "a mailbox: a small post box on a pole, usually by the inn, the bank or the Auction House",
+        progress = function() return "" end,
+        done = function() return not HasNewMail() end,
+    }
+end
+
 local function GatherStep(rec, prof, key, steps)
     local tierPlace, tier = Places.FarmSpot(key, prof.rank, rec)
     if not tierPlace then return end
@@ -213,28 +230,74 @@ local Mats = ns.MaterialData
 
 local function Bags() return ns.Items.ReadBags() end
 
--- Picks the cheapest skill-up recipe and works out every material.
+-- How sure a recipe's skill point is, from its colour right now. The
+-- profession window's own answer wins when it's open (it's live).
+local function LiveDifficulty(recipeID, stored)
+    local TS = C_TradeSkillUI
+    if TS and TS.GetRecipeInfo and TS.IsTradeSkillReady and TS.IsTradeSkillReady() then
+        local ok, info = pcall(TS.GetRecipeInfo, recipeID)
+        if ok and info and info.relativeDifficulty ~= nil and ns.IsReadable(info.relativeDifficulty) then
+            return info.relativeDifficulty
+        end
+    end
+    return stored
+end
+Guide.LiveDifficulty = LiveDifficulty
+
+local COLOUR = { [0] = "orange", [1] = "yellow", [2] = "green", [3] = "grey" }
+Guide.COLOUR = COLOUR
+
+-- The cheapest recipe of a colour (0 orange, 1 yellow).
+local function Cheapest(book, colour)
+    local best, bestCost
+    for recipeID, recipe in pairs(book) do
+        if LiveDifficulty(recipeID, recipe.d) == colour then
+            local eval = ns.Advisor.EvaluateRecipe(recipe)
+            local cost = eval.skill and eval.skill.perPoint or (eval.cost or math.huge)
+            if not bestCost or cost < bestCost then best, bestCost = recipeID, cost end
+        end
+    end
+    return best, bestCost
+end
+
+-- Picks the recipe to level with and works out every material.
+-- Orange recipes always give a point, so they come first. The choice is
+-- kept as a "batch" (recipe + target skill) until you reach the target or
+-- the recipe stops being orange, so crafting one doesn't restart the plan.
 function Guide.CraftInfo(rec, prof)
     local book = rec.recipes and rec.recipes[prof.skillLine]
     if not book then return nil end
-    local best, bestCost
-    for recipeID, recipe in pairs(book) do
-        if recipe.d and recipe.d <= 1 then
-            local eval = ns.Advisor.EvaluateRecipe(recipe)
-            local cost = eval.skill and eval.skill.perPoint or (eval.cost or math.huge)
-            if not bestCost or cost < bestCost then best, bestCost = { id = recipeID, recipe = recipe }, cost end
-        end
+    local key = ProfKey(prof) or tostring(prof.skillLine)
+    local s = State()
+    s.batch = s.batch or {}
+    local rank = prof.rank or 0
+    local batch = s.batch[key]
+    local orangeID, orangeCost = Cheapest(book, 0)
+    if batch then
+        local d = book[batch.id] and LiveDifficulty(batch.id, book[batch.id].d)
+        local stale = not d or d >= 2 or rank >= batch.target or rank < batch.start
+            or (d == 1 and orangeID ~= nil) -- an orange one is back on offer: always prefer it
+        if stale then batch, s.batch[key] = nil, nil end
     end
-    if not best then return nil end
-    local r = best.recipe
-    local perCraft = ns.Learn.PointsPerCraft(best.id) or (r.d == 0 and 1 or 0.6)
-    local target = math.min(prof.maxRank or 0, (prof.rank or 0) + 10)
-    local count = math.max(1, math.ceil((target - (prof.rank or 0)) / perCraft))
-    local info = { id = best.id, recipe = r, name = r.n or ns.Items.GetName(r.o), count = count, target = target,
-        perPoint = bestCost, needs = {}, buyCost = 0, shortAny = false, bankAny = false, unknownPrice = false }
+    if not batch then
+        local id, cost = orangeID, orangeCost
+        if not id then id, cost = Cheapest(book, 1) end
+        if not id then return nil end
+        batch = { id = id, start = rank, target = math.min(prof.maxRank or 0, rank + 10), cost = cost }
+        if batch.target <= rank then return nil end
+        s.batch[key] = batch
+    end
+    local r = book[batch.id]
+    local d = LiveDifficulty(batch.id, r.d)
+    local learned = ns.Learn.PointsPerCraft(batch.id)
+    local perCraft = d == 0 and 1 or (learned or 0.5)
+    local count = math.max(1, math.ceil((batch.target - rank) / perCraft))
+    local info = { id = batch.id, recipe = r, name = r.n or ns.Items.GetName(r.o), count = count, target = batch.target,
+        colour = COLOUR[d] or "unknown", sure = d == 0, perPoint = batch.cost, needs = {}, buyCost = 0,
+        shortAny = false, bankAny = false, unknownPrice = false, skillLine = prof.skillLine }
     local bags, bank = Bags(), ns.Items.GetBank()
     for itemID, per in pairs(r.r or {}) do
-        local name = ns.Items.GetName(itemID)
+        local name = Mats.Name(itemID, ns.Items.GetName(itemID))
         local need = per * count
         local inBags, inBank = bags[itemID] or 0, bank[itemID] or 0
         local fromBank = math.min(inBank, math.max(0, need - inBags))
@@ -322,7 +385,11 @@ local function CraftDoneCheck(prof, info)
         if p and (p.rank or 0) >= info.target then return true end
         local now = ns.Character.GetCurrent()
         local book = now and now.recipes and now.recipes[prof.skillLine]
-        return book and book[info.id] and (book[info.id].d or 0) >= 2
+        local r = book and book[info.id]
+        if not r then return true end
+        local d = LiveDifficulty(info.id, r.d) or 0
+        -- turned green or grey, or an orange one went yellow: time for a new recipe
+        return d >= 2 or (info.sure and d >= 1)
     end
 end
 
@@ -398,62 +465,201 @@ local function LoopFromSource(src, profForLearning, nodeName)
     return (Guide.FarmLoop(profForLearning or "Loot", src.map, { nodes = { nodeName } }))
 end
 
-local function FarmSteps(rec, key, info, steps)
-    local buyAH, buyVendor = {}, {}
+-- Can this character pick up a profession? Fishing and Cooking never use
+-- a slot; the others need one of the two primary slots free.
+local function CanLearn(rec, prof)
+    if prof == "Fishing" or prof == "Cooking" or prof == "First Aid" then return true end
+    local used = 0
+    for _, p in ipairs(rec.professions or {}) do
+        local _, info = ProfKey(p)
+        if info and info.kind == "primary" then used = used + 1 end
+    end
+    return used < 2
+end
+Guide.CanLearn = CanLearn
+
+-- For each missing material: how the farm option gets it, and why.
+-- Each decision: { n, name, need, action = "gather" | "learn" | "vendor" | "ah",
+--                  src, prof, reason }
+function Guide.FarmPlan(rec, info)
     local knows = function(p) return p and KnowsProf(rec, p) ~= nil end
+    local out = {}
+    local function Decide(n, name, itemID, need)
+        local src = ns.Sources.Find(itemID, name, rec, knows)
+        local d = { n = n, name = src.name or name, need = need, src = src }
+        if src.how == "vendor" then
+            d.action, d.reason = "vendor", src.reason
+        elseif src.how == "unknown" or not src.map then
+            d.action, d.reason = "ah", src.reason or "I don't know anywhere in the world that has it"
+        elseif src.missingProf then
+            if src.mobs then
+                d.action, d.src = "gather", src.mobs
+                d.src.zoneName = ns.Places.MapName(src.mobs.map)
+                d.src.levels = Data.levels[src.mobs.map]
+                d.note = string.format("you don't have %s, so we'll take it from monsters instead", src.missingProf)
+            elseif CanLearn(rec, src.missingProf) then
+                d.action, d.prof = "learn", src.missingProf
+                d.reason = string.format("you need %s to gather it; I'll take you to learn it first (it's cheap)", src.missingProf)
+            else
+                d.action = "ah"
+                d.reason = string.format("it needs %s and both your profession slots are full", src.missingProf)
+            end
+        else
+            d.action = "gather"
+        end
+        out[#out + 1] = d
+        return d
+    end
     for _, n in ipairs(info.needs) do
         if n.short > 0 then
             local src = ns.Sources.Find(n.itemID, n.name, rec, knows)
-            local smelt = src.how == "smelt"
-            local gatherName, gatherNeed, gatherID = n.name, n.short, n.itemID
-            if smelt then
-                gatherName, gatherNeed, gatherID = src.ore, math.ceil(n.short * (src.per or 1)), nil
-                src = ns.Sources.Find(-1, src.ore, rec, knows) -- the ore itself
-                if src.how == "vendor" or src.how == "unknown" then src = { how = "needprof", prof = "Mining" } end
-            end
-            if src.how == "vendor" then
-                n.reason = "it can only be bought, not farmed"
-                buyVendor[#buyVendor + 1] = n
-            elseif src.how == "needprof" or src.how == "unknown" or not src.map then
-                n.reason = src.how == "needprof" and ("you'd need " .. src.prof .. " to gather it")
-                    or "I don't know where it drops yet (QuestieDB would tell me)"
-                buyAH[#buyAH + 1] = n
+            if src.how == "smelt" then
+                local oreNeed = math.ceil(n.short * (src.per or 1))
+                for _, ore in ipairs({ src.ore, src.also }) do
+                    local d = Decide(n, ore, nil, oreNeed)
+                    d.smeltInto = n
+                end
             else
-                local verb = src.how == "loot" and "Collect" or (src.prof == "Skinning" and "Skin for" or "Gather")
-                local loop = LoopFromSource(src, src.prof, src.node or gatherName)
-                local how = src.how == "loot"
-                    and "Follow the arrow from spot to spot. Kill the monsters there one at a time and loot every body; drops are random, so keep going until the counter is full."
-                    or (Data.strategy[src.prof] or "")
-                if src.danger and src.levels then
-                    how = string.format("Careful: monsters here are level %d-%d. Stick to the edges. ", src.levels[1], src.levels[2]) .. how
-                end
-                local target = { itemID = gatherID, name = gatherName, need = smelt and gatherNeed or n.need }
-                steps[#steps + 1] = {
-                    id = "farm:" .. key .. ":" .. gatherName, kind = "gather", loop = loop, map = src.map, profKey = src.prof,
-                    title = string.format("%s %d %s in %s", verb, gatherNeed, gatherName, src.zoneName),
-                    what = string.format("Go to %s and %s %d %s.", src.zoneName, verb:lower(), gatherNeed, gatherName),
-                    why = string.format("It's free, and you need it to craft %s for your %s.", info.name, key),
-                    how = how,
-                    look = src.look,
-                    progress = BagProgress({ target }),
-                    done = function() return HaveAll({ target }) end,
-                }
-                if smelt then
-                    steps[#steps + 1] = {
-                        id = "smelt:" .. key .. ":" .. n.name, kind = "smelt",
-                        title = "Smelt " .. n.name,
-                        what = string.format("Smelt your ore into %d %s at a forge.", n.need, n.name),
-                        why = "Recipes use bars, not raw ore.",
-                        how = "Every capital and most towns have a forge. Open Smelting from your spellbook while standing next to one.",
-                        look = "a forge: a glowing furnace, usually beside an anvil",
-                        progress = BagProgress({ n }), done = function() return HaveAll({ n }) end,
-                    }
-                end
+                Decide(n, n.name, n.itemID, n.short)
             end
+        end
+    end
+    return out
+end
+
+-- One line per material, for the buy-or-farm question and /coinwright plan.
+function Guide.FarmPreview(plan)
+    local lines, farmable = {}, 0
+    for _, d in ipairs(plan) do
+        local where = d.src and d.src.zoneName
+        if d.action == "gather" or d.action == "learn" then
+            farmable = farmable + 1
+            lines[#lines + 1] = string.format("%d %s: %s in %s%s", d.need, d.name,
+                d.src.how == "loot" and "loot monsters" or d.src.how == "fish" and "fish" or "gather", where or "?",
+                d.action == "learn" and (" (learn " .. d.prof .. " first)") or (d.note and (" (" .. d.note .. ")") or ""))
+        else
+            lines[#lines + 1] = string.format("%d %s: must buy (%s)", d.need, d.name, d.reason or "?")
+        end
+    end
+    return lines, farmable
+end
+
+local function LearnStep(rec, prof, steps, seen)
+    if seen[prof] then return end
+    seen[prof] = true
+    local place = Places.Find("prof:" .. prof, rec)
+    steps[#steps + 1] = {
+        id = "learn:" .. prof, kind = "learn", place = place,
+        title = "Learn " .. prof,
+        what = string.format("Visit the %s trainer%s and learn Apprentice %s.", prof,
+            place and place.name and (" (" .. place.name .. ")") or "", prof),
+        why = string.format("You need %s to gather what you're farming, and it levels up while you farm.", prof),
+        how = "It costs about 10 silver. Click the trainer, pick Apprentice " .. prof .. ", press Train."
+            .. (prof == "Mining" and " Then buy a Mining Pick from a trade supplies vendor or blacksmith nearby." or "")
+            .. (prof == "Skinning" and " Then buy a Skinning Knife from a trade supplies vendor or leatherworker nearby." or "")
+            .. (prof == "Fishing" and " Then buy a Fishing Pole from the fishing supplies vendor nearby." or ""),
+        look = place and place.title and place.name and (place.name .. ", with <" .. place.title .. "> under the name")
+            or ("an NPC with <" .. prof .. " Trainer> under the name. Lost? Ask any city guard and they'll mark it on your map"),
+        progress = function() return "" end,
+        done = function()
+            local r = ns.Character.GetCurrent()
+            return r and KnowsProf(r, prof) ~= nil
+        end,
+    }
+end
+
+local function FarmSteps(rec, key, info, steps)
+    local buyAH, buyVendor, learned = {}, {}, {}
+    local gathers = {}
+    for _, d in ipairs(Guide.FarmPlan(rec, info)) do
+        local n = d.n
+        if d.action == "vendor" then
+            n.reason = d.reason
+            buyVendor[#buyVendor + 1] = n
+        elseif d.action == "ah" then
+            n.reason = d.reason
+            if not d.smeltInto then buyAH[#buyAH + 1] = n end
+            if d.smeltInto then
+                buyAH[#buyAH + 1] = { name = d.name, need = d.need, short = d.need, reason = d.reason }
+            end
+        else
+            if d.action == "learn" then LearnStep(rec, d.prof, steps, learned) end
+            gathers[#gathers + 1] = d
+        end
+    end
+    -- nearest zone first, so the trip is one sweep instead of back and forth
+    table.sort(gathers, function(a, b)
+        local da = Places.Measure({ map = a.src.map, x = 0.5, y = 0.5 }) or 1e9
+        local db = Places.Measure({ map = b.src.map, x = 0.5, y = 0.5 }) or 1e9
+        return da < db
+    end)
+    local smelted = {}
+    for _, d in ipairs(gathers) do
+        local src, gatherName, gatherNeed = d.src, d.name, d.need
+        local prof = src.prof
+        local verb = src.how == "loot" and "Collect" or src.how == "fish" and "Fish up"
+            or (prof == "Skinning" and "Skin for" or "Gather")
+        local loop = LoopFromSource(src, prof, src.node or gatherName)
+        local how
+        if src.how == "loot" then
+            how = "Follow the arrow from spot to spot. Pull the monsters one at a time and loot every body; drops are random, so keep going until the counter is full."
+        elseif src.how == "fish" then
+            how = Data.strategy.Fishing or ""
+        else
+            how = (Data.strategy[prof] or "") .. " Turn on Find Herbs or Find Minerals (spellbook) so the nodes show as dots on your minimap."
+        end
+        if src.danger and src.levels then
+            how = string.format("Careful: monsters here are level %d-%d. Stick to the edges. ", src.levels[1], src.levels[2]) .. how
+        end
+        local itemID = (not d.smeltInto) and d.n.itemID or nil
+        for id, nm in pairs(Mats.ids) do if nm == gatherName then itemID = id end end
+        local target = { itemID = itemID, name = gatherName, need = d.smeltInto and gatherNeed or d.n.need }
+        steps[#steps + 1] = {
+            id = "farm:" .. key .. ":" .. gatherName, kind = "gather", loop = loop, map = src.map, profKey = prof,
+            title = string.format("%s %d %s in %s", verb, gatherNeed, gatherName, src.zoneName or "?"),
+            what = string.format("Go to %s and %s %d %s.", src.zoneName or "?", verb:lower(), gatherNeed, gatherName),
+            why = string.format("It's free, and you need it to craft %s for your %s.", info.name, key)
+                .. (d.note and (" (" .. d.note .. ")") or ""),
+            how = how,
+            look = src.look,
+            progress = BagProgress({ target }),
+            done = function() return HaveAll({ target }) end,
+        }
+        if d.smeltInto and not smelted[d.smeltInto.name] then
+            smelted[d.smeltInto.name] = true
+            local bar = d.smeltInto
+            steps[#steps + 1] = {
+                id = "smelt:" .. key .. ":" .. bar.name, kind = "smelt", place = Places.Find("forge", rec),
+                title = "Smelt " .. bar.name,
+                what = string.format("Smelt your ore into %d %s at a forge.", bar.need, bar.name),
+                why = "Recipes use bars, not raw ore.",
+                how = "Stand next to the forge, open Smelting from your spellbook and press Smelt All.",
+                look = "a forge: a glowing furnace, usually beside an anvil (every capital and most towns have one)",
+                progress = BagProgress({ bar }), done = function() return HaveAll({ bar }) end,
+            }
         end
     end
     BuyStep(rec, key, buyVendor, "vendor", steps)
     BuyStep(rec, key, buyAH, "ah", steps)
+end
+
+-- When none of your recipes is orange, the trainer probably has new ones.
+local function RecipeTrainStep(rec, prof, key, steps)
+    local place = Places.Find("prof:" .. key, rec)
+    steps[#steps + 1] = {
+        id = "recipes:" .. key, kind = "train", place = place, prof = prof.skillLine,
+        title = "Learn new " .. (prof.name or key) .. " recipes",
+        what = string.format("None of your %s recipes is orange, so no craft is sure to give a point. Visit the trainer for new ones.", prof.name or key),
+        why = "Orange recipes give a skill point every single time. Yellow ones only sometimes.",
+        how = "Learn the cheapest recipes the trainer shows. I'll pick the best one the moment you open your profession window again.",
+        look = place and place.name and place.title and (place.name .. ", with <" .. place.title .. "> under the name") or nil,
+        progress = function() return "" end,
+        done = function()
+            local r = ns.Character.GetCurrent()
+            local book = r and r.recipes and r.recipes[prof.skillLine]
+            return book ~= nil and Cheapest(book, 0) ~= nil
+        end,
+    }
 end
 
 local function CraftStep(rec, prof, key, steps)
@@ -461,11 +667,11 @@ local function CraftStep(rec, prof, key, steps)
     local book = rec.recipes and rec.recipes[prof.skillLine]
     if not book or not next(book) then
         steps[#steps + 1] = {
-            id = "read:" .. key, kind = "read", prof = prof.skillLine,
+            id = "read:" .. key, kind = "read", prof = prof.skillLine, openProf = prof,
             title = "Open your " .. (prof.name or key) .. " window",
             what = string.format("Open your %s window once.", prof.name or key),
             why = "So I can read your recipes and work out the cheapest way to level it.",
-            how = "Click the profession in your spellbook (or press K and pick it). That's all.",
+            how = "Press the Open button below, or click the profession in your spellbook.",
             progress = function() return "" end,
             done = function()
                 local r = ns.Character.GetCurrent()
@@ -475,14 +681,19 @@ local function CraftStep(rec, prof, key, steps)
         return
     end
     local info = Guide.CraftInfo(rec, prof)
-    if not info then return end
+    if not info then
+        RecipeTrainStep(rec, prof, key, steps)
+        return
+    end
+    if not info.sure then RecipeTrainStep(rec, prof, key, steps) end
     local s = State()
     s.craftChoice = s.craftChoice or {}
-    local choiceKey = key .. ":" .. tostring(info.id)
+    local choiceKey = key .. ":" .. tostring(info.id) .. ":" .. info.target
     local choice = s.craftChoice[choiceKey]
 
     if info.shortAny and not choice then
         local scanned = ns.Prices.GetScanInfo()
+        local preview, farmable = Guide.FarmPreview(Guide.FarmPlan(rec, info))
         steps[#steps + 1] = {
             id = "choose:" .. key, kind = "choose", prof = prof.skillLine, info = info, choiceKey = choiceKey,
             title = string.format("Buy or farm for %s?", info.name),
@@ -490,12 +701,14 @@ local function CraftStep(rec, prof, key, steps)
             why = (info.unknownPrice and "Some prices are unknown: scan the Auction House to fill them in. " or "")
                 .. string.format("Buying costs about %s and you carry %s%s.", Money(info.buyCost), Money(info.purse),
                     info.affordable and "" or " (not enough!)")
-                .. (info.bankAny and (" You also have " .. ListText(info.needs, "fromBank") .. " in your bank.") or ""),
+                .. (info.bankAny and (" You also have " .. ListText(info.needs, "fromBank") .. " in your bank.") or "")
+                .. "\nIf you farm:\n  " .. table.concat(preview, "\n  "),
             how = (scanned and "" or "Your Auction House prices are missing, so the cost is a guess. ")
-                .. "Buying is quick. Farming is free and earns skill in your gathering profession too.",
+                .. (farmable == 0 and "None of these can be farmed by you right now, so buying is the only way."
+                    or "Buying is quick. Farming is free and earns skill in your gathering profession too."),
             choices = {
                 { label = "Buy them", value = "buy" },
-                { label = "Farm them", value = "farm" },
+                { label = farmable > 0 and "Farm them" or "Farm (can't)", value = farmable > 0 and "farm" or "buy" },
             },
             progress = function() return info.affordable and "You can afford it" or "Short on gold" end,
             done = function() return State().craftChoice and State().craftChoice[choiceKey] ~= nil end,
@@ -519,17 +732,35 @@ local function CraftStep(rec, prof, key, steps)
         end
     end
     steps[#steps + 1] = {
-        id = "craft:" .. key, kind = "craft", prof = prof.skillLine,
+        id = "craft:" .. key, kind = "craft", prof = prof.skillLine, profName = prof.name or key,
+        craft = { recipeID = info.id, skillLine = prof.skillLine, name = info.name, needs = info.needs },
         title = string.format("Craft %s x%d", info.name, info.count),
-        what = string.format("Open your %s window and craft %s %d times.", prof.name or key, info.name, info.count),
-        why = string.format("It's the cheapest recipe that still gives skill points%s. That takes %s from %d to about %d.",
-            info.perPoint and info.perPoint < math.huge and (": about " .. Money(info.perPoint) .. " a point") or "",
+        what = string.format("Press Craft below %d times (one click each). Each one is %s, so %s.", info.count, info.colour,
+            info.sure and "every craft gives a skill point" or "a point isn't certain every time"),
+        why = string.format("It's the cheapest %s recipe you know%s. That takes %s from %d to %d.",
+            info.colour, info.perPoint and info.perPoint < math.huge and (": about " .. Money(info.perPoint) .. " a point") or "",
             prof.name or key, prof.rank or 0, info.target),
-        how = "When the recipe turns green it gives fewer points, and I'll pick a new one. Sell or keep what you make, as the Market tab says.",
+        how = "I'll tell you after every craft whether the point came. If the recipe turns yellow I'll switch you to an orange one. Sell or keep what you make, as the Market tab says.",
         progress = SkillProgress(prof, info.target),
         done = CraftDoneCheck(prof, info),
         blocked = function() return not HaveAll(info.needs) end,
+        targetLeft = function()
+            local p = CurrentProf(prof.skillLine)
+            local left = info.target - (p and p.rank or 0)
+            return math.max(1, info.sure and left or math.ceil(left / 0.5))
+        end,
     }
+end
+
+-- Forget buy/farm answers, batches and skipped steps.
+function Guide.Reset()
+    local s = State()
+    s.craftChoice, s.batch, s.skipped = {}, {}, {}
+    ns.Sources.ClearCache()
+    Guide.Invalidate()
+    ns.Print("Plan wiped clean. I'll ask you buy-or-farm again.")
+    if Guide.IsRunning() then Guide.Next(true) end
+    ns.Fire("GUIDE_CHANGED")
 end
 
 -- The player's answer to "buy or farm?" (key is the step's choiceKey).
@@ -565,6 +796,7 @@ function Guide.BuildPlanNow()
     local steps = {}
     TrainSteps(rec, steps)
     SellStep(rec, steps)
+    MailStep(rec, steps)
     local gathering, crafting = {}, {}
     for _, prof in ipairs(rec.professions or {}) do
         local key, info = ProfKey(prof)
@@ -603,6 +835,7 @@ local function Follow(step)
             cancel = step.choices[2].label, onCancel = function() Guide.Choose(step.choiceKey, step.choices[2].value) end,
         })
     end
+    if step.kind == "learn" then ns.Dwarf.Say("learnProf") end
     if step.loop then
         ns.Navigator.StartLoop(step.loop, true)
     elseif step.place then
@@ -691,3 +924,81 @@ ns.On("PLAYER_READY", function()
         C_Timer.After(6, function() if not Guide.step then Guide.Start() end end)
     end
 end)
+
+---------------------------------------------------------------------------
+-- /coinwright plan: everything the guide thinks, as plain text to copy
+---------------------------------------------------------------------------
+local function PlaceText(p)
+    if not p then return "none" end
+    return string.format("%s%s, %s %.1f %.1f (%s)", p.name or "?", p.title and (" <" .. p.title .. ">") or "",
+        Places.MapName(p.map), (p.x or 0) * 100, (p.y or 0) * 100, p.source or "?")
+end
+
+function Guide.Dump()
+    local rec = ns.Character.GetCurrent()
+    local out = { "Coinwright " .. tostring(ns.version) .. " plan report", "" }
+    local function Add(...) out[#out + 1] = string.format(...) end
+    if not rec then Add("No character record yet.") return table.concat(out, "\n") end
+    Add("Character: level %s %s %s %s", tostring(rec.level), tostring(rec.raceFile or rec.race), tostring(rec.classFile), tostring(rec.faction))
+    local map, x, y = Places.PlayerPos()
+    Add("Standing in: %s %.1f %.1f", map and Places.MapName(map) or "unknown", (x or 0) * 100, (y or 0) * 100)
+    Add("QuestieDB: %s (%s)", Places.HasQuestie() and "found" or "not installed", Places.questie.state)
+    Add("Hearthstone: %s, bound to %s", ns.Route.HearthReady() and "ready" or "not ready",
+        tostring(GetBindLocation and GetBindLocation()))
+    Add("Roads remembered: %d squares", ns.Roads.Count())
+    for _, prof in ipairs(rec.professions or {}) do
+        local key, info = ProfKey(prof)
+        local book = rec.recipes and rec.recipes[prof.skillLine]
+        local n, colours = 0, { [0] = 0, 0, 0, 0 }
+        for id, r in pairs(book or {}) do
+            n = n + 1
+            local d = LiveDifficulty(id, r.d)
+            if d and colours[d] then colours[d] = colours[d] + 1 end
+        end
+        Add("Profession: %s %d/%d (%s, %s) recipes %d: %d orange, %d yellow, %d green, %d grey", tostring(key or prof.name),
+            prof.rank or 0, prof.maxRank or 0, info and info.kind or "?", info and info.role or "?", n,
+            colours[0], colours[1], colours[2], colours[3])
+        if info and info.role == "crafting" and book then
+            local ci = Guide.CraftInfo(rec, prof)
+            if ci then
+                Add("  Batch: %s (%s) x%d to reach %d; choice: %s", ci.name, ci.colour, ci.count, ci.target,
+                    tostring(State().craftChoice and State().craftChoice[key .. ":" .. ci.id .. ":" .. ci.target]))
+                for _, nd in ipairs(ci.needs) do
+                    Add("    %s (item %s): need %d, bags %d, bank %d, short %d, price %s (%s)", nd.name, tostring(nd.itemID),
+                        nd.need, nd.bags, nd.fromBank, nd.short, nd.unit and Money(nd.unit) or "unknown", nd.source)
+                end
+                for _, d in ipairs(Guide.FarmPlan(rec, ci)) do
+                    local src = d.src or {}
+                    Add("    farm %s x%d -> %s (how %s, prof %s, missing %s, zone %s, spots %d) %s", d.name, d.need, d.action,
+                        tostring(src.how), tostring(src.prof), tostring(src.missingProf), tostring(src.zoneName),
+                        src.spots and #src.spots or 0, d.reason or d.note or "")
+                end
+            else
+                Add("  No orange or yellow recipe to level with.")
+            end
+        end
+    end
+    Add("")
+    Add("Guide: %s; current step: %s", State().running and "running" or "stopped", Guide.step and Guide.step.id or "none")
+    for i, step in ipairs(Guide.BuildPlanNow()) do
+        Add("%d. [%s] %s", i, step.kind, step.title)
+        Add("   what: %s", step.what or "")
+        Add("   look: %s", step.look or "")
+        if step.place then Add("   place: %s", PlaceText(step.place)) end
+        if step.loop then Add("   loop: %d spots in %s (%s)", #step.loop, Places.MapName(step.loop[1].map), step.loop[1].source or "?") end
+        local p = step.place or (step.loop and step.loop[1])
+        if p and i <= 3 then
+            local legs = ns.Route.Plan(p, { learnFlight = step.loop ~= nil })
+            for _, line in ipairs({ strsplit and strsplit("\n", ns.Route.Describe(legs)) or ns.Route.Describe(legs) }) do
+                Add("   route %s", line)
+            end
+        end
+    end
+    local nav = ns.Navigator
+    if nav.dest then
+        Add("")
+        Add("Arrow: heading to %s, leg %d of %d", PlaceText(nav.dest), nav.leg or 0, nav.legs and #nav.legs or 0)
+        for _, leg in ipairs(nav.legs or {}) do Add("   %s: %s", leg.kind, leg.text) end
+    end
+    return table.concat(out, "\n")
+end

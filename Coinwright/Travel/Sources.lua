@@ -127,49 +127,58 @@ local function VendorOnly(itemID, name)
 end
 
 -- Where to farm one material. knows(prof) says if you have a profession.
+-- The answer always says where in the world it comes from when we know;
+-- if you'd need a profession you don't have, missingProf names it (the
+-- guide then offers to teach it, or explains why it can't).
 function Sources.Find(itemID, name, rec, knows)
-    local key = itemID .. ":" .. (rec.level or 0) .. ":" .. (rec.faction or "")
+    name = Mats.Name(itemID, name)
+    local mat = name and Mats.items[name]
+    local key = tostring(name) .. ":" .. (rec.level or 0) .. ":" .. (rec.faction or "")
+        .. ":" .. tostring(mat and mat.prof and knows(mat.prof) or false)
     if cache[key] then return cache[key] end
     local result
     if VendorOnly(itemID, name) then
-        result = { how = "vendor" }
-    else
-        local mat = Mats.items[name]
-        if mat and mat.how == "smelt" then
-            result = { how = "smelt", ore = mat.ore, per = mat.per }
-        elseif mat and (mat.how == "loot" or knows(mat.prof)) then
-            -- known material you can farm: best zone from our list, exact spots from QuestieDB
-            local byMap = {}
-            for _, map in ipairs(mat.zones) do byMap[map] = {} end
-            local exact = (mat.how == "gather" and mat.prof ~= "Skinning") and NodeSource(rec, itemID)
-                or (mat.how ~= "gather" or mat.prof == "Skinning") and MobSource(rec, itemID) or nil
-            if exact then
-                result = exact
-                result.how, result.prof = mat.how, mat.prof
-                result.look = mat.look .. (exact.who and ("; for example " .. table.concat(exact.who, ", ")) or "")
-            else
-                local map = BestMap(rec, byMap)
-                result = { how = mat.how, prof = mat.prof, map = map, spots = {}, look = mat.look }
-            end
+        result = { how = "vendor", reason = "it's only sold by vendors; nobody drops it" }
+    elseif mat and mat.how == "smelt" then
+        result = { how = "smelt", ore = mat.ore, also = mat.also, per = mat.per }
+    elseif mat then
+        -- a material we know: best zone from our list, exact spots from QuestieDB
+        local byMap = {}
+        for _, map in ipairs(mat.zones) do byMap[map] = {} end
+        local id = itemID and itemID > 0 and itemID or nil
+        local exact
+        if id and mat.how == "gather" and mat.prof ~= "Skinning" then exact = NodeSource(rec, id)
+        elseif id and mat.how ~= "fish" then exact = MobSource(rec, id) end
+        if exact then
+            result = exact
+            result.how, result.prof = mat.how, mat.prof
+            result.look = mat.look .. (exact.who and ("; for example " .. table.concat(exact.who, ", ")) or "")
         else
-            -- not in our list, or it needs a profession you don't have: who drops it?
-            local mobs = MobSource(rec, itemID)
-            if mobs then
-                result = mobs
-            elseif mat and mat.prof then
-                result = { how = "needprof", prof = mat.prof }
-            else
-                local nodes = NodeSource(rec, itemID)
-                result = nodes or { how = "unknown" }
-            end
+            result = { how = mat.how, prof = mat.prof, map = BestMap(rec, byMap), spots = {}, look = mat.look }
         end
+        result.node = result.node or mat.node
+        if mat.prof and not knows(mat.prof) then
+            result.missingProf = mat.prof
+            -- monsters that drop it are a way round a missing profession
+            local mobs = id and mat.how ~= "loot" and MobSource(rec, id)
+            if mobs then result.mobs = mobs end
+        end
+    else
+        -- not in our list: who drops it, or which node holds it?
+        local id = itemID and itemID > 0 and itemID or nil
+        local mobs = id and MobSource(rec, id)
+        local nodes = not mobs and id and NodeSource(rec, id)
+        result = mobs or nodes or { how = "unknown",
+            reason = ns.Places.HasQuestie() and "nobody in the world drops it, as far as QuestieDB knows"
+                or "it's not in my materials list, and without the QuestieDB addon I can't look up who drops it" }
     end
     if result.map then
         result.zoneName = ns.Places.MapName(result.map)
         result.levels = Data.levels[result.map]
         result.danger = not ZoneSafe(rec, result.map)
     end
-    cache[key] = result
+    if Mats.NameKnown(name) then cache[key] = result end -- don't remember answers about unloaded items
+    result.name = name
     return result
 end
 

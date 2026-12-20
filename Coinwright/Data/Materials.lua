@@ -15,6 +15,8 @@ local function Herb(look, zones) return { how = "gather", prof = "Herbalism", lo
 local function Ore(node, look, zones, per) return { how = "gather", prof = "Mining", node = node, look = look, zones = zones, per = per } end
 local function Skin(look, zones) return { how = "gather", prof = "Skinning", node = "beasts", look = look, zones = zones } end
 local function Cloth(look, zones) return { how = "loot", node = "humanoids", look = look, zones = zones } end
+local function Meat(node, look, zones) return { how = "loot", node = node, look = look, zones = zones } end
+local function Fish(look, zones) return { how = "fish", prof = "Fishing", node = "fishing pools", look = look, zones = zones } end
 
 M.items = {
     -- Herbs (the herb and the plant share a name)
@@ -79,7 +81,70 @@ M.items = {
     ["Silk Cloth"]     = Cloth("drops from humanoids level 25-35: trolls, ogres, centaurs", { 1417, 1443, 1434, 1441 }),
     ["Mageweave Cloth"] = Cloth("drops from humanoids level 35-45: trolls, ogres, pirates", { 1446, 1444, 1425, 1434 }),
     ["Runecloth"]      = Cloth("drops from humanoids level 45-60: undead, demons, satyrs", { 1422, 1423, 1452, 1448 }),
+    -- Cooking: meat and eggs from beasts (no profession needed, just loot them)
+    ["Chunk of Boar Meat"]  = Meat("boars", "loot boars and quilboar pigs", { 1411, 1429, 1412, 1426 }),
+    ["Stringy Wolf Meat"]   = Meat("wolves", "loot young wolves and coyotes", { 1429, 1420, 1426, 1411 }),
+    ["Coyote Meat"]         = Meat("coyotes", "loot coyotes in Westfall and Redridge", { 1436, 1433 }),
+    ["Crawler Meat"]        = Meat("crawlers", "loot crabs and crawlers along the coast", { 1436, 1437, 1439 }),
+    ["Crawler Claw"]        = Meat("crawlers", "loot crabs and crawlers along the coast", { 1436, 1437, 1439 }),
+    ["Goretusk Liver"]      = Meat("Goretusks", "loot Goretusk boars in Westfall", { 1436 }),
+    ["Boar Ribs"]           = Meat("boars", "loot mountain and young boars", { 1426, 1433 }),
+    ["Bear Meat"]           = Meat("bears", "loot bears", { 1421, 1442, 1424, 1426 }),
+    ["Kodo Meat"]           = Meat("kodos", "loot kodos in the Barrens", { 1413, 1412 }),
+    ["Strider Meat"]        = Meat("plainstriders", "loot plainstriders and fleetfoot striders", { 1413, 1412 }),
+    ["Scorpid Stinger"]     = Meat("scorpids", "loot scorpids in Durotar", { 1411 }),
+    ["Crocolisk Meat"]      = Meat("crocolisks", "loot crocolisks by rivers and swamps", { 1437, 1432, 1424 }),
+    ["Lion Meat"]           = Meat("lions", "loot lions in Hillsbrad and the Arathi Highlands", { 1424, 1417 }),
+    ["Raptor Flesh"]        = Meat("raptors", "loot raptors in the Wetlands, Barrens and Stranglethorn", { 1437, 1413, 1434 }),
+    ["Big Bear Meat"]       = Meat("bears", "loot big bears in Hillsbrad and the Arathi Highlands", { 1424, 1417 }),
+    ["Tiger Meat"]          = Meat("tigers", "loot tigers in Stranglethorn", { 1434 }),
+    ["Small Egg"]           = Meat("birds", "loot small birds, owls and tallstriders", { 1438, 1426, 1429, 1411 }),
+    ["Murloc Fin"]          = Meat("murlocs", "loot murlocs along coasts and lakes", { 1436, 1437, 1439, 1429 }),
+    -- Fish (needs Fishing, which anyone can learn: it doesn't use a profession slot)
+    ["Raw Brilliant Smallfish"]  = Fish("fish in any lake or river in starting zones", { 1411, 1429, 1426, 1420, 1412, 1438 }),
+    ["Raw Slitherskin Mackerel"] = Fish("fish in the sea off starting zones", { 1411, 1429, 1439, 1436 }),
+    ["Raw Longjaw Mud Snapper"]  = Fish("fish in rivers and lakes in level 10-20 zones", { 1413, 1436, 1421, 1439 }),
+    ["Raw Bristle Whisker Catfish"] = Fish("fish in rivers in level 15-30 zones", { 1413, 1437, 1424, 1442 }),
 }
+
+-- Item IDs for every material above, so nothing depends on the game having
+-- loaded the item's name yet (right after logging in it often hasn't).
+M.ids = {
+    [2447] = "Peacebloom", [765] = "Silverleaf", [2449] = "Earthroot", [785] = "Mageroyal", [2450] = "Briarthorn",
+    [2453] = "Bruiseweed", [2452] = "Swiftthistle", [3820] = "Stranglekelp", [3355] = "Wild Steelbloom",
+    [3356] = "Kingsblood", [3357] = "Liferoot", [3369] = "Grave Moss", [3818] = "Fadeleaf", [3821] = "Goldthorn",
+    [3358] = "Khadgar's Whisker", [4625] = "Firebloom", [8831] = "Purple Lotus", [8838] = "Sungrass",
+    [13464] = "Golden Sansam", [13463] = "Dreamfoil", [13465] = "Mountain Silversage",
+    [2770] = "Copper Ore", [2771] = "Tin Ore", [2775] = "Silver Ore", [2772] = "Iron Ore", [2776] = "Gold Ore",
+    [3858] = "Mithril Ore", [7911] = "Truesilver Ore", [10620] = "Thorium Ore",
+    [2835] = "Rough Stone", [2836] = "Coarse Stone", [2838] = "Heavy Stone", [7912] = "Solid Stone", [12365] = "Dense Stone",
+    [2840] = "Copper Bar", [3576] = "Tin Bar", [2841] = "Bronze Bar", [2842] = "Silver Bar", [3575] = "Iron Bar",
+    [3577] = "Gold Bar", [3860] = "Mithril Bar", [12359] = "Thorium Bar",
+    [2934] = "Ruined Leather Scraps", [2318] = "Light Leather", [783] = "Light Hide", [2319] = "Medium Leather",
+    [4232] = "Medium Hide", [4234] = "Heavy Leather", [4235] = "Heavy Hide", [4304] = "Thick Leather",
+    [8169] = "Thick Hide", [8170] = "Rugged Leather",
+    [2589] = "Linen Cloth", [2592] = "Wool Cloth", [4306] = "Silk Cloth", [4338] = "Mageweave Cloth", [14047] = "Runecloth",
+    [769] = "Chunk of Boar Meat", [2672] = "Stringy Wolf Meat", [2673] = "Coyote Meat", [2674] = "Crawler Meat",
+    [2675] = "Crawler Claw", [723] = "Goretusk Liver", [2677] = "Boar Ribs", [3173] = "Bear Meat", [5467] = "Kodo Meat",
+    [5469] = "Strider Meat", [5466] = "Scorpid Stinger", [2924] = "Crocolisk Meat", [3731] = "Lion Meat",
+    [12184] = "Raptor Flesh", [3730] = "Big Bear Meat", [12202] = "Tiger Meat", [6889] = "Small Egg", [1468] = "Murloc Fin",
+    [6291] = "Raw Brilliant Smallfish", [6303] = "Raw Slitherskin Mackerel", [6289] = "Raw Longjaw Mud Snapper",
+    [6308] = "Raw Bristle Whisker Catfish",
+    [3371] = "Empty Vial", [3372] = "Leaded Vial", [8925] = "Crystal Vial", [2320] = "Coarse Thread", [2321] = "Fine Thread",
+    [4291] = "Silken Thread", [8343] = "Heavy Silken Thread", [2880] = "Weak Flux", [3466] = "Strong Flux",
+    [4289] = "Salt", [15409] = "Refined Deeprock Salt", [30817] = "Simple Flour", [2678] = "Mild Spices",
+    [2692] = "Hot Spices", [3713] = "Soothing Spices", [6260] = "Blue Dye", [2604] = "Red Dye", [4340] = "Gray Dye",
+    [2324] = "Bleach", [6217] = "Copper Rod", [4470] = "Simple Wood", [3857] = "Coal",
+}
+
+-- The material's real name: our own list first (always known), then the game.
+function M.Name(itemID, fallback)
+    if itemID and M.ids[itemID] then return M.ids[itemID] end
+    if fallback and not fallback:find("^Item %d+$") then return fallback end
+    return fallback
+end
+
+function M.NameKnown(name) return name ~= nil and name ~= "?" and not name:find("^Item %d+$") end
 
 -- Things a trade supplies vendor sells (always cheapest there).
 M.vendor = {

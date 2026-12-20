@@ -40,7 +40,7 @@ local function Create()
     bg:SetColorTexture(0.08, 0.06, 0.04, 0.95)
     local title = T.Text(f, 16, "title", { 1, 0.82, 0.3 })
     title:SetPoint("TOPLEFT", 14, -12)
-    title:SetText("Coinwright problems: press Ctrl+C to copy, then paste them to your helper")
+    f.title = title
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", 0, 0)
     local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
@@ -57,13 +57,19 @@ local function Create()
     return f
 end
 
-function Report.Show()
+-- Any text in the copy box (also used by /coinwright plan).
+function Report.ShowText(heading, text)
     Report.frame = Report.frame or Create()
     local f = Report.frame
-    f.box:SetText(Text())
+    f.title:SetText(heading)
+    f.box:SetText(text)
     f:Show()
     f.box:SetFocus()
     f.box:HighlightText()
+end
+
+function Report.Show()
+    Report.ShowText("Coinwright problems: press Ctrl+C to copy, then paste them to your helper", Text())
 end
 
 function Report.Clear()

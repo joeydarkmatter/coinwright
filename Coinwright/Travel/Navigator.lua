@@ -133,6 +133,12 @@ local function Create()
         if step and step.choices then ns.Guide.Choose(step.choiceKey, step.choices[2].value) else ns.Journal.Open("travels") end
     end)
     f.plan:SetPoint("TOPLEFT", f.stepText, "BOTTOM", 4, -6)
+    -- the one-click action for a step: open the profession, craft one
+    f.action = ns.Widgets.Button(f, "Craft", 160, function() ns.Crafting.Click(Nav.guideStep) ; C_Timer.After(0.3, Nav.Layout) end)
+    f.action:SetHeight(22)
+    f.action.label:SetFont(T.fonts.title, 12, "")
+    f.action:SetPoint("TOP", f.stepText, "BOTTOM", 0, -6)
+    f.action:Hide()
 
     -- dark outlines so the words read on snow, sand or night skies alike
     for _, fs in ipairs({ f.north, f.title, f.info, f.stepText }) do
@@ -216,54 +222,168 @@ end
 function Nav.Layout()
     local f, step = Nav.frame, Nav.guideStep
     if not f then return end
-    local show = step ~= nil
-    for _, w in ipairs({ f.stepBg, f.stepText, f.skip, f.plan }) do w:SetShown(show) end
-    if show then
-        local progress = step.progress and step.progress() or ""
-        local dest = Nav.dest
-        local look = step.look
-        if not look and dest and dest.source ~= "guess" and dest.name and dest.title and dest.name ~= dest.title then
-            look = string.format("%s, with <%s> under the name", dest.name, dest.title)
-        end
-        f.stepText:SetText(step.what
-            .. (look and ("\n|cff9fd4ffLook for:|r " .. look) or "")
-            .. (progress ~= "" and ("\n|cffffd966" .. progress .. "|r") or ""))
-        f.skip.label:SetText(step.choices and step.choices[1].label or "Skip")
-        f.plan.label:SetText(step.choices and step.choices[2].label or "The plan")
-        f:SetHeight(132 + f.stepText:GetStringHeight() + 44)
-    else
-        f:SetHeight(132)
+    local leg = Nav.CurrentLeg()
+    local multi = Nav.legs and #Nav.legs > 1
+    local show = step ~= nil or multi
+    for _, w in ipairs({ f.stepBg, f.stepText }) do w:SetShown(show) end
+    f.skip:SetShown(step ~= nil)
+    f.plan:SetShown(step ~= nil)
+    local label, enabled = ns.Crafting.ButtonFor(step)
+    f.action:SetShown(label ~= nil)
+    if label then
+        f.action.label:SetText(label)
+        if f.action.SetEnabled then f.action:SetEnabled(enabled) end
+        f.action:SetAlpha(enabled and 1 or 0.6)
+    end
+    if not show then f:SetHeight(132) return end
+    local lines = {}
+    if step then lines[#lines + 1] = step.what end
+    if leg and (multi or leg.kind ~= "walk") then
+        lines[#lines + 1] = string.format("|cffffd966Leg %d of %d:|r %s", Nav.leg or 1, #Nav.legs, leg.text)
+    end
+    local look = leg and leg.look
+    if not look and step then look = step.look end
+    local dest = Nav.dest
+    if not look and dest and dest.source ~= "guess" and dest.name and dest.title and dest.name ~= dest.title then
+        look = string.format("%s, with <%s> under the name", dest.name, dest.title)
+    end
+    if not look and dest and dest.source == "guess" then
+        look = "Lost? Ask any city guard: they'll mark the spot on your map"
+    end
+    if look then lines[#lines + 1] = "|cff9fd4ffLook for:|r " .. look end
+    if Nav.wp and Nav.wpIndex and Nav.wp[Nav.wpIndex] then
+        lines[#lines + 1] = "|cff9fd4ffFollowing a road you've walked before.|r"
+    end
+    local progress = step and step.progress and step.progress() or ""
+    if progress ~= "" then lines[#lines + 1] = "|cffffd966" .. progress .. "|r" end
+    local result = ns.Crafting.RecentResult()
+    if result then lines[#lines + 1] = result end
+    f.stepText:SetText(table.concat(lines, "\n"))
+    f.skip.label:SetText(step and step.choices and step.choices[1].label or "Skip")
+    f.plan.label:SetText(step and step.choices and step.choices[2].label or "The plan")
+    f.skip:ClearAllPoints()
+    f.plan:ClearAllPoints()
+    local below = label and f.action or f.stepText
+    local gap = label and -4 or -6
+    f.skip:SetPoint("TOPRIGHT", below, "BOTTOM", -4, gap)
+    f.plan:SetPoint("TOPLEFT", below, "BOTTOM", 4, gap)
+    f.stepBg:SetPoint("BOTTOMRIGHT", f.stepText, "BOTTOMRIGHT", 6, step and (label and -58 or -32) or -6)
+    f:SetHeight(132 + f.stepText:GetStringHeight() + (step and 44 or 10) + (label and 26 or 0))
+end
+
+---------------------------------------------------------------------------
+-- Legs of the trip and roads along them
+---------------------------------------------------------------------------
+function Nav.CurrentLeg() return Nav.legs and Nav.legs[Nav.leg or 1] end
+
+-- How far and which way to a target: a place {map, x, y} or a world point {cont, n, w}.
+local function MeasureTarget(t)
+    if not t then return nil end
+    if not t.n then return Places.Measure(t) end
+    local pmap, px, py = Places.PlayerPos()
+    local pc, pn, pw = Places.World(pmap, px, py)
+    if not pc then return nil end
+    if pc ~= t.cont then return nil, false, nil, t.cont end
+    local dn, dw = t.n - pn, t.w - pw
+    return math.sqrt(dn * dn + dw * dw), true, math.atan2(dw, dn), pc
+end
+Nav.MeasureTarget = MeasureTarget
+
+-- A road you've walked from here to the leg's end, if there is one.
+function Nav.FindRoad()
+    Nav.wp, Nav.wpIndex, Nav.lastRoad = nil, nil, GetTime()
+    local leg = Nav.CurrentLeg()
+    if not leg or leg.kind ~= "walk" or not ns.Roads then return end
+    local pmap, px, py = Places.PlayerPos()
+    local pc, pn, pw = Places.World(pmap, px, py)
+    local tc, tn, tw = Places.World(leg.place.map, leg.place.x, leg.place.y)
+    if not pc or pc ~= tc then return end
+    local points = ns.Roads.Path(pc, pn, pw, tn, tw)
+    if not points then return end
+    for _, p in ipairs(points) do p.cont = pc end
+    points[#points] = nil -- the last point is the leg's own end
+    if #points == 0 then return end
+    Nav.wp, Nav.wpIndex = points, 1
+end
+
+local function SetLegs(legs)
+    Nav.legs, Nav.leg, Nav.flying = legs, 1, false
+    Nav.FindRoad()
+    local leg = Nav.CurrentLeg()
+    if leg and leg.place and leg.place.map then
+        ClearPin()
+        SetPin(leg.kind == "walk" and leg.place or Nav.dest)
     end
 end
 
-function Nav.Update()
-    local f, dest = Nav.frame, Nav.dest
-    if not f or Nav.updating then return end
-    if not dest then
-        f.arrow:Hide()
-        f.ring:SetAlpha(0.5)
-        f.north:Hide()
-        f.info:SetText(Nav.guideStep and "No travel needed for this step." or "")
-        return
+function Nav.Replan()
+    if not Nav.dest then return end
+    if Nav.lastPlan and GetTime() - Nav.lastPlan < 2 then return end
+    Nav.lastPlan = GetTime()
+    local opts = { learnFlight = Nav.loop ~= nil or (Nav.guideStep and Nav.guideStep.kind == "gather") }
+    -- the next patch of a farming loop is close: just walk
+    local d = Places.Measure(Nav.dest)
+    if Nav.loop and d and d < 900 then
+        SetLegs({ { kind = "walk", place = Nav.dest, text = "Head to " .. (Nav.dest.title or "the next spot"), index = 1, of = 1 } })
+    else
+        SetLegs(ns.Route.Plan(Nav.dest, opts))
+        local first = Nav.CurrentLeg()
+        if first and first.kind == "hearth" then ns.Dwarf.Say("legHearth") end
     end
-    f.ring:SetAlpha(1)
-    local yards, same, bearing, cont = Places.Measure(dest)
-    if same == false then
-        f.arrow:Hide()
-        f.north:Hide()
-        f.info:SetText("It's in " .. Places.ContinentName(cont) .. ".\nTake a boat or zeppelin across.")
-        if not Nav.toldFar then
-            Nav.toldFar = true
-            ns.Dwarf.Print("travelFar")
-        end
-        return
+    Nav.Layout()
+    ns.Fire("TRAVEL_CHANGED")
+end
+
+function Nav.NextLeg()
+    if not Nav.legs or (Nav.leg or 1) >= #Nav.legs then return false end
+    Nav.leg = Nav.leg + 1
+    Nav.flying = false
+    PlaySound(SOUNDKIT and SOUNDKIT.IG_QUEST_LIST_SELECT or 856)
+    local leg = Nav.CurrentLeg()
+    if leg then
+        ns.Print("Next: " .. leg.text .. ".")
+        local nextLeg = Nav.legs[Nav.leg + 1]
+        local voice = (nextLeg and nextLeg.kind == "fly" and "legFly") or (nextLeg and nextLeg.kind == "boat" and "legBoat") or "legNext"
+        ns.Dwarf.Say(voice)
     end
-    if not yards then
-        f.arrow:Hide()
-        f.north:Hide()
-        f.info:SetText("I can't see the map from here.\nStep outside and I'll point the way.")
-        return
+    Nav.FindRoad()
+    ClearPin()
+    SetPin(leg.kind == "walk" and leg.place or Nav.dest)
+    Nav.Layout()
+    ns.Fire("TRAVEL_CHANGED")
+    return true
+end
+
+-- The spot the arrow points at right now: the next road waypoint, or the leg's end.
+function Nav.Target()
+    local leg = Nav.CurrentLeg()
+    if not leg then return Nav.dest end
+    if leg.kind == "walk" and Nav.wp and Nav.wp[Nav.wpIndex] then return Nav.wp[Nav.wpIndex] end
+    if leg.kind == "fly" then return leg.from end
+    if leg.kind == "boat" then return leg.dep end
+    return leg.place
+end
+
+-- The world points the minimap trail runs through, from the arrow's target on.
+function Nav.TrailPoints()
+    local out = {}
+    local leg = Nav.CurrentLeg()
+    if not leg then return out end
+    if leg.kind == "walk" and Nav.wp then
+        for i = Nav.wpIndex or 1, #Nav.wp do out[#out + 1] = Nav.wp[i] end
     end
+    local t = leg.kind == "fly" and leg.from or leg.kind == "boat" and leg.dep or leg.place
+    if t and t.map then
+        local c, n, w = Places.World(t.map, t.x, t.y)
+        if c then out[#out + 1] = { cont = c, n = n, w = w } end
+    end
+    return out
+end
+
+---------------------------------------------------------------------------
+-- Every frame or so
+---------------------------------------------------------------------------
+local function Point(f, yards, bearing, label)
     f.arrow:Show()
     local facing = GetPlayerFacing and GetPlayerFacing()
     local where
@@ -280,16 +400,106 @@ function Nav.Update()
     end
     local close = yards < 60
     f.arrow:SetVertexColor(close and 0.75 or 1, 1, close and 0.6 or 1)
-    local label = Nav.guideStep and (dest.title or dest.name) or nil
     f.info:SetText(string.format("%s, %s\n%s%s", YardsText(yards), where, TimeText(yards), label and ("  ·  " .. label) or ""))
+end
 
-    local radius = Nav.loop and 30 or ARRIVE_YARDS
+local function Still(f, text)
+    f.arrow:Hide()
+    f.north:Hide()
+    f.info:SetText(text)
+end
+
+function Nav.Update()
+    local f, dest = Nav.frame, Nav.dest
+    if not f or Nav.updating then return end
+    if not dest then
+        f.arrow:Hide()
+        f.ring:SetAlpha(0.5)
+        f.north:Hide()
+        f.info:SetText(Nav.guideStep and "No travel needed for this step." or "")
+        return
+    end
+    f.ring:SetAlpha(1)
+    if not Nav.legs then Nav.Replan() end
+    local leg = Nav.CurrentLeg()
+    local last = not Nav.legs or (Nav.leg or 1) >= #Nav.legs
+
+    if leg and leg.kind == "far" then
+        Still(f, leg.text)
+        if not Nav.toldFar then Nav.toldFar = true; ns.Dwarf.Print("travelFar") end
+        return
+    end
+    if leg and leg.kind == "fly" then
+        local onTaxi = UnitOnTaxi and UnitOnTaxi("player")
+        if onTaxi then
+            Nav.flying = true
+            Still(f, "In flight to " .. (leg.to or "your stop") .. ".\nSit back; I'll take over when you land.")
+            return
+        end
+        if Nav.flying then Nav.flying = false; Nav.lastPlan = nil; Nav.Replan() return end
+        local d = MeasureTarget(leg.from)
+        if d and d > 120 then Nav.Replan() return end -- wandered off without flying
+    elseif leg and leg.kind == "boat" then
+        local _, same, _, cont = Places.Measure(leg.place)
+        if same then Nav.lastPlan = nil; Nav.Replan() return end -- you've crossed
+        local d = MeasureTarget(leg.dep)
+        if not d and cont then Still(f, "On board. Get off at " .. (leg.place.name or "the far dock") .. ".") return end
+    elseif leg and leg.kind == "hearth" then
+        local d = MeasureTarget(leg.place)
+        if d and d < 400 then Nav.lastPlan = nil; Nav.Replan() return end
+        local casting = UnitCastingInfo and UnitCastingInfo("player")
+        Still(f, casting and "Hearthing... stand still." or ("Use your Hearthstone now.\nIt takes you to " .. (leg.bind or "your inn") .. "."))
+        return
+    end
+
+    local target = Nav.Target()
+    local yards, same, bearing, cont = MeasureTarget(target)
+    if same == false then
+        Still(f, "It's in " .. Places.ContinentName(cont) .. ".\nTake a boat or zeppelin across.")
+        if not Nav.toldFar then Nav.toldFar = true; ns.Dwarf.Print("travelFar") end
+        return
+    end
+    if not yards then
+        Still(f, "I can't see the map from here.\nStep outside and I'll point the way.")
+        return
+    end
+    -- along a remembered road: on to the next bend when you reach one
+    if leg and leg.kind == "walk" and Nav.wp and target == Nav.wp[Nav.wpIndex] then
+        if yards < 18 then
+            Nav.wpIndex = Nav.wpIndex + 1
+            if not Nav.wp[Nav.wpIndex] then Nav.wp = nil end
+            return
+        elseif yards > 90 and GetTime() - (Nav.lastRoad or 0) > 4 then
+            Nav.FindRoad() -- you left the road: find a new way
+            return
+        end
+    end
+    local label = Nav.guideStep and (dest.title or dest.name) or nil
+    if Nav.wp and target == Nav.wp[Nav.wpIndex] then
+        local endYards = MeasureTarget(leg.place)
+        Point(f, yards, bearing, endYards and (YardsText(endYards) .. " to go") or label)
+    else
+        Point(f, yards, bearing, label)
+    end
+
+    local radius = (leg and leg.radius) or (Nav.loop and 30 or ARRIVE_YARDS)
     if Nav.arrived then
         if yards > radius + 30 then Nav.arrived = false end -- wandered off again
         f.info:SetText("You're here!" .. (label and ("  ·  " .. label) or ""))
         f.arrow:Hide()
-    elseif yards <= radius then
-        Nav.Arrive()
+    elseif yards <= radius and target == Nav.Target() and not (Nav.wp and Nav.wp[Nav.wpIndex]) then
+        if leg and not last and (leg.kind == "walk") then
+            if leg.learnFlight then ns.Print("Talk to the flight master here to learn " .. leg.learnFlight .. ".") end
+            Nav.NextLeg()
+        elseif leg and leg.kind == "fly" then
+            f.info:SetText("Talk to the flight master.\nPick " .. (leg.to or "your stop") .. " on the map.")
+            f.arrow:Hide()
+        elseif leg and leg.kind == "boat" then
+            f.info:SetText("Wait here for " .. (leg.name or "the boat") .. ".\nWalk on board when it docks.")
+            f.arrow:Hide()
+        else
+            Nav.Arrive()
+        end
     end
 end
 
@@ -334,13 +544,15 @@ function Nav.Go(place, keepLoop)
     Nav.dest = place
     Nav.toldFar = false
     Nav.arrived = false
+    Nav.legs = nil
+    Nav.lastPlan = nil
     ClearPin()
     SetPin(place)
     local label = place.title or place.name or "?"
     if place.title and place.name and place.title ~= place.name then label = place.name .. ", " .. place.title end
     Nav.frame.title:SetText(Nav.guideStep and Nav.guideStep.title or label)
     Nav.frame:Show()
-    Nav.Layout()
+    Nav.Replan()
     Settings().dest = { map = place.map, x = place.x, y = place.y, name = place.name, title = place.title, note = place.note }
     Nav.Update()
     ns.Fire("TRAVEL_CHANGED")
@@ -400,6 +612,7 @@ end
 function Nav.ShowStepOnly()
     Nav.frame = Nav.frame or Create()
     Nav.loop, Nav.dest, Nav.route = nil, nil, {}
+    Nav.legs, Nav.wp = nil, nil
     ClearPin()
     Nav.frame.title:SetText(Nav.guideStep and Nav.guideStep.title or "")
     Nav.frame:Show()
@@ -409,6 +622,7 @@ end
 
 function Nav.Stop(byHand)
     Nav.dest = nil
+    Nav.legs, Nav.wp = nil, nil
     Nav.loop = nil
     Nav.arrived = false
     Nav.route = {}

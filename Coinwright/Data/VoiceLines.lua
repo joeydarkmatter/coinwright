@@ -168,6 +168,28 @@ ns.VoiceLines = {
     guideFarm = {
         { "Farmin' it is! Free materials and a bit o' fresh air. Follow me!", "guideFarm_1" },
     },
+    craftPoint = {
+        { "There's a point! Keep hammerin', lad.", "craftPoint_1" },
+        { "Another point in the bag! Ye're gettin' good at this.", "craftPoint_2" },
+    },
+    craftNoPoint = {
+        { "Nae point that time. Don't fret, I'll sort out a better recipe.", "craftNoPoint_1" },
+    },
+    legNext = {
+        { "Right, next bit o' the road. Follow the arrow.", "legNext_1" },
+    },
+    legFly = {
+        { "Tae the flight master! Me old legs thank ye.", "legFly_1" },
+    },
+    legBoat = {
+        { "We're takin' the boat. Hold on tae yer beard!", "legBoat_1" },
+    },
+    legHearth = {
+        { "Use yer hearthstone, lad. Quickest way home.", "legHearth_1" },
+    },
+    learnProf = {
+        { "Ye'll need tae learn the trade first. It's cheap, I promise.", "learnProf_1" },
+    },
     scanRemind = {
         { "There's an auction house here, lad! Let's count the board before we do anythin' daft.", "scanRemind_1" },
         { "Me prices are gettin' stale. Pop intae the auction house and press scan, would ye?", "scanRemind_2" },
