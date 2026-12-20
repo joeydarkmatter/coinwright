@@ -16,6 +16,10 @@ local function AddLines(tooltip, itemID)
         local okG, errG = pcall(ns.Gear.AddTooltip, tooltip, itemID)
         if not okG then ns.Log("gear tooltip: " .. tostring(errG)) end
     end
+    if ns.Bags then
+        local okB, errB = pcall(ns.Bags.AddTooltip, tooltip, itemID)
+        if not okB then ns.Log("bag tooltip: " .. tostring(errB)) end
+    end
 
     local market, lowest, qty, stamp = ns.Prices.GetAuction(itemID)
     local vendorBuy = ns.Prices.GetVendorBuy(itemID)

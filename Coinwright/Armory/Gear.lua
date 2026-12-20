@@ -27,6 +27,7 @@ local SLOTS = {
     INVTYPE_WEAPONOFFHAND = { 17 }, INVTYPE_SHIELD = { 17 }, INVTYPE_HOLDABLE = { 17 },
     INVTYPE_RANGED = { 18 }, INVTYPE_RANGEDRIGHT = { 18 }, INVTYPE_THROWN = { 18 }, INVTYPE_RELIC = { 18 },
 }
+Gear.SLOTS = SLOTS
 Gear.slotNames = { [1] = "Head", [2] = "Neck", [3] = "Shoulders", [5] = "Chest", [6] = "Waist", [7] = "Legs",
     [8] = "Feet", [9] = "Wrists", [10] = "Hands", [11] = "Ring", [12] = "Ring", [13] = "Trinket", [14] = "Trinket",
     [15] = "Back", [16] = "Main hand", [17] = "Off hand", [18] = "Ranged" }
@@ -341,6 +342,19 @@ function Gear.AddTooltip(tooltip, itemID)
                 soon and (" at level " .. info.reqLevel) or ""), 0.3, 1, 0.3)
         else
             tooltip:AddLine(string.format("Coinwright: not an upgrade for %s (%s)", spec, Gear.UpgradeText(pct)), 0.7, 0.7, 0.7)
+        end
+        if pct >= 0.01 and Gear.Why then
+            local why = Gear.Why(info, rec, slot)
+            if why then tooltip:AddLine("  Why: " .. why, 0.8, 1, 0.8, true) end
+        end
+        if Gear.PctOfBest then
+            local share, best = Gear.PctOfBest(info, rec)
+            if share and best then
+                local same = best.id == info.id
+                tooltip:AddLine(same and string.format("  The best %s Coinwright knows for your %s at level %d (%s).", Gear.SlotName(info):lower(), spec, rec.level or 1, best.where)
+                    or string.format("  %d%% of the best %s Coinwright knows for your %s at level %d: %s (%s).", math.floor(share * 100 + 0.5),
+                        Gear.SlotName(info):lower(), spec, rec.level or 1, best.name, best.where), 0.8, 0.9, 1, true)
+            end
         end
         local w = rec.wanted and rec.wanted[itemID]
         if w and w.price then

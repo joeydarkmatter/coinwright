@@ -154,6 +154,15 @@ local SECTIONS = {
         },
     },
     {
+        title = "Bags & gear",
+        rows = {
+            Toggle("Put on upgrades by myself", "When an upgrade for your spec reaches your bags, Coinwright puts it on (out of combat) and says why. Bind on Equip items always ask first.",
+                function() return S().autoEquip ~= false end, function(v) S().autoEquip = v end, true),
+            Toggle("Marks on bag icons", "A coin on junk and a green arrow with the percent on upgrades, in the game's own bags.",
+                function() return S().bagMarks ~= false end, function(v) S().bagMarks = v; ns.Bags.Refresh() end, true),
+        },
+    },
+    {
         title = "Trainer, vendors & bars",
         rows = {
             Toggle("Train / Later / Skip advice", "Beside the class trainer, each spell gets a verdict and a one-line reason.",
@@ -164,8 +173,12 @@ local SECTIONS = {
             Stepper({ title = "Repair only below", desc = "Ask first when a repair costs more than this (always = never ask).", step = 5, min = 0, max = 500, default = 0,
                 get = function() return S().repairLimit or 0 end, set = function(v) S().repairLimit = v end,
                 fmt = function(v) return v == 0 and "always" or (v .. "g") end }),
-            { kind = "button", title = "Set up my bars", desc = "Puts your spells in empty action bar slots: main attacks first, cooldowns next. Out of combat only; it never moves your own buttons.",
+            Toggle("Keep my bars arranged", "Each time you learn a spell (after the fight), your bars are rearranged in the recommended layout, and the consumables bar follows your bags. Undo is on the Mentor page.",
+                function() return S().autoBars ~= false end, function(v) S().autoBars = v end, true),
+            { kind = "button", title = "Set up my bars", desc = "Arrange your bars now: core spells from key 1, buffs bottom-left, food and potions bottom-right. Out of combat only.",
               label = "Set up", run = function() ns.Bars.Setup() end },
+            { kind = "button", title = "Undo bar changes", desc = "Puts back your bars from before the last change.",
+              label = "Undo", run = function() ns.Bars.Undo() end },
         },
     },
     { title = "Modules", modules = true, rows = {} },

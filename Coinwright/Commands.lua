@@ -22,7 +22,7 @@ local HELP = {
     "/coinwright skip  -  skip the guide's current step",
     "/coinwright version  -  show Coinwright's and the game's version",
     "/coinwright plan  -  copy everything the guide is thinking (for your helper)",
-    "/coinwright bars  -  put your spells on your action bars (out of combat, fills empty slots only)",
+    "/coinwright bars  -  arrange your bars in the recommended layout (bars undo, bars reset)",
     "/coinwright replan  -  forget your buy/farm answers and plan afresh",
     "/coinwright stop  -  stop the travel arrow",
     "/coinwright scan  -  (at the Auction House) scan all prices",
@@ -62,7 +62,7 @@ local function Handle(input)
     elseif command == "profile" then
         ns.Journal.Open("profile")
     elseif command == "bars" then
-        ns.Bars.Setup()
+        if rest == "undo" then ns.Bars.Undo() elseif rest == "reset" then ns.Bars.Reset() else ns.Bars.Setup() end
     elseif command == "armory" or command == "gear" then
         ns.Journal.Open("armory")
     elseif command == "new" or command == "whatsnew" then

@@ -1,14 +1,20 @@
 --[[
-  Coinwright - "Set up my bars"
-  One click (out of combat only) puts the spells you know onto your action
-  bars in a sensible layout:
-    main bar keys 1-4   your core spells (what you press every fight)
-    main bar keys 5-8   cooldowns
-    main bar keys 9-=   utility: interrupts, slows, escapes
-    bottom-left bar     buffs, stances, forms and self-care
-  It never moves or removes a button you already placed: a spell that's
-  already on a bar stays where it is, and only empty slots are filled.
-  Spells marked Skip for your spec aren't placed.
+  Coinwright - Your action bars
+  Arranges your bars in the recommended layout (out of combat only):
+    main bar, keys 1 and up   core spells, then cooldowns, then utility
+    bottom-left bar           buffs, stances, forms, then anything left over
+    bottom-right bar          food, drink, potions and bandages
+  The hearthstone stays in your bags. Spells marked Skip aren't placed.
+
+  "Set up my bars" moves your buttons into that layout. A button of yours
+  that's in the way (a macro, an item) is moved to a free slot on the side
+  bars, never thrown away when there's room. Every change can be undone
+  ("Undo" puts back the bars from before the last change), and "Reset"
+  rebuilds the layout from scratch.
+
+  It runs by itself each time you learn a spell (after the fight if you're
+  in one), and keeps the consumables bar up to date as your bags change.
+  Key bindings are left alone.
 ]]
 
 local _, ns = ...
@@ -16,14 +22,12 @@ local _, ns = ...
 local Bars = {}
 ns.Bars = Bars
 
--- action slot ranges for each kind (main bar 1-12, bottom-left 61-72)
-Bars.zones = {
-    core = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 },
-    cooldown = { 5, 6, 7, 8, 9, 10, 11, 12 },
-    utility = { 9, 10, 11, 12, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72 },
-    buff = { 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72 },
-}
-Bars.order = { "core", "cooldown", "utility", "buff" }
+local MAIN = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }
+local LEFT = { 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72 }       -- bottom-left bar
+local RIGHT = { 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60 }      -- bottom-right bar
+local PARK = { 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48 }
+Bars.MAIN, Bars.LEFT, Bars.RIGHT = MAIN, LEFT, RIGHT
+local ALL_SLOTS = 120
 
 local function Safe(fn, ...)
     if type(fn) ~= "function" then return nil end
@@ -32,9 +36,15 @@ local function Safe(fn, ...)
     return unpack(r, 2, table.maxn(r))
 end
 
+local function InCombat() return InCombatLockdown and InCombatLockdown() end
+local function Settings() return ns.db.settings end
+
 local IGNORE = { ["Attack"] = true, ["Auto Attack"] = true, ["Revive Battle Pets"] = true, ["Summon Random Favorite Mount"] = true }
 
--- Every active (not passive) spell in your spellbook: { name, id }
+---------------------------------------------------------------------------
+-- What you have
+---------------------------------------------------------------------------
+-- Every active (not passive) spell in your spellbook, in spellbook order.
 function Bars.KnownSpells()
     local out = {}
     local SB = C_SpellBook
@@ -42,7 +52,6 @@ function Bars.KnownSpells()
         local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player or 0
         for line = 1, Safe(SB.GetNumSpellBookSkillLines) or 0 do
             local info = Safe(SB.GetSpellBookSkillLineInfo, line)
-            -- the general tab (line 1) holds racials and auto attack; keep it, skip off-spec tabs
             if info and not info.offSpecID then
                 for i = info.itemIndexOffset + 1, info.itemIndexOffset + info.numSpellBookItems do
                     local item = Safe(SB.GetSpellBookItemInfo, i, bank)
@@ -57,82 +66,335 @@ function Bars.KnownSpells()
     return out
 end
 
--- spell IDs already on any bar, and which slots are taken
-local function ReadBars()
-    local onBars, taken = {}, {}
-    for slot = 1, 180 do
-        if Safe(HasAction, slot) then
-            taken[slot] = true
-            local kind, id = Safe(GetActionInfo, slot)
-            if kind == "spell" and id then onBars[id] = slot end
-        end
-    end
-    return onBars, taken
+local function UsesMana()
+    local t = UnitPowerType and Safe(UnitPowerType, "player")
+    return t == nil or t == 0
 end
 
-local function Pickup(spell)
-    if C_Spell and C_Spell.PickupSpell and Safe(C_Spell.PickupSpell, spell.id) ~= false then
-        if Safe(GetCursorInfo) then return true end
-    end
-    if C_SpellBook and C_SpellBook.PickupSpellBookItem then
-        Safe(C_SpellBook.PickupSpellBookItem, spell.index, spell.bank)
-        if Safe(GetCursorInfo) then return true end
-    end
-    if PickupSpell then Safe(PickupSpell, spell.id) end
-    return Safe(GetCursorInfo) ~= nil
+local function ItemSpellName(id)
+    local fn = (C_Item and C_Item.GetItemSpell) or GetItemSpell
+    return fn and Safe(fn, id) or nil
 end
 
--- Works out the plan without touching anything: { {spell, slot, kind} }
-function Bars.Plan(rec)
-    rec = rec or ns.Character.GetCurrent()
-    local onBars, taken = ReadBars()
-    local plan, skipped = {}, {}
-    local byKind = { core = {}, cooldown = {}, utility = {}, buff = {} }
-    for _, sp in ipairs(Bars.KnownSpells()) do
-        local verdict, _, kind = ns.Mentor.Advice(sp.name, rec)
-        if IGNORE[sp.name or ""] then -- leave these where the game put them
-        elseif verdict == "skip" then skipped[#skipped + 1] = sp.name
-        elseif not onBars[sp.id] and byKind[kind or ""] then
-            table.insert(byKind[kind], sp)
-        end
+-- What a consumable is for, or nil. classID 0 = consumable.
+function Bars.ConsumableKind(id, name)
+    local _, _, _, _, _, classID, subID = Safe(C_Item.GetItemInfoInstant, id)
+    if classID ~= 0 then return nil end
+    name = (name or ""):lower()
+    if subID == 7 or name:find("bandage") then return "bandage" end
+    if subID == 5 then
+        local spell = (ItemSpellName(id) or ""):lower()
+        if spell == "drink" then return "drink" end
+        return "food"
     end
-    for _, kind in ipairs(Bars.order) do
-        for _, sp in ipairs(byKind[kind]) do
-            for _, slot in ipairs(Bars.zones[kind]) do
-                if not taken[slot] then
-                    taken[slot] = true
-                    plan[#plan + 1] = { spell = sp, slot = slot, kind = kind }
-                    break
+    if subID == 1 then
+        if name:find("mana") then return "mana" end
+        if name:find("heal") or name:find("health") then return "health" end
+        return "potion"
+    end
+    if subID == 2 or subID == 3 then return "elixir" end
+    if subID == 4 then return "scroll" end
+    return nil
+end
+
+Bars.CONSUMABLE_ORDER = { "food", "drink", "health", "mana", "bandage", "potion", "elixir", "scroll" }
+
+-- The best of each kind in your bags: highest level you can use, then most.
+function Bars.Consumables()
+    local best = {}
+    if not C_Container then return {} end
+    local level = UnitLevel and Safe(UnitLevel, "player") or 60
+    local mana = UsesMana()
+    for bag = 0, 4 do
+        for slot = 1, Safe(C_Container.GetContainerNumSlots, bag) or 0 do
+            local info = Safe(C_Container.GetContainerItemInfo, bag, slot)
+            if info and info.itemID then
+                local name, _, _, ilvl, req = Safe(C_Item.GetItemInfo, info.itemID)
+                local kind = Bars.ConsumableKind(info.itemID, name or info.itemName)
+                if kind and (mana or (kind ~= "drink" and kind ~= "mana")) and (req or 0) <= (level or 60) then
+                    local score = (req or 0) * 1000 + (ilvl or 0)
+                    local cur = best[kind]
+                    if not cur or score > cur.score or (score == cur.score and (info.stackCount or 1) > cur.count) then
+                        best[kind] = { kind = "item", id = info.itemID, name = name, score = score, count = info.stackCount or 1, use = kind }
+                    end
                 end
             end
         end
     end
-    return plan, skipped
+    local out = {}
+    for _, kind in ipairs(Bars.CONSUMABLE_ORDER) do
+        if best[kind] then out[#out + 1] = best[kind] end
+    end
+    return out
 end
 
-function Bars.Setup()
-    if InCombatLockdown and InCombatLockdown() then
-        ns.Print("Not in combat: set up your bars once the fight is over.")
+---------------------------------------------------------------------------
+-- The recommended layout: slot -> { kind = "spell"/"item", id, name }
+---------------------------------------------------------------------------
+function Bars.Layout(rec)
+    rec = rec or ns.Character.GetCurrent()
+    local byKind = { core = {}, cooldown = {}, utility = {}, buff = {} }
+    local skipped = {}
+    for _, sp in ipairs(Bars.KnownSpells()) do
+        local verdict, _, kind = ns.Mentor.Advice(sp.name, rec)
+        if IGNORE[sp.name or ""] then -- leave these where the game put them
+        elseif verdict == "skip" then skipped[#skipped + 1] = sp.name
+        elseif byKind[kind or ""] then
+            table.insert(byKind[kind], { kind = "spell", id = sp.id, name = sp.name, spell = sp })
+        end
+    end
+    local layout, overflow = {}, {}
+    local i = 1
+    for _, kind in ipairs({ "core", "cooldown", "utility" }) do
+        for _, want in ipairs(byKind[kind]) do
+            if MAIN[i] then layout[MAIN[i]] = want; i = i + 1 else overflow[#overflow + 1] = want end
+        end
+    end
+    local j = 1
+    for _, list in ipairs({ byKind.buff, overflow }) do
+        for _, want in ipairs(list) do
+            if LEFT[j] then layout[LEFT[j]] = want; j = j + 1 end
+        end
+    end
+    for k, want in ipairs(Bars.Consumables()) do
+        if RIGHT[k] then layout[RIGHT[k]] = want end
+    end
+    return layout, skipped
+end
+
+---------------------------------------------------------------------------
+-- Moving buttons
+---------------------------------------------------------------------------
+local function Current(slot)
+    if not Safe(HasAction, slot) then return nil end
+    local kind, id = Safe(GetActionInfo, slot)
+    return kind, id
+end
+
+local function Same(slot, want)
+    local kind, id = Current(slot)
+    return kind == want.kind and id == want.id
+end
+
+local function FindOnBars(want)
+    for slot = 1, ALL_SLOTS do
+        local kind, id = Current(slot)
+        if kind == want.kind and id == want.id then return slot end
+    end
+end
+
+local function Holding() return Safe(GetCursorInfo) ~= nil end
+
+local function PickupSpell(sp)
+    if C_Spell and C_Spell.PickupSpell then Safe(C_Spell.PickupSpell, sp.id) end
+    if Holding() then return true end
+    if sp.index and C_SpellBook and C_SpellBook.PickupSpellBookItem then
+        Safe(C_SpellBook.PickupSpellBookItem, sp.index, sp.bank)
+        if Holding() then return true end
+    end
+    if PickupSpell then Safe(PickupSpell, sp.id) end
+    return Holding()
+end
+
+-- Puts a thing (spell, item, macro) on the cursor.
+local function PickupThing(want)
+    if want.kind == "spell" then return PickupSpell(want.spell or { id = want.id }) end
+    if want.kind == "item" then
+        local fn = (C_Item and C_Item.PickupItem) or PickupItem
+        Safe(fn, want.id)
+    elseif want.kind == "macro" then
+        Safe(PickupMacro, want.id)
+    end
+    return Holding()
+end
+
+-- Whatever is on the cursor goes to a free slot on the side bars.
+local function Park(avoid)
+    if not Holding() then return true end
+    for _, slot in ipairs(PARK) do
+        if not avoid[slot] and not Safe(HasAction, slot) then
+            Safe(PlaceAction, slot)
+            if not Holding() then return true end
+        end
+    end
+    ClearCursor()
+    return false
+end
+
+-- Every slot as it is now, to undo with.
+function Bars.Snapshot()
+    local snap = {}
+    for slot = 1, ALL_SLOTS do
+        local kind, id = Current(slot)
+        if kind then snap[slot] = { kind = kind, id = id } end
+    end
+    return snap
+end
+
+local function SaveUndo(snap)
+    local rec = ns.Character.GetCurrent()
+    if rec then rec.barsUndo = { slots = snap, at = time() } end
+end
+
+function Bars.CanUndo()
+    local rec = ns.Character.GetCurrent()
+    return rec and rec.barsUndo ~= nil
+end
+
+-- Puts `layout` on the bars. Returns how many slots changed and how many
+-- buttons had nowhere to go. reset: empty the managed bars first.
+local function Apply(layout, reset)
+    if Holding() then ClearCursor() end
+    local changed, lost = 0, 0
+    local avoid = {}
+    for slot in pairs(layout) do avoid[slot] = true end
+    if reset then
+        for _, list in ipairs({ MAIN, LEFT, RIGHT }) do
+            for _, slot in ipairs(list) do
+                local want = layout[slot]
+                if Safe(HasAction, slot) and not (want and Same(slot, want)) then
+                    Safe(PickupAction, slot)
+                    if not Park(avoid) then lost = lost + 1 end
+                    changed = changed + 1
+                end
+            end
+        end
+    end
+    local order = {}
+    for _, list in ipairs({ MAIN, LEFT, RIGHT }) do
+        for _, slot in ipairs(list) do if layout[slot] then order[#order + 1] = slot end end
+    end
+    for _, slot in ipairs(order) do
+        local want = layout[slot]
+        if not Same(slot, want) then
+            local src = FindOnBars(want)
+            if src then
+                Safe(PickupAction, src)
+                Safe(PlaceAction, slot)
+                if Holding() then Safe(PlaceAction, src) end -- swap: what was here goes where it came from
+            elseif PickupThing(want) then
+                Safe(PlaceAction, slot)
+                if Holding() and not Park(avoid) then lost = lost + 1 end
+            end
+            if Holding() then ClearCursor() end
+            changed = changed + 1
+        end
+    end
+    return changed, lost
+end
+
+local function Report(changed, lost, auto)
+    if changed == 0 then
+        if not auto then ns.Print("Your bars already match the recommended layout.") end
+        return
+    end
+    ns.Print(string.format("%s your bars: core spells from key 1, then cooldowns and utility; buffs on the bottom-left bar; food, drink, potions and bandages on the bottom-right bar. Don't like it? Undo on the Mentor page, or /cw bars undo.",
+        auto and "Updated" or "Arranged"))
+    if lost > 0 then
+        ns.Print(string.format("%d of your buttons had no free slot to move to. Undo brings them back.", lost))
+    end
+    local bar = _G.MultiBarBottomRight
+    if bar and bar.IsShown and not bar:IsShown() then
+        ns.Print("Your bottom-right bar is switched off, so the consumables can't be seen: turn it on in Edit Mode (Esc > Edit Mode > Action Bar 3).")
+    end
+end
+
+-- The button: arrange everything into the recommended layout.
+function Bars.Setup(auto)
+    if InCombat() then
+        if auto then Bars.pending = true else ns.Print("Not in combat: I'll arrange your bars once the fight is over.") Bars.pending = true end
         return 0
     end
-    if Safe(GetCursorInfo) then ClearCursor() end
-    local plan, skipped = Bars.Plan()
-    local placed, failed = 0, 0
-    for _, p in ipairs(plan) do
-        if Pickup(p.spell) then
-            Safe(PlaceAction, p.slot)
-            placed = placed + 1
-        else
-            failed = failed + 1
-        end
-        if Safe(GetCursorInfo) then ClearCursor() end
-    end
-    if placed > 0 then
-        ns.Print(string.format("Placed %d spell%s: core on keys 1-4, cooldowns on 5-8, utility on 9 and up, buffs on the bottom-left bar. Nothing you placed was moved.",
-            placed, placed == 1 and "" or "s"))
-    elseif #plan == 0 then
-        ns.Print("Your bars already hold every spell worth having (or there's no empty slot left in the right place).")
-    end
-    if failed > 0 then ns.Print(string.format("%d spell%s couldn't be picked up; drag them from your spellbook.", failed, failed == 1 and "" or "s")) end
-    return placed
+    local snap = Bars.Snapshot()
+    local layout = Bars.Layout()
+    local changed, lost = Apply(layout, false)
+    if changed > 0 then SaveUndo(snap) end
+    Report(changed, lost, auto)
+    ns.Fire("BARS_CHANGED")
+    return changed
 end
+
+-- Reset to defaults: empty the three bars and build the layout fresh.
+function Bars.Reset()
+    if InCombat() then ns.Print("Not in combat: reset your bars once the fight is over.") return 0 end
+    local snap = Bars.Snapshot()
+    local changed, lost = Apply(Bars.Layout(), true)
+    if changed > 0 then SaveUndo(snap) end
+    Report(changed, lost, false)
+    ns.Fire("BARS_CHANGED")
+    return changed
+end
+
+-- Undo: the bars exactly as they were before the last change.
+function Bars.Undo()
+    if InCombat() then ns.Print("Not in combat: undo once the fight is over.") return false end
+    local rec = ns.Character.GetCurrent()
+    local undo = rec and rec.barsUndo
+    if not undo then ns.Print("Nothing to undo yet.") return false end
+    if Holding() then ClearCursor() end
+    local missing = 0
+    for slot = 1, ALL_SLOTS do
+        local want = undo.slots[slot]
+        local kind, id = Current(slot)
+        if not want and kind then
+            Safe(PickupAction, slot); ClearCursor()
+        elseif want and (kind ~= want.kind or id ~= want.id) then
+            local src = FindOnBars(want)
+            if src then
+                Safe(PickupAction, src)
+                Safe(PlaceAction, slot)
+                if Holding() then Safe(PlaceAction, src) end
+            elseif PickupThing(want) then
+                Safe(PlaceAction, slot)
+            else
+                missing = missing + 1
+            end
+            if Holding() then ClearCursor() end
+        end
+    end
+    rec.barsUndo = nil
+    ns.Print("Your bars are back the way they were." .. (missing > 0 and string.format(" %d button%s couldn't be put back (mounts, pets or equipment sets): drag them back by hand.", missing, missing == 1 and "" or "s") or ""))
+    ns.Fire("BARS_CHANGED")
+    return true
+end
+
+---------------------------------------------------------------------------
+-- Running by itself
+---------------------------------------------------------------------------
+local function AutoOn() return ns.db and Settings().autoBars ~= false end
+
+local queued
+local function Queue()
+    if not AutoOn() or queued then return end
+    queued = true
+    C_Timer.After(1, function()
+        queued = false
+        Bars.Setup(true)
+    end)
+end
+
+-- A new spell: arrange (after the fight if need be).
+for _, e in ipairs({ "LEARNED_SPELL_IN_SKILL_LINE", "LEARNED_SPELL_IN_TAB" }) do
+    ns.RegisterEvent(e, function() if ns.ready then Queue() end end)
+end
+ns.RegisterEvent("PLAYER_REGEN_ENABLED", function()
+    if Bars.pending then Bars.pending = false; Queue() end
+end)
+
+-- The consumables bar follows your bags (quietly, out of combat).
+local bagQueued
+ns.RegisterEvent("BAG_UPDATE_DELAYED", function()
+    if not AutoOn() or bagQueued or not ns.ready then return end
+    bagQueued = true
+    C_Timer.After(2, function()
+        bagQueued = false
+        if InCombat() then Bars.pending = true return end
+        local layout, wanted = Bars.Layout(), {}
+        local differs = false
+        for _, slot in ipairs(RIGHT) do
+            wanted[slot] = layout[slot]
+            if layout[slot] and not Same(slot, layout[slot]) then differs = true end
+        end
+        if differs then Apply(wanted, false) end
+    end)
+end)

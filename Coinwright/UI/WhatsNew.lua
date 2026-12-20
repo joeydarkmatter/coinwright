@@ -9,8 +9,20 @@ local _, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
-WhatsNew.version = "1.2.3"
+WhatsNew.version = "1.3.0"
 WhatsNew.text = table.concat({
+    "|cff2a6b1aNew in 1.3.0: your bars|r",
+    "- \"Set up my bars\" now arranges them in the recommended layout: core spells from key 1, then cooldowns and utility; buffs on the bottom-left bar; food, drink, potions and bandages on the bottom-right bar. Your hearthstone stays in your bags.",
+    "- Your own buttons that are in the way move to the side bars. Undo puts everything back; Reset to defaults builds the layout from scratch (Mentor page).",
+    "- It runs by itself whenever you learn a spell (after the fight), and the consumables bar follows your bags. Key bindings are never changed.",
+    "",
+    "|cff2a6b1aNew in 1.3.0: your bags|r (the game's own bags, with Coinwright marks)",
+    "- A coin on junk: a vendor pays more than the Auction House, nobody buys it there, it's grey, or it's soulbound gear worse than yours. At any vendor, one click on \"Sell junk\" sells it all.",
+    "- A green arrow and the percent on upgrades for your spec. The tooltip says why (which stats) and how close it is to the best item Coinwright knows for that slot at your level.",
+    "- Upgrades are put on by themselves (out of combat). Bind on Equip items ask first and give advice: wear it, or keep it to sell.",
+    "",
+    "|cff8a2a1aGood to know:|r \"Best known\" means the best Coinwright has seen for you: Auction House scans, rewards of quests near your level, your bags and what you wear. It isn't a full list of every item in the game. Switch any of this off under Settings > Bags & gear.",
+    "",
     "|cff2a6b1aNew in 1.2.3 (from your report):|r",
     "- Ctrl+G is now saved properly (1.2.0 set it but the game refused to save it).",
     "- Gear advice no longer says \"fills an empty slot\" when you wear something there that has no stats for you. It says \"a big upgrade\" instead.",

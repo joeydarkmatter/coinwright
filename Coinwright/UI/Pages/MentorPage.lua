@@ -51,6 +51,17 @@ function page:Build(content, width)
     self.trainerButton:SetHeight(24)
     self.barsButton = ns.Widgets.Button(content, "Set up my bars", 150, function() ns.Bars.Setup() end)
     self.barsButton:SetHeight(24)
+    self.undoButton = ns.Widgets.Button(content, "Undo", 80, function() ns.Bars.Undo() end)
+    self.undoButton:SetHeight(24)
+    self.resetButton = ns.Widgets.Button(content, "Reset to defaults", 160, function()
+        ns.Popup.Show({
+            title = "Reset your bars?",
+            text = "This empties your main bar and the two bottom bars, then puts every spell and consumable back in Coinwright's recommended layout. Your own buttons move to the side bars where there's room.\n\nYou can Undo it afterwards.",
+            accept = "Reset my bars", onAccept = function() ns.Bars.Reset() end,
+            cancel = "Keep them",
+        })
+    end)
+    self.resetButton:SetHeight(24)
     self.talentButton = ns.Widgets.Button(content, "Open talents", 140, function() ns.Mentor.OpenTalents() end)
     self.talentButton:SetHeight(24)
 end
@@ -92,10 +103,19 @@ function page:Refresh(content)
     end
     self.trainerButton:ClearAllPoints()
     self.trainerButton:SetPoint("TOPLEFT", 4, self.y - 4)
+    self.y = self.y - 44
+
+    Heading(self, "bars", "Your Action Bars")
+    Line(self, content, "Coinwright keeps your bars in the recommended layout: core spells from key 1, then cooldowns and utility; buffs on the bottom-left bar; food, drink, potions and bandages on the bottom-right bar. Your hearthstone stays in your bags. It rearranges by itself whenever you learn a spell (after the fight), and your key bindings are never changed.", 12, C.ink)
     self.barsButton:ClearAllPoints()
-    self.barsButton:SetPoint("LEFT", self.trainerButton, "RIGHT", 8, 0)
-    self.y = self.y - 36
-    Line(self, content, "Set up my bars (out of combat): core spells on keys 1-4, cooldowns on 5-8, utility on 9 and up, buffs on the bottom-left bar. It only fills empty slots and never moves a button you placed.", 10, C.inkSoft)
+    self.barsButton:SetPoint("TOPLEFT", 4, self.y - 4)
+    self.undoButton:ClearAllPoints()
+    self.undoButton:SetPoint("LEFT", self.barsButton, "RIGHT", 8, 0)
+    self.undoButton:SetDimmed(not ns.Bars.CanUndo())
+    self.resetButton:ClearAllPoints()
+    self.resetButton:SetPoint("LEFT", self.undoButton, "RIGHT", 8, 0)
+    self.y = self.y - 44
+    Line(self, content, "Undo puts back your bars from before the last change. Reset to defaults builds the layout again from scratch.", 12, C.inkSoft)
 
     Heading(self, "talents", "Talents")
     local level = rec.level or 1
@@ -129,3 +149,4 @@ end
 
 ns.Journal.RegisterPage(page)
 ns.On("TRAINING_UPDATED", function() if ns.Journal.currentPage == "mentor" then ns.Journal.Refresh() end end)
+ns.On("BARS_CHANGED", function() if ns.Journal.currentPage == "mentor" then ns.Journal.Refresh() end end)

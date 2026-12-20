@@ -824,21 +824,32 @@ Enum.SpellBookSpellBank = { Player = 0 }; Enum.SpellBookItemType = { Spell = 1 }
 C_SpellBook = { GetNumSpellBookSkillLines = function() return 1 end,
     GetSpellBookSkillLineInfo = function() return { itemIndexOffset = 0, numSpellBookItems = #BOOK } end,
     GetSpellBookItemInfo = function(i) local b = BOOK[i]; return { name = b.name, spellID = b.spellID, itemType = 1, isPassive = b.isPassive } end }
-local ACTIONS = { [1] = { "spell", 100 } } -- Charge already on key 1
+local ACTIONS = { [1] = { "spell", 100 }, [2] = { "macro", 7 } } -- Charge on key 1, your macro on key 2
 local cursor
 HasAction = function(slot) return ACTIONS[slot] ~= nil end
 GetActionInfo = function(slot) local a = ACTIONS[slot]; if a then return a[1], a[2] end end
-C_Spell.PickupSpell = function(id) cursor = id end
-GetCursorInfo = function() return cursor and "spell" or nil end
+C_Spell.PickupSpell = function(id) cursor = { "spell", id } end
+C_Item.PickupItem = function(id) cursor = { "item", id } end
+GetCursorInfo = function() return cursor and cursor[1] or nil end
 ClearCursor = function() cursor = nil end
-PlaceAction = function(slot) ACTIONS[slot] = { "spell", cursor }; cursor = nil end
-assert(NS.Bars.Setup() == 3, "three spells placed")
-assert(ACTIONS[1][2] == 100 and ACTIONS[2][2] == 285, "core fills the next empty key, yours stays")
-assert(ACTIONS[5][2] == 20230 and ACTIONS[61][2] == 6673, "cooldown on 5, buff on the bottom-left bar")
-for slot, a in pairs(ACTIONS) do assert(a[2] ~= 72 and a[2] ~= 3127, "skip and passive spells not placed") end
+PickupAction = function(slot) cursor = ACTIONS[slot]; ACTIONS[slot] = nil end
+PlaceAction = function(slot) local old = ACTIONS[slot]; ACTIONS[slot] = cursor; cursor = old end
+local changed = NS.Bars.Setup()
+assert(changed >= 3, "bars arranged: " .. changed)
+assert(ACTIONS[1][2] == 285 and ACTIONS[2][2] == 100, "core spells from key 1 in spellbook order: " .. tostring(ACTIONS[1][2]))
+assert(ACTIONS[3][2] == 20230 and ACTIONS[61][2] == 6673, "cooldown after core, buff on the bottom-left bar")
+local parked
+for slot = 25, 48 do if ACTIONS[slot] and ACTIONS[slot][1] == "macro" then parked = slot end end
+assert(parked, "your macro moved to a side bar, not thrown away")
+for slot, act in pairs(ACTIONS) do assert(act[2] ~= 72 and act[2] ~= 3127, "skip and passive spells not placed") end
 assert(NS.Bars.Setup() == 0, "second click changes nothing")
+assert(NS.Bars.CanUndo(), "undo is offered")
+NS.Bars.Undo()
+assert(ACTIONS[1][2] == 100 and ACTIONS[2][1] == "macro" and not ACTIONS[61], "undo puts the bars back")
+NS.Bars.Reset()
+assert(ACTIONS[1][2] == 285 and ACTIONS[61][2] == 6673, "reset rebuilds the layout")
 InCombatLockdown = function() return true end
-assert(NS.Bars.Setup() == 0, "never in combat")
+assert(NS.Bars.Setup() == 0 and NS.Bars.pending, "never in combat: waits for the fight to end")
 InCombatLockdown = function() return false end
 -- WoW: Forever's trainer gives name, category (no rank): known spells must not count
 local fakeRec = { level = 35, training = { level = 35, services = {
@@ -1115,4 +1126,40 @@ do
         print("guide had nothing to do: resume tab not checked")
     end
     print("1.2 CHECK PASSED")
+end
+
+-- 1.3: bag marks, junk, auto-equip, consumables bar
+do
+    InCombatLockdown = function() return false end
+    ITEMS[7777] = { "Broken Fang", 15, 12, 0 }
+    local realInfo = C_Container.GetContainerItemInfo
+    C_Container.GetContainerItemInfo = function(b, sl)
+        if b == 0 and sl == 4 then return { itemID = 7777, stackCount = 3 } end
+        return realInfo(b, sl)
+    end
+    local junk, total = NS.Bags.Junk()
+    local names = {}
+    for _, j in ipairs(junk) do names[#names + 1] = j.itemID end
+    assert(#junk >= 1 and junk[1].itemID == 7777 and total >= 36, "grey item is junk: " .. table.concat(names, ","))
+    assert(not NS.Bags.IsJunk(6948, 0, 3), "hearthstone never junk")
+    assert(not NS.Bags.IsJunk(118, 0, 5), "potions are kept")
+    local btn = NewWidget()
+    NS.Bags.MarkButton(btn, 0, 4)
+    assert(btn.cwMark and btn.cwMark.junk._shown, "coin mark on junk")
+    MerchantFrame = NewWidget()
+    local soldNow = {}
+    C_Container.UseContainerItem = function(b, sl) soldNow[#soldNow + 1] = sl end
+    ev(frames[1], "MERCHANT_SHOW")
+    assert(NS.Bags.sellButton, "sell junk button at the vendor")
+    NS.Bags.sellButton._scripts.OnClick(NS.Bags.sellButton)
+    assert(soldNow[1] == 4, "one click sells the junk")
+    NS.Bags.CheckUpgrades()
+    NS.Gear.BestKnown()
+    local realInstant = C_Item.GetItemInfoInstant
+    C_Item.GetItemInfoInstant = function(id) if id == 118 then return 118, "", "", "", 134400, 0, 1 end return realInstant(id) end
+    local cons = NS.Bars.Consumables()
+    C_Item.GetItemInfoInstant = realInstant
+    assert(cons[1] and cons[1].id == 118 and cons[1].use == "health", "healing potion for the consumables bar")
+    C_Container.GetContainerItemInfo = realInfo
+    print("1.3 CHECK PASSED")
 end

@@ -226,6 +226,9 @@ local DEFAULTS = {
         levelCard = true,    -- the "Level N!" card with what's new
         trainAllButton = true, -- "Train all" on the class trainer window
         trainerAdvice = true,  -- Train / Later / Skip list beside the class trainer
+        autoBars = true,       -- rearrange the bars when you learn a spell
+        autoEquip = true,      -- put on upgrades as they reach your bags
+        bagMarks = true,       -- junk and upgrade marks on bag icons
         feedbackMinutes = 30,  -- feedback pop-up every N minutes; 0 = off
         tooltip = true,
         professionPanel = true,
