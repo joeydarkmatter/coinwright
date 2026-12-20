@@ -79,6 +79,17 @@ make gold with your professions, shown as an old parchment scroll.
   and a rough travel time. It also pins the spot on your world map. **Visit
   all ready** walks you round every trainer that has something new for you,
   nearest first. Drag the arrow wherever you like; the X stops it.
+- **Step-by-step guide.** At the top of the Travels tab, Coinwright writes a plan
+  for the character you're on: train what's ready, sell what's worth selling,
+  farm the best zone for your gathering skill (on your side, and safe for your
+  level), and craft the cheapest skill-up recipe. Every step says what to do,
+  why, and how. Press **Start the guide** (or type `/coinwright guide`) and just
+  follow the arrow. On farming steps it walks you round the best patches, and
+  it moves on by itself when a step is done. **Skip** skips a step for an hour.
+- **Learns from you, no setup.** Every herb, vein or beast you gather is saved
+  as a patch, so your farming loops get better each trip. He times how many
+  nodes an hour you get in each zone and sends you to the zone that works best
+  for you. He also counts how many skill points each craft really gives.
 - **Gets better as you play.** Every trainer and trade supplies vendor you talk
   to is remembered for all your characters. If you have the free **QuestieDB**
   addon installed, Coinwright reads exact NPC and herb or ore spots from it.
@@ -130,6 +141,8 @@ Coming in the last chapter (V): help posting auctions.
 | `/coinwright goals` | Open the Goals page |
 | `/coinwright goal 120 Name` | Add your own gold goal (for example `/coinwright goal 120 Robes of Arcana`) |
 | `/coinwright travel` | Open the Travels page |
+| `/coinwright guide` | Start or stop the step-by-step guide |
+| `/coinwright skip` | Skip the guide's current step |
 | `/coinwright stop` | Stop the travel arrow |
 | `/coinwright scan` | At the Auction House: scan all prices |
 | `/coinwright tooltip` | Turn tooltip prices on or off |
@@ -186,6 +199,10 @@ Selling rules:
 18. Talk to a trainer, then reopen the Travels tab. That row should now say
     "you've been here".
 
+19. Press **Start the guide** on the Travels tab. Follow the arrow through a
+    step or two. A farming step should move the arrow from patch to patch, and
+    the plan should move on by itself once you train or skill up.
+
 If something looks wrong, type `/coinwright refresh` and see what it prints in chat.
 If you get a red Lua error, copy the text of the error and share it.
 
@@ -235,7 +252,9 @@ Coinwright/                The addon folder (this goes into AddOns)
   Goals/Goals.lua          Goal list, alts' gold, the fastest road, cheers and pop-ups
   Data/Places.lua          Cities, riding trainers, farming zones by skill (hand-written)
   Travel/Places.lua        Finds spots: places you've been, QuestieDB, or Data/Places.lua
-  Travel/Navigator.lua     The travel arrow, routes and the map pin
+  Travel/Navigator.lua     The travel arrow, routes, farming loops, the map pin
+  Travel/Guide.lua         The step-by-step plan: what, why, how, and when it's done
+  Travel/Learn.lua         Learns gathering patches, nodes per hour, points per craft
   UI/Theme.lua             Colours, fonts, scroll widgets
   UI/Widgets.lua           Leather button, item rows
   UI/Tooltip.lua           Item tooltip lines

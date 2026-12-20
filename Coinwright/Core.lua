@@ -18,6 +18,8 @@
     "GOALS_CHANGED"       a gold goal was added, removed, starred or finished
     "PLACES_UPDATED"      a trainer or vendor spot was learned
     "TRAVEL_CHANGED"      the travel arrow started, moved on or stopped
+    "GUIDE_CHANGED"       the guide started, stopped or moved to another step
+    "LEARNED"             (what, ...) Coinwright learned a gathering spot or a craft's skill gain
 ]]
 
 local ADDON_NAME, ns = ...

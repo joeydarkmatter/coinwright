@@ -148,4 +148,15 @@ ns.VoiceLines = {
     travelStop = {
         { "Fair enough. I'll put the map away.", "travelStop_1" },
     },
+    guideStart = {
+        { "Right, I've a plan for ye! Just follow the arrow and do as I say.", "guideStart_1" },
+        { "Leave the thinkin' tae me, lad. Off we go!", "guideStart_2" },
+    },
+    guideStepDone = {
+        { "That's that done! On tae the next.", "guideStepDone_1" },
+        { "Well done, lad! Here's what's next.", "guideStepDone_2" },
+    },
+    guideNothing = {
+        { "Nothin' left tae do for now. Go and have an ale, ye've earned it!", "guideNothing_1" },
+    },
 }

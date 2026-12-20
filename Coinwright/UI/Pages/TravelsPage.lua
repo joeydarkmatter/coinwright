@@ -117,6 +117,14 @@ end
 
 function page:Build(content, width)
     self.width = width
+    self.planHeading = T.Heading(content, "Coinwright's Plan for You", width)
+    self.guideButton = SmallButton(content, "Start the guide", 140, function()
+        if ns.Guide.IsRunning() then ns.Guide.Stop() else ns.Guide.Start() end
+    end)
+    self.planIntro = T.Text(content, 11, "body", C.inkSoft)
+    self.planIntro:SetWidth(width - 16)
+    self.stepTexts = {}
+    self.otherHeading = T.Heading(content, "Or Go Somewhere Yourself", width)
     self.dwarfLine = T.Text(content, 13, "title", C.highlight)
     self.dwarfLine:SetWidth(width - 16)
     self.status = T.Text(content, 12, "body", C.ink)
@@ -180,6 +188,42 @@ function page:Refresh(content, width)
     else
         self.dwarfLine:Hide()
     end
+
+    -- The plan
+    Place(self.planHeading, y, 4)
+    self.guideButton:ClearAllPoints()
+    self.guideButton:SetPoint("TOPRIGHT", content, "TOPRIGHT", -4, y + 2)
+    self.guideButton.label:SetText(ns.Guide.IsRunning() and "Stop the guide" or "Start the guide")
+    y = y - 30
+    local plan = ns.Guide.BuildPlan()
+    local patches, zones = ns.Learn.Summary()
+    Place(self.planIntro, y)
+    self.planIntro:SetText(#plan == 0
+        and "Nothing to do right now: your skills are trained, your bags are sorted. Check back after you level up."
+        or string.format("Press Start and just follow the arrow: I'll tell ye what to do at each stop and move on by myself when it's done. I learn as you play%s.",
+            patches > 0 and string.format(" (I know %d gathering patches in %d zone%s from your trips so far)", patches, zones, zones == 1 and "" or "s") or ""))
+    y = y - self.planIntro:GetStringHeight() - 8
+    for _, fs in ipairs(self.stepTexts) do fs:Hide() end
+    for i, step in ipairs(plan) do
+        local fs = self.stepTexts[i]
+        if not fs then
+            fs = T.Text(content, 12, "body", C.ink)
+            fs:SetWidth(width - 24)
+            fs:SetSpacing(2)
+            self.stepTexts[i] = fs
+        end
+        local current = ns.Guide.IsRunning() and ns.Guide.step and ns.Guide.step.id == step.id
+        local progress = step.progress and step.progress() or ""
+        fs:SetText(string.format("%s|cff9e6b0d%d. %s|r%s\n%s\n|cff6b4a25Why:|r %s\n|cff6b4a25How:|r %s",
+            current and "|cff2a6619>> |r" or "", i, step.title, progress ~= "" and ("  (" .. progress .. ")") or "",
+            step.what, step.why or "", step.how or ""))
+        Place(fs, y, 12)
+        fs:Show()
+        y = y - fs:GetStringHeight() - 10
+    end
+    y = y - 6
+    Place(self.otherHeading, y, 4)
+    y = y - 30
 
     Place(self.status, y)
     if Nav.IsGuiding() then
@@ -272,7 +316,7 @@ local function QueueRefresh()
         if ns.Journal.currentPage == "travels" then ns.Journal.Refresh() end
     end)
 end
-for _, message in ipairs({ "TRAVEL_CHANGED", "PLACES_UPDATED", "CHARACTER_UPDATED" }) do
+for _, message in ipairs({ "TRAVEL_CHANGED", "PLACES_UPDATED", "CHARACTER_UPDATED", "GUIDE_CHANGED", "LEARNED" }) do
     ns.On(message, QueueRefresh)
 end
 ns.RegisterEvent("ZONE_CHANGED_NEW_AREA", QueueRefresh)

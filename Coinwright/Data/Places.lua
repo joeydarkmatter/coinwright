@@ -124,3 +124,32 @@ P.farming = {
         { min = 225, max = 300, nodes = { "Open sea and pools" }, zones = { 1446, 1444, 1447 } },
     },
 }
+
+-- Monster levels in each zone, so the guide never sends a level 12
+-- character into a level 40 zone.
+P.levels = {
+    [1411] = { 1, 10 }, [1412] = { 1, 10 }, [1413] = { 10, 25 }, [1416] = { 30, 40 }, [1417] = { 30, 40 },
+    [1418] = { 35, 45 }, [1419] = { 45, 55 }, [1420] = { 1, 10 }, [1421] = { 10, 20 }, [1422] = { 51, 58 },
+    [1423] = { 53, 60 }, [1424] = { 20, 30 }, [1425] = { 40, 50 }, [1426] = { 1, 10 }, [1427] = { 43, 50 },
+    [1428] = { 50, 58 }, [1429] = { 1, 10 }, [1431] = { 18, 30 }, [1432] = { 10, 20 }, [1433] = { 15, 25 },
+    [1434] = { 30, 45 }, [1435] = { 35, 45 }, [1436] = { 10, 20 }, [1437] = { 20, 30 }, [1438] = { 1, 10 },
+    [1439] = { 10, 20 }, [1440] = { 18, 30 }, [1441] = { 25, 35 }, [1442] = { 15, 27 }, [1443] = { 30, 40 },
+    [1444] = { 40, 50 }, [1445] = { 35, 45 }, [1446] = { 40, 50 }, [1447] = { 45, 55 }, [1448] = { 48, 55 },
+    [1449] = { 48, 55 }, [1451] = { 55, 60 }, [1452] = { 55, 60 },
+}
+
+-- The spells the game casts when you gather, to learn where nodes are.
+P.gatherSpells = {
+    [2366] = "Herbalism", [2368] = "Herbalism", [3570] = "Herbalism", [11993] = "Herbalism",
+    [2575] = "Mining", [2576] = "Mining", [3564] = "Mining", [10248] = "Mining",
+    [8613] = "Skinning", [8617] = "Skinning", [8618] = "Skinning", [10768] = "Skinning",
+}
+P.gatherSpellNames = { ["Herb Gathering"] = "Herbalism", ["Mining"] = "Mining", ["Skinning"] = "Skinning" }
+
+-- What to tell the player about each kind of farming.
+P.strategy = {
+    Mining = "Turn on Find Minerals (in your spellbook) so ore shows on the minimap. Follow the arrow from patch to patch and mine every vein you pass, even ones that no longer give skill. Keep a Mining Pick in your bags.",
+    Herbalism = "Turn on Find Herbs (in your spellbook) so herbs show on the minimap. Follow the arrow from patch to patch and pick every herb you pass. Herbs hug hillsides, riverbanks and tree lines.",
+    Skinning = "Kill the beasts along the loop and skin every one, even the grey ones that give no loot. Keep a Skinning Knife in your bags. Pull one beast at a time.",
+    Fishing = "Equip your fishing pole, find open water near the arrow and fish until the next skill point. Fishing is slow at first; a Shiny Bauble lure helps.",
+}

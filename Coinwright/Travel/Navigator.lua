@@ -70,7 +70,7 @@ end
 
 local function Create()
     local f = CreateFrame("Frame", "CoinwrightArrow", UIParent)
-    f:SetSize(210, 132)
+    f:SetSize(250, 132)
     f:SetFrameStrata("MEDIUM")
     f:SetClampedToScreen(true)
     f:SetMovable(true)
@@ -82,17 +82,7 @@ local function Create()
     if pos then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) else f:SetPoint("TOP", 0, -140) end
     f:Hide()
 
-    local shade = f:CreateTexture(nil, "BACKGROUND", nil, -8)
-    shade:SetTexture(T.media .. "Shadow")
-    shade:SetPoint("TOPLEFT", -14, 12)
-    shade:SetPoint("BOTTOMRIGHT", 14, -16)
-    local base = f:CreateTexture(nil, "BACKGROUND", nil, -7)
-    base:SetAllPoints()
-    base:SetColorTexture(unpack(C.parchment))
-    local paper = f:CreateTexture(nil, "BACKGROUND", nil, -6)
-    paper:SetAllPoints()
-    paper:SetTexture(T.media .. "Parchment")
-    paper:SetTexCoord(0.1, 0.5, 0.1, 0.35)
+    -- No backdrop: just the arrow and its words floating over the world.
 
     f.ring = f:CreateTexture(nil, "ARTWORK", nil, 1)
     f.ring:SetTexture(T.media .. "Ring")
@@ -102,28 +92,70 @@ local function Create()
     f.arrow:SetTexture(T.media .. "Arrow")
     f.arrow:SetSize(56, 56)
     f.arrow:SetPoint("CENTER", f.ring, "CENTER")
-    f.north = T.Text(f, 10, "title", C.inkSoft)
+    f.north = T.Text(f, 11, "title", { 1, 0.85, 0.4 })
     f.north:SetPoint("BOTTOM", f.ring, "TOP", 0, -10)
     f.north:SetText("N")
     f.north:Hide()
 
-    f.title = T.Text(f, 13, "title", C.ink)
+    f.title = T.Text(f, 14, "title", { 1, 0.85, 0.4 })
     f.title:SetPoint("TOP", f.ring, "BOTTOM", 0, 0)
-    f.title:SetWidth(196)
+    f.title:SetWidth(240)
     f.title:SetJustifyH("CENTER")
     f.title:SetWordWrap(false)
-    f.info = T.Text(f, 11, "body", C.inkSoft)
+    f.info = T.Text(f, 12, "body", { 1, 1, 1 })
     f.info:SetPoint("TOP", f.title, "BOTTOM", 0, -2)
-    f.info:SetWidth(196)
+    f.info:SetWidth(240)
     f.info:SetJustifyH("CENTER")
     f.info:SetSpacing(2)
+    -- the guide's current step, on a soft dark strip
+    f.stepBg = f:CreateTexture(nil, "BACKGROUND")
+    f.stepBg:SetColorTexture(0, 0, 0, 0.45)
+    f.stepText = T.Text(f, 12, "body", { 1, 1, 1 })
+    f.stepText:SetPoint("TOP", f.info, "BOTTOM", 0, -10)
+    f.stepText:SetWidth(232)
+    f.stepText:SetJustifyH("CENTER")
+    f.stepText:SetSpacing(2)
+    f.stepBg:SetPoint("TOPLEFT", f.stepText, "TOPLEFT", -6, 5)
+    f.stepBg:SetPoint("BOTTOMRIGHT", f.stepText, "BOTTOMRIGHT", 6, -32)
+    local function Small(text, onClick)
+        local b = ns.Widgets.Button(f, text, 76, onClick)
+        b:SetHeight(20)
+        b.label:SetFont(T.fonts.title, 11, "")
+        return b
+    end
+    f.skip = Small("Skip", function() ns.Guide.Skip() end)
+    f.skip:SetPoint("TOPRIGHT", f.stepText, "BOTTOM", -4, -6)
+    f.plan = Small("The plan", function() ns.Journal.Open("travels") end)
+    f.plan:SetPoint("TOPLEFT", f.stepText, "BOTTOM", 4, -6)
+
+    -- dark outlines so the words read on snow, sand or night skies alike
+    for _, fs in ipairs({ f.north, f.title, f.info, f.stepText }) do
+        local font, size = fs:GetFont()
+        fs:SetFont(font or T.fonts.body, size or 12, "OUTLINE")
+        fs:SetShadowOffset(1, -1)
+        fs:SetShadowColor(0, 0, 0, 0.9)
+    end
 
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     close:SetSize(24, 24)
     close:SetPoint("TOPRIGHT", 2, 2)
-    close:SetScript("OnClick", function() Nav.Stop(true) end)
+    close:SetScript("OnClick", function()
+        if ns.Guide.IsRunning() then ns.Guide.Stop(); ns.Dwarf.Say("travelStop", true) else Nav.Stop(true) end
+    end)
 
     f:SetScript("OnEnter", function(self)
+        local step = Nav.guideStep
+        if step then
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+            GameTooltip:AddLine(step.title, 1, 0.82, 0.3)
+            GameTooltip:AddLine(step.what, 1, 1, 1, true)
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine("Why: " .. (step.why or ""), 0.9, 0.9, 0.9, true)
+            GameTooltip:AddLine("How: " .. (step.how or ""), 0.9, 0.9, 0.9, true)
+            GameTooltip:AddLine("Drag to move. The X stops the guide.", 0.6, 0.6, 0.6)
+            GameTooltip:Show()
+            return
+        end
         if not Nav.dest then return end
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:AddLine(Nav.dest.title or Nav.dest.name or "", 1, 0.82, 0.3)
@@ -174,9 +206,32 @@ end
 ---------------------------------------------------------------------------
 -- Guiding
 ---------------------------------------------------------------------------
+-- The guide's step text and the frame's height.
+function Nav.Layout()
+    local f, step = Nav.frame, Nav.guideStep
+    if not f then return end
+    local show = step ~= nil
+    for _, w in ipairs({ f.stepBg, f.stepText, f.skip, f.plan }) do w:SetShown(show) end
+    if show then
+        local progress = step.progress and step.progress() or ""
+        f.stepText:SetText(step.what .. (progress ~= "" and ("\n|cffffd966" .. progress .. "|r") or ""))
+        f:SetHeight(132 + f.stepText:GetStringHeight() + 44)
+    else
+        f:SetHeight(132)
+    end
+end
+
 function Nav.Update()
     local f, dest = Nav.frame, Nav.dest
-    if not f or not dest then return end
+    if not f then return end
+    if not dest then
+        f.arrow:Hide()
+        f.ring:SetAlpha(0.5)
+        f.north:Hide()
+        f.info:SetText(Nav.guideStep and "No travel needed for this step." or "")
+        return
+    end
+    f.ring:SetAlpha(1)
     local yards, same, bearing, cont = Places.Measure(dest)
     if same == false then
         f.arrow:Hide()
@@ -210,13 +265,35 @@ function Nav.Update()
     end
     local close = yards < 60
     f.arrow:SetVertexColor(close and 0.75 or 1, 1, close and 0.6 or 1)
-    f.info:SetText(string.format("%s, %s\n%s", YardsText(yards), where, TimeText(yards)))
+    local label = Nav.guideStep and (dest.title or dest.name) or nil
+    f.info:SetText(string.format("%s, %s\n%s%s", YardsText(yards), where, TimeText(yards), label and ("  ·  " .. label) or ""))
 
-    if yards <= ARRIVE_YARDS then Nav.Arrive() end
+    local radius = Nav.loop and 30 or ARRIVE_YARDS
+    if Nav.arrived then
+        if yards > radius + 30 then Nav.arrived = false end -- wandered off again
+        f.info:SetText("You're here!" .. (label and ("  ·  " .. label) or ""))
+        f.arrow:Hide()
+    elseif yards <= radius then
+        Nav.Arrive()
+    end
 end
 
 function Nav.Arrive()
     local dest = Nav.dest
+    if Nav.loop then
+        -- farming loop: on to the next patch, round and round
+        Nav.loopIndex = Nav.loopIndex % #Nav.loop + 1
+        PlaySound(SOUNDKIT and SOUNDKIT.IG_QUEST_LIST_SELECT or 856)
+        Nav.Go(Nav.loop[Nav.loopIndex], true)
+        return
+    end
+    if Nav.guideStep then
+        -- at a trainer or the Auction House: stay until the step is done
+        Nav.arrived = true
+        ns.Dwarf.Print("travelArrived", true)
+        if dest and dest.note and dest.source == "guess" then ns.Print(dest.note) end
+        return
+    end
     ns.Dwarf.Print("travelArrived", true)
     if dest and dest.note and dest.source == "guess" then ns.Print(dest.note) end
     PlaySound(SOUNDKIT and SOUNDKIT.UI_QUEST_ROLLING_FORWARD_01 or 8959)
@@ -229,16 +306,19 @@ function Nav.Arrive()
     end
 end
 
-function Nav.Go(place)
+function Nav.Go(place, keepLoop)
     Nav.frame = Nav.frame or Create()
+    if not keepLoop then Nav.loop = nil end
     Nav.dest = place
     Nav.toldFar = false
+    Nav.arrived = false
     ClearPin()
     SetPin(place)
     local label = place.title or place.name or "?"
     if place.title and place.name and place.title ~= place.name then label = place.name .. ", " .. place.title end
-    Nav.frame.title:SetText(label)
+    Nav.frame.title:SetText(Nav.guideStep and Nav.guideStep.title or label)
     Nav.frame:Show()
+    Nav.Layout()
     Settings().dest = { map = place.map, x = place.x, y = place.y, name = place.name, title = place.title, note = place.note }
     Nav.Update()
     ns.Fire("TRAVEL_CHANGED")
@@ -246,6 +326,7 @@ end
 
 function Nav.Start(place)
     if not place or not place.map then return end
+    if Nav.guideStep then ns.Guide.Stop() end
     Nav.route = {}
     ns.Dwarf.Say("travelStart", true)
     Nav.Go(place)
@@ -256,6 +337,7 @@ function Nav.StartRoute(places)
     local left = {}
     for _, p in ipairs(places) do if p and p.map then left[#left + 1] = p end end
     if #left == 0 then return end
+    if Nav.guideStep then ns.Guide.Stop() end
     local ordered = {}
     local _, px, py = Places.PlayerPos()
     local pmap = Places.PlayerPos()
@@ -279,8 +361,34 @@ function Nav.StartRoute(places)
     Nav.Go(first)
 end
 
+-- A farming loop: start at the nearest patch and keep going round.
+function Nav.StartLoop(points)
+    if not points or #points == 0 then return end
+    Nav.route = {}
+    local best, bestD = 1, math.huge
+    for i, p in ipairs(points) do
+        local d = Places.Measure(p)
+        if d and d < bestD then best, bestD = i, d end
+    end
+    Nav.loop, Nav.loopIndex = points, best
+    Nav.Go(points[best], true)
+end
+
+-- A guide step with nowhere to go (craft from your bags, open a window).
+function Nav.ShowStepOnly()
+    Nav.frame = Nav.frame or Create()
+    Nav.loop, Nav.dest, Nav.route = nil, nil, {}
+    ClearPin()
+    Nav.frame.title:SetText(Nav.guideStep and Nav.guideStep.title or "")
+    Nav.frame:Show()
+    Nav.Layout()
+    Nav.Update()
+end
+
 function Nav.Stop(byHand)
     Nav.dest = nil
+    Nav.loop = nil
+    Nav.arrived = false
     Nav.route = {}
     ClearPin()
     if Nav.frame then Nav.frame:Hide() end
@@ -291,8 +399,13 @@ end
 
 function Nav.IsGuiding() return Nav.dest ~= nil end
 
--- Pick up where you left off after a reload or relog.
+-- Pick up where you left off after a reload or relog (the guide resumes itself).
 ns.On("PLAYER_READY", function()
     local d = ns.db and Settings().dest
-    if d and d.map then C_Timer.After(3, function() Nav.Go(d) end) end
+    local guiding = ns.db and ns.db.settings.guide and ns.db.settings.guide.running
+    if d and d.map and not guiding then C_Timer.After(3, function() Nav.Go(d) end) end
 end)
+
+-- Keep the step's progress line fresh.
+ns.On("GUIDE_CHANGED", function() if Nav.frame and Nav.frame:IsShown() then Nav.Layout() end end)
+ns.On("CHARACTER_UPDATED", function() if Nav.guideStep and Nav.frame then Nav.Layout() end end)

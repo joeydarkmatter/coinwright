@@ -96,6 +96,7 @@ function Places.KindFromTitle(title, isTrainer)
     if not title or title == "" then return nil end
     local t = title:lower()
     if t:find("trade suppl") or t:find("trade good") then return "supplies" end
+    if t:find("auctioneer") then return "auction" end
     if not isTrainer and not t:find("trainer") and not t:find("instructor") then return nil end
     if t:find("riding") or t:find("instructor") or t:find("kennel") or t:find("pilot") or t:find("mount") then
         return "riding"
@@ -164,6 +165,10 @@ ns.RegisterEvent("TRAINER_SHOW", function()
     if kind then Places.Learn(kind, name, title) end
     local rec = ns.Character.GetCurrent()
     if rec and kind and kind:find("^class:") then rec.classTrainedAt = rec.level end
+end)
+
+ns.On("AH_OPENED", function()
+    Places.Learn("auction", UnitName("npc") or "Auctioneer", "Auctioneer")
 end)
 
 ns.RegisterEvent("MERCHANT_SHOW", function()
@@ -247,7 +252,7 @@ function Places.IndexQuestie()
                 npcFlags = okF and npcFlags or 0
                 local isTrainer = band(npcFlags, TRAINER) ~= 0
                 local kind = Places.KindFromTitle(title, isTrainer)
-                if kind and (isTrainer or (kind == "supplies" and band(npcFlags, VENDOR) ~= 0)) then
+                if kind and (isTrainer or kind == "auction" or (kind == "supplies" and band(npcFlags, VENDOR) ~= 0)) then
                     local v = lib.Npc.GetAll(id, { "name", "friendlyToFaction", "spawns" })
                     if v then
                         local list = questie.kinds[kind] or {}
@@ -357,10 +362,15 @@ function Places.Find(kind, rec)
         return home and CityGuess(home, "riding trainer")
     elseif kindName == "supplies" then
         return home and CityGuess(home, "trade supplies vendor")
+    elseif kindName == "auction" then
+        return home and CityGuess(home, "Auction House")
     end
 end
 
 -- The best farming spot for a gathering profession at this skill.
+-- Safe zones (monsters no more than 3 levels above you) come first; among
+-- them, the zone where YOU gathered fastest wins once Coinwright has seen
+-- ten minutes of farming there, otherwise the nearest one.
 -- Returns place, tier ({min, max, nodes, zones}).
 function Places.FarmSpot(prof, rank, rec)
     rec = rec or ns.Character.GetCurrent() or {}
@@ -371,15 +381,28 @@ function Places.FarmSpot(prof, rank, rec)
         if (rank or 0) < t.max then tier = t break end
     end
     local enemy = Enemy(rec.faction)
-    local options = {}
+    local level = rec.level or 1
+    local safe, risky = {}, {}
     for _, map in ipairs(tier.zones) do
         local info = Data.maps[map]
         if not info or info.side ~= enemy then
-            options[#options + 1] = { map = map, x = 0.5, y = 0.5, name = Places.MapName(map), source = "guess",
-                note = "Ride a loop around the zone and watch your minimap." }
+            local lv = Data.levels[map]
+            local place = { map = map, x = 0.5, y = 0.5, name = Places.MapName(map), source = "guess",
+                levels = lv, note = "Ride a loop around the zone and watch your minimap." }
+            if not lv or lv[1] <= level + 3 then safe[#safe + 1] = place else risky[#risky + 1] = place end
         end
     end
-    local best = Nearest(options, rec.faction)
+    local pool = #safe > 0 and safe or risky
+    local best, bestRate
+    for _, p in ipairs(pool) do
+        local rate = ns.Learn and ns.Learn.Rate(prof, p.map)
+        if rate and (not bestRate or rate > bestRate) then best, bestRate = p, rate end
+    end
+    if not best then best = Nearest(pool, rec.faction) end
+    if best then
+        best.danger = #safe == 0
+        best.rate = bestRate
+    end
     return best, tier
 end
 

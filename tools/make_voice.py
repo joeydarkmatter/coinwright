@@ -154,6 +154,15 @@ LINES = {
     ],
     "travelFar": ["That's across the sea, lad. Find yerself a boat or a zeppelin."],
     "travelStop": ["Fair enough. I'll put the map away."],
+    "guideStart": [
+        "Right, I've a plan for ye! Just follow the arrow and do as I say.",
+        "Leave the thinkin' tae me, lad. Off we go!",
+    ],
+    "guideStepDone": [
+        "That's that done! On tae the next.",
+        "Well done, lad! Here's what's next.",
+    ],
+    "guideNothing": ["Nothin' left tae do for now. Go and have an ale, ye've earned it!"],
 }
 
 

@@ -36,7 +36,7 @@ end
 UIParent, Minimap, GameTooltip = NewWidget(), NewWidget(), NewWidget()
 UISpecialFrames, SlashCmdList = {}, {}
 C_Timer = { After = function(d, fn) if d < 60 then fn() end end }
-C_AddOns = { GetAddOnMetadata = function() return "0.7.0" end,
+C_AddOns = { GetAddOnMetadata = function() return "0.7.1" end,
     GetNumAddOns = function() return 2 end,
     GetAddOnInfo = function(i) return ({ "Coinwright", "Details" })[i], "x" end,
     IsAddOnLoaded = function() return true end }
@@ -450,6 +450,49 @@ SlashCmdList.COINWRIGHT("travel")
 Nav.Start(alch)
 SlashCmdList.COINWRIGHT("stop")
 assert(not Nav.IsGuiding(), "stop command")
+-- the guide
+local Guide = NS.Guide
+local plan = Guide.BuildPlan()
+for i, st in ipairs(plan) do print("plan " .. i .. ":", st.kind, st.title, "|", st.what) end
+assert(plan[1].kind == "train" and plan[1].id == "train:Cooking", "training comes first (cooking is capped)")
+local kinds = {}
+for _, st in ipairs(plan) do kinds[st.kind] = st end
+assert(kinds.gather and kinds.gather.map == 1413 and #kinds.gather.loop >= 3, "herbalism loop in the Barrens")
+assert(kinds.craft and kinds.craft.title:find("Minor"), "alchemy skill-up craft")
+PLAYER_MAP, PLAYER_X, PLAYER_Y = 1454, 0.5, 0.5
+assert(Guide.Start(), "guide started")
+assert(Nav.guideStep.id == "train:Cooking" and Nav.dest, "arrow follows the first step")
+assert(f.stepText:GetText():find("Cooking trainer"), "step text on the arrow")
+-- arriving at the trainer keeps the step until you've trained
+PLAYER_MAP, PLAYER_X, PLAYER_Y = Nav.dest.map, Nav.dest.x, Nav.dest.y
+Nav.Update()
+assert(Nav.arrived and f:IsShown(), "waits at the trainer")
+profs[5][4] = 150 -- trained Journeyman Cooking
+NS.Character.Scan()
+Guide.Check()
+assert(Guide.step.kind == "gather" and Nav.loop, "moved on to gathering: " .. tostring(Guide.step.kind))
+-- arriving at a patch moves to the next
+local first = Nav.loopIndex
+local pt = Nav.loop[first]
+PLAYER_MAP, PLAYER_X, PLAYER_Y = pt.map, pt.x, pt.y
+Nav.Update()
+assert(Nav.loopIndex ~= first, "next patch")
+-- learning where you gather
+ev(frames[1], "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 2366)
+ev(frames[1], "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 2366)
+local spots = NS.Learn.Spots("Herbalism", pt.map)
+assert(#spots == 1 and spots[1][3] == 2, "learned one herb patch, gathered twice")
+local loop2 = Guide.FarmLoop("Herbalism", pt.map, kinds.gather and NS.PlaceData.farming.Herbalism[2])
+print("loop source after learning:", loop2[1].source, #loop2)
+-- crafting teaches points per craft
+ev(frames[1], "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 100)
+assert(CoinwrightDB.learn.crafts[100].c == 1, "craft counted")
+Guide.Skip()
+assert(Guide.step.kind == "craft", "skipped to crafting: " .. Guide.step.kind)
+print("craft step:", Guide.step.what, "|", Guide.step.how)
+NS.Journal.Open("travels")
+SlashCmdList.COINWRIGHT("guide")
+assert(not Guide.IsRunning() and not f:IsShown(), "guide stopped")
 SlashCmdList.COINWRIGHT("forget Kin")
 assert(not CoinwrightDB.goals["Kin-Forever"], "goals forgotten with character")
 print("SMOKE TEST PASSED")
