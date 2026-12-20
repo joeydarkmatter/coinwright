@@ -274,6 +274,7 @@ function Quests.XP(q, level)
         local L = q.level or 1
         base = math.floor((L <= 10 and 30 * L + 60) or (L <= 30 and 55 * L - 100) or (L <= 50 and 80 * L - 600) or (100 * L - 1500))
         if q.dungeon then base = base * 2 end -- Forever doubled dungeon quest XP
+        base = base * 0.6 -- not measured: don't let a guess outweigh real numbers
     end
     local over = (level or 1) - (q.level or 1)
     local factor = over <= 5 and 1 or over == 6 and 0.8 or over == 7 and 0.6 or over == 8 and 0.4 or over == 9 and 0.2 or 0.1
@@ -402,6 +403,8 @@ function Quests.Objectives(q)
         local entry = { kind = "collect", text = it[2], name = okN and itemName or nil, spots = {}, item = itemId, npcs = {} }
         local okD, drops = pcall(lib.Item.npcDrops, itemId)
         local elite, minL, maxL = false, nil, nil
+        -- dropped by a crowd of different monsters: a random world drop, not a quest target
+        if okD and type(drops) == "table" and #drops > 15 then entry.worldDrop = true end
         for n, npcId in ipairs(okD and drops or {}) do
             if n > 8 then break end
             local name, rank, lo, hi, spots = NpcInfo(lib, npcId)
@@ -445,6 +448,29 @@ function Quests.Objectives(q)
         if o.maxLevel then q.mobLevel = math.max(q.mobLevel or 0, o.maxLevel) end
     end
     return list
+end
+
+-- Can the route lead you through it? Every objective needs a place to go
+-- (Forever's library "bring a book you found" quests have none), and a quest
+-- with no objectives must be a delivery to someone else, not a donation box.
+function Quests.Locatable(q, rec)
+    if q.locatable ~= nil then return q.locatable end
+    local objs = Quests.Objectives(q)
+    local ok = true
+    if #objs == 0 then
+        local givers = {}
+        for _, id in ipairs(q.startedBy and q.startedBy[1] or {}) do givers[id] = true end
+        local other = false
+        for _, id in ipairs(q.finishedBy and q.finishedBy[1] or {}) do if not givers[id] then other = true end end
+        for _ in ipairs(q.finishedBy and q.finishedBy[2] or {}) do other = true end
+        ok = other
+    else
+        for _, o in ipairs(objs) do
+            if not o.spots or #o.spots == 0 or o.worldDrop then ok = false break end
+        end
+    end
+    q.locatable = ok
+    return ok
 end
 
 -- The middle of a list of spots, on their most common map; and how

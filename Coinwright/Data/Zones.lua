@@ -71,6 +71,9 @@ Z.zones = {
     ["Zephras Isle"] = { 1, 12, new = true },
 }
 
+Z.cities = { ["Stormwind City"] = true, ["Ironforge"] = true, ["Darnassus"] = true, ["Orgrimmar"] = true,
+    ["Undercity"] = true, ["Thunder Bluff"] = true }
+
 -- The zones each faction's guides use, per bracket (first = most used).
 Z.path = {
     Alliance = {
@@ -94,7 +97,8 @@ Z.path = {
 -- How well a zone fits you: 1 = perfect, 0.5 = so-so, 0.2 = wrong level.
 function Z.Fit(zoneName, level, faction)
     local z = zoneName and Z.zones[zoneName]
-    if not z then return 0.8 end -- unknown zone: neither push nor punish much
+    if Z.cities[zoneName or ""] then return 0.5 end -- cities hold class and profession quests, rarely a leveling hub
+    if not z then return 0.6 end -- a zone we don't know: a small push away
     if z.side and faction and z.side ~= faction then return 0.1 end
     local fit
     if level >= z[1] and level <= z[2] then fit = 1

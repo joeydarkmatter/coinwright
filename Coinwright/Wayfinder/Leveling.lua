@@ -24,6 +24,7 @@ ns.Leveling = Lev
 
 Lev.PICKUP_RADIUS = 220    -- yards: givers this close count as "here"
 Lev.LOCAL_RADIUS = 1400    -- yards: objectives within this are worth walking to
+Lev.HUB_MAX = 10           -- quests picked up per hub trip
 Lev.lastPlan = {}
 
 local function Money(c) return ns.FormatMoney(math.floor(c or 0)) end
@@ -53,7 +54,11 @@ function Lev.Worth(q, rec, prof)
     prof = prof or Profile(rec)
     local level = rec.level or 1
     if Quests.IsGrey(q, level) then return false, "grey: almost no XP left at your level" end
-    Quests.Objectives(q)
+    local limit = level + ns.Profile.DangerLevels(rec)
+    if (q.level or 0) > limit and not q.dungeon then
+        return false, string.format("a level %d quest (your limit is %d)", q.level, limit)
+    end
+    if not Quests.Locatable(q, rec) then return false, "nowhere to go for it (Questie has no spot for an objective)" end
     if prof.mode == "solo" then
         if q.dungeon then return false, "a dungeon quest (Solo mode)" end
         if q.elite then return false, "elite monsters, made for a group (Solo mode)" end
@@ -61,7 +66,6 @@ function Lev.Worth(q, rec, prof)
     if prof.mode == "dungeons" and not q.dungeon and not q.leadsToDungeon then
         return false, "not part of a dungeon (Dungeons-only mode)"
     end
-    local limit = level + ns.Profile.DangerLevels(rec)
     if q.mobLevel and q.mobLevel > limit and not q.dungeon then
         return false, string.format("monsters up to level %d (your limit is %d)", q.mobLevel, limit)
     end
@@ -144,7 +148,7 @@ local function TravelMinutes(a, b)
     local d, same = Quests.Distance(a, b)
     if same == false then return 15 end
     if not d then return 6 end
-    return d / Speed()
+    return d / Speed() + (a.map ~= b.map and 2 or 0)
 end
 
 ---------------------------------------------------------------------------
@@ -334,6 +338,13 @@ function Lev.Hubs(rec, prof, here)
         end
     end
     for _, h in ipairs(hubs) do
+        -- a trip takes the best 10 quests of a hub, not all of them
+        table.sort(h.quests, function(a, b) return Quests.XP(a.q, level) > Quests.XP(b.q, level) end)
+        while #h.quests > Lev.HUB_MAX do
+            local e = table.remove(h.quests)
+            h.xp = h.xp - Quests.XP(e.q, level) - 8 * KillXP(level)
+            h.gold = h.gold - Lev.QuestGold(e.q)
+        end
         local n = #h.quests
         h.minutes = TravelMinutes(here, h.spot) + n * 7 * Lev.PaceRatio(rec)
         h.zone = ZoneOf(h.spot)
@@ -341,6 +352,7 @@ function Lev.Hubs(rec, prof, here)
         h.score = Lev.Score(h.xp, h.gold, h.gear, h.minutes, rec, prof) * h.fit
     end
     table.sort(hubs, function(a, b) return a.score > b.score end)
+    Lev.lastHubs = hubs
     return hubs
 end
 
@@ -578,7 +590,7 @@ function Lev.PlanNow(rec)
             end
         end
         table.sort(pickups, function(a, b) return Quests.XP(a.q, rec.level) > Quests.XP(b.q, rec.level) end)
-        while #pickups > room do table.remove(pickups) end
+        while #pickups > math.min(room, Lev.HUB_MAX) do table.remove(pickups) end
         -- the new quests' objectives join the trip
         for _, p in ipairs(pickups) do
             if not p.q.dungeon then
@@ -631,7 +643,7 @@ function Lev.PlanNow(rec)
                         hub.fit >= 1 and "This zone fits your level." or "")
                 end
                 steps[#steps + 1] = it.step
-                if n >= room then break end
+                if n >= math.min(room, Lev.HUB_MAX) then break end
             end
         end
     end

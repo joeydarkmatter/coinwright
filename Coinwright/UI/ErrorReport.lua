@@ -175,6 +175,12 @@ function Report.FeedbackText()
         local count, max = ns.Quests.LogSize()
         Add("Quest log: %d of %d", count, max)
         if ns.Leveling.why then Add("Why: %s", ns.Leveling.why) end
+        for i, h in ipairs(ns.Leveling.lastHubs or {}) do
+            if i > 5 then break end
+            local first = h.quests[1] and h.quests[1].q
+            Add("  hub %d: %s, %d quests, %d XP, %.0f min, fit %.1f, score %.2f (first: %s, level %s)", i, tostring(h.zone), #h.quests,
+                math.floor(h.xp), h.minutes or 0, h.fit or 0, h.score or 0, first and first.name or "?", first and tostring(first.level) or "?")
+        end
         local unknown = {}
         for id, name in pairs(ns.Quests.unknownSeen) do unknown[#unknown + 1] = string.format("%s (%d)", name, id) end
         if #unknown > 0 then Add("Quests Questie doesn't know: %s", table.concat(unknown, ", ")) end

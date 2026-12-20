@@ -69,9 +69,30 @@ function Gear.Info(item)
         reqLevel = reqLevel or 0, quality = quality, stats = stats }
 end
 
+-- A red "Requires ..." line on the item's tooltip (a profession, a
+-- reputation, a skill) means you can't use it. Read once per item.
+local blockedCache = {}
+function Gear.Blocked(link)
+    if not link or not (C_TooltipInfo and C_TooltipInfo.GetHyperlink) then return false end
+    local id = tonumber(link:match("item:(%d+)")) or link
+    if blockedCache[id] ~= nil then return blockedCache[id] end
+    local ok, data = pcall(C_TooltipInfo.GetHyperlink, link)
+    local blocked = false
+    for _, line in ipairs(ok and data and data.lines or {}) do
+        local text, c = line.leftText, line.leftColor
+        if type(text) == "string" and text:find("^Requires ") and not text:find("^Requires Level") then
+            local r, g = c and (c.r or c[1]), c and (c.g or c[2])
+            if r and g and r > 0.9 and g < 0.3 then blocked = text break end
+        end
+    end
+    blockedCache[id] = blocked
+    return blocked
+end
+
 -- Can this class wear or wield it (now, or at `level`)?
 function Gear.CanUse(info, rec, level)
     if not info then return false end
+    if info.link and Gear.Blocked(info.link) then return false, "requirement" end
     rec = rec or ns.Character.GetCurrent() or {}
     level = level or rec.level or 1
     if (info.reqLevel or 0) > level then return false, "level" end
@@ -148,7 +169,7 @@ end
 
 function Gear.UpgradeText(pct)
     if not pct then return nil end
-    if pct >= 1 then return "big upgrade (empty slot)" end
+    if pct >= 1 then return "fills an empty slot" end
     return string.format("%+d%%", math.floor(pct * 100 + 0.5))
 end
 
@@ -158,22 +179,32 @@ end
 Gear.WANT_PCT = 0.08 -- at least this much better to pop up
 
 local function WantedList(rec)
+    if rec.wantedRules ~= 2 then rec.wanted, rec.wantedRules = {}, 2 end -- 1.0.1 kept junk: start over
     rec.wanted = rec.wanted or {}
     return rec.wanted
 end
 
+-- The best wanted item per slot (rings and trinkets: two), best first.
 function Gear.Wanted(rec)
     rec = rec or ns.Character.GetCurrent()
     if not rec then return {} end
-    local list = {}
+    local bySlot = {}
     for id, w in pairs(WantedList(rec)) do
-        local pct = Gear.Upgrade(id, rec)
+        local pct, slot, score = Gear.Upgrade(id, rec, (rec.level or 1) + 2)
         if pct and pct >= Gear.WANT_PCT then
-            w.pct = pct
-            list[#list + 1] = w
-        else
-            if pct then rec.wanted[id] = nil end -- no longer an upgrade
+            w.pct, w.score = pct, score or w.score
+            local key = Gear.slotNames[slot or w.slotId or 0] or "?"
+            bySlot[key] = bySlot[key] or {}
+            table.insert(bySlot[key], w)
+        elseif pct then
+            rec.wanted[id] = nil -- no longer an upgrade
         end
+    end
+    local list = {}
+    for key, items in pairs(bySlot) do
+        table.sort(items, function(a, b) return (a.score or 0) > (b.score or 0) end)
+        local keep = (key == "Ring" or key == "Trinket") and 2 or 1
+        for i = 1, math.min(keep, #items) do list[#list + 1] = items[i] end
     end
     table.sort(list, function(a, b) return (a.pct or 0) > (b.pct or 0) end)
     return list
@@ -206,12 +237,14 @@ function Gear.CheckScan()
             local id = ids[n]
             local info = Gear.Info(id)
             if info then
-                local pct = Gear.Upgrade(info, rec, level + 2)
+                local pct, slot, score, old = Gear.Upgrade(info, rec, level + 2)
+                -- an empty slot only counts for gear with real stats for your spec
+                if pct and old <= 0 and score < math.max(4, level * 0.8) then pct = nil end
                 if pct and pct >= Gear.WANT_PCT then
                     local market, lowest = ns.Prices.GetAuction(id)
                     local w = WantedList(rec)[id] or {}
                     w.id, w.name, w.link, w.price, w.seen, w.pct = id, info.name, info.link, lowest or market, time(), pct
-                    w.slot = Gear.slotNames[select(2, Gear.Upgrade(info, rec, level + 2)) or 0]
+                    w.slot, w.slotId, w.score = Gear.slotNames[slot or 0], slot, score
                     w.reqLevel = info.reqLevel
                     local isNew = not WantedList(rec)[id]
                     WantedList(rec)[id] = w
@@ -232,7 +265,13 @@ function Gear.CheckScan()
             C_Timer.After(0.1, function() ns.Try("wanted gear", Step) end)
         else
             checking = false
-            if #found > 0 then Gear.ShowFound(found) end
+            local best, money = {}, GetMoney and GetMoney() or 0
+            local isNew = {}
+            for _, w in ipairs(found) do isNew[w.id] = true end
+            for _, w in ipairs(Gear.Wanted(rec)) do
+                if isNew[w.id] and (not w.price or w.price <= money) then best[#best + 1] = w end
+            end
+            if #best > 0 then Gear.ShowFound(best) end
             ns.Fire("WANTED_UPDATED")
         end
     end

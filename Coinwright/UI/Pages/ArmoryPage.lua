@@ -77,7 +77,8 @@ function page:Refresh(content)
         if i > 20 then break end
         local craft = Gear.CraftText(w.id)
         Add(string.format("%s  %s, %s for %s%s%s", w.name or "?", w.slot or "?", Gear.UpgradeText(w.pct),
-            w.price and ns.FormatMoney(w.price) or "?", (w.reqLevel or 0) > (rec.level or 1) and (" (level " .. w.reqLevel .. ")") or "",
+            w.price and ns.FormatMoney(w.price) or "?", ((w.reqLevel or 0) > (rec.level or 1) and (" (level " .. w.reqLevel .. ")") or "")
+                .. ((w.price and w.price > (GetMoney and GetMoney() or 0)) and "  |cff8a2a1acan't afford yet|r" or ""),
             craft and ("\n      " .. craft) or ""), C.green)
     end
     self.scan:ClearAllPoints()

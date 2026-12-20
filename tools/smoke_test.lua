@@ -184,6 +184,8 @@ local QQUEST = {
     [104] = { "Into the Caverns", 22, 17, { { 6 } }, { { 6 } }, nil, 718, { { { 5 } } } },
     [105] = { "Ogre Menace", 23, 20, { { 6 } }, { { 6 } }, nil, 14, { { { 7, "Ogre Brute slain" } } } },
     [106] = { "Too Soon", 30, 28, { { 6 } }, { { 6 } }, nil, 14, {} },
+    [107] = { "Friend of the Library", 22, 1, { { 6 } }, { { 6 } }, nil, 14, { nil, nil, { { 5555 } } } },
+    [108] = { "Undead Potatoes", 60, 1, { { 6 } }, { { 6 } }, nil, 14, { { { 5 } } } },
 }
 wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
 GetLibQuestieDB = function(contract, who)
@@ -960,6 +962,8 @@ assert(ids[101] and ids[103] and not ids[102] and not ids[106], "availability: d
 assert(Q.XP({ level = 10, xp = 1000 }, 16) == 800 and Q.XP({ level = 10, xp = 1000 }, 25) == 100, "XP falls off above the quest")
 assert(Q.IsGrey({ level = 15 }, 23) and not Q.IsGrey({ level = 20 }, 23), "grey quests")
 local ok, why = L.Worth(Q.byId[105], me)
+assert(not L.Worth(Q.byId[107], me), "a quest with nowhere to go is skipped (library books)")
+assert(not L.Worth(Q.byId[108], me), "a level 60 quest is skipped at 23 even if it needs level 1")
 NS.Profile.Set("mode", "solo", me)
 local okSolo = L.Worth(Q.byId[105], me)
 assert(not okSolo and not L.Worth(Q.byId[104], me), "solo mode skips elites and dungeon quests")
