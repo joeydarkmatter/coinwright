@@ -382,6 +382,22 @@ local function NpcInfo(lib, id)
 end
 
 -- { { kind, text, name, spots, minLevel, maxLevel, elite, dropRate } }
+-- Forever's "Camping 101" quests: QuestieDB names a trainer to talk to, but the
+-- quest log asks for a skill level. Until it's in your log we don't know the
+-- number, so it gets no objective step yet.
+function Quests.SkillQuest(q)
+    if q.skillQuest ~= nil then return q.skillQuest end
+    local lib = Lib()
+    local yes = false
+    if lib and lib.Quest.objectivesText then
+        local ok, t = pcall(lib.Quest.objectivesText, q.id)
+        local text = ok and type(t) == "table" and table.concat(t, " "):lower() or ""
+        yes = text:find("proficiency in your skill", 1, true) ~= nil or text:find("raise your", 1, true) ~= nil and text:find("skill", 1, true) ~= nil
+    end
+    q.skillQuest = yes
+    return yes
+end
+
 function Quests.Objectives(q)
     if q.objectives then return q.objectives end
     local lib = Lib()

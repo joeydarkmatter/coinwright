@@ -265,9 +265,26 @@ end
 -- kind. A log line that says "slain" makes it a fight, whatever the
 -- database thought.
 local LOG_TYPE = { kill = "monster", talk = "monster", collect = "item", buy = "item", use = "object", explore = "event" }
+-- "Raise your mining skill to 20" -> "Mining", 20. The quest log is the
+-- truth: QuestieDB sometimes lists a person to talk to instead.
+function Lev.SkillObjective(text)
+    if type(text) ~= "string" then return nil end
+    local low = text:lower()
+    local name, n = low:match("raise your ([%a ]-) skill to (%d+)")
+    if not name then name, n = low:match("([%a ]-) skill.-(%d+)") end
+    if not name or name == "" then return nil end
+    name = name:gsub("^%s+", ""):gsub("%s+$", "")
+    name = name:gsub("(%a)([%w]*)", function(a, b) return a:upper() .. b end)
+    return name, tonumber(n)
+end
+
 function Lev.MatchLog(objs, entry)
     local map, used = {}, {}
     local logs = entry and entry.objectives or {}
+    -- skill objectives get their own steps, never a QuestieDB objective
+    for j, lo in ipairs(logs) do
+        if Lev.SkillObjective(lo.text) then used[j] = true end
+    end
     for i, o in ipairs(objs) do
         local name = o.name and o.name:lower()
         if name and name ~= "" then
@@ -287,6 +304,13 @@ function Lev.MatchLog(objs, entry)
                     break
                 end
             end
+        end
+    end
+    -- the quest is in your log with objectives, and this one isn't among them:
+    -- the log wins, so it gets no step
+    if entry and #logs > 0 then
+        for i in ipairs(objs) do
+            if not map[i] then map[i] = false end
         end
     end
     for i, o in ipairs(objs) do
@@ -337,6 +361,53 @@ local function ObjectiveStep(q, entry, index, o, centre, patch, rec)
             return lo and lo.done or false
         end,
     }
+end
+
+-- A quest objective that's a profession skill: gather (or craft) until the
+-- skill reaches the number the quest log asks for.
+function Lev.SkillStep(q, entry, index, profName, target, rec)
+    local prof
+    for _, p in ipairs(rec.professions or {}) do
+        if p.name and p.name:lower() == profName:lower() then prof = p end
+    end
+    local function Rank()
+        local r = ns.Character.GetCurrent()
+        for _, p in ipairs(r and r.professions or {}) do
+            if p.name and p.name:lower() == profName:lower() then return p.rank or 0 end
+        end
+        return 0
+    end
+    local gather = profName == "Mining" or profName == "Herbalism" or profName == "Skinning"
+    local place, loop
+    if gather and ns.Places.FarmSpot then
+        local spot, tier = ns.Places.FarmSpot(profName, prof and prof.rank or 0, rec)
+        if spot then
+            loop = ns.Guide.FarmLoop(profName, spot.map, tier)
+            place = loop and loop[1] or spot
+        end
+    end
+    local step = {
+        id = "obj:" .. q.id .. ":" .. index, kind = gather and "objective" or "skill", quest = q.id, skillGoal = true,
+        place = place, loop = loop, profKey = profName,
+        title = string.format("Raise %s to %d", profName, target),
+        what = string.format("%s for \"%s\".", entry.objectives[index].text or ("Raise your " .. profName .. " skill to " .. target), q.name or "?"),
+        why = string.format("%s asks for %s %d. You're at %d.", q.name or "The quest", profName, target, prof and prof.rank or 0),
+        how = gather and string.format("Gather every %s node on the loop. Each one you gather while it's orange or yellow gives a skill point.",
+                profName == "Mining" and "ore" or profName == "Herbalism" and "herb" or "beast")
+            or string.format("Craft from your %s window: orange and yellow recipes give skill points. The Workshop page lists the cheapest ones.", profName),
+        look = gather and (profName == "Mining" and "ore veins on the minimap (turn on Find Minerals)" or profName == "Herbalism"
+                and "herbs on the minimap (turn on Find Herbs)" or "beasts you've killed (right-click the body)") or "",
+        progress = function() return string.format("%s %d / %d", profName, Rank(), target) end,
+        done = function()
+            if Rank() >= target then return true end
+            local e = InLog(q.id)
+            if not e or e.complete then return true end
+            local lo = e.objectives[index]
+            return lo and lo.done or false
+        end,
+    }
+    local spot = place and { map = place.map, x = place.x, y = place.y } or nil
+    return step, spot
 end
 
 local function TurnInStep(q, spot, rec)
@@ -609,7 +680,9 @@ function Lev.PlanNow(rec)
     -- an objective in a city you're not in waits for the trip there, and
     -- the quest's hand-in follows it straight away (often the same person)
     local cityObjs = {}
+    local objCount = {}
     local function AddObjective(item, qid)
+        objCount[qid] = (objCount[qid] or 0) + 1
         local c = item.spot
         item.qid = qid
         if here and c and IsCity(c.map) and c.map ~= here.map then
@@ -631,10 +704,18 @@ function Lev.PlanNow(rec)
                 if ok then
                     local objs = Quests.Objectives(q)
                     local map = Lev.MatchLog(objs, entry)
+                    -- "Raise your mining skill to 20": a skill step, from the log's own words
+                    for li, lo in ipairs(entry.objectives) do
+                        local profName, target = Lev.SkillObjective(lo.text)
+                        if profName and target and not lo.done then
+                            local st, spot = Lev.SkillStep(q, entry, li, profName, target, rec)
+                            if st and spot then AddObjective({ step = st, spot = spot }, id) end
+                        end
+                    end
                     for i, o in ipairs(objs) do
                         local li = map[i]
                         local lo = li and entry.objectives[li]
-                        if not (lo and lo.done) then
+                        if li ~= false and not (lo and lo.done) then
                             local centre, patch = Quests.Centre(o.spots, here)
                             local d = centre and here and Quests.Distance(here, centre)
                             if centre and (not here or (d and d < Lev.LOCAL_RADIUS * 2)) then
@@ -642,7 +723,8 @@ function Lev.PlanNow(rec)
                             end
                         end
                     end
-                    if fin then turnins[#turnins + 1] = { step = TurnInStep(q, fin, rec), spot = fin, later = true, qid = id } end
+                    -- no step can finish it (a crafting skill, say): no hand-in trip yet
+                    if fin and ((objCount[id] or 0) > 0 or (#objs == 0 and #entry.objectives == 0)) then turnins[#turnins + 1] = { step = TurnInStep(q, fin, rec), spot = fin, later = true, qid = id } end
                 end
             end
         end
@@ -667,7 +749,7 @@ function Lev.PlanNow(rec)
         while #pickups > math.min(room, Lev.HUB_MAX) do table.remove(pickups) end
         -- the new quests' objectives join the trip
         for _, p in ipairs(pickups) do
-            if not p.q.dungeon then
+            if not p.q.dungeon and not Quests.SkillQuest(p.q) then
                 for i, o in ipairs(Quests.Objectives(p.q)) do
                     local centre, patch = Quests.Centre(o.spots, p.spot)
                     if centre then
@@ -675,7 +757,7 @@ function Lev.PlanNow(rec)
                     end
                 end
                 local fin = Nearest(Quests.Finishers(p.q, rec), p.spot)
-                if fin then turnins[#turnins + 1] = { step = TurnInStep(p.q, fin, rec), spot = fin, later = true, qid = p.q.id } end
+                if fin and ((objCount[p.q.id] or 0) > 0 or (#Quests.Objectives(p.q) == 0 and not Quests.SkillQuest(p.q))) then turnins[#turnins + 1] = { step = TurnInStep(p.q, fin, rec), spot = fin, later = true, qid = p.q.id } end
             end
         end
     end

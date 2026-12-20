@@ -258,8 +258,18 @@ function Places.QuestieDiagnosis()
         local ok, loaded = pcall(f, name)
         return ok and (loaded and "loaded" or "not loaded") or "?"
     end
-    return string.format("Questie %s, QuestieDB %s, GetLibQuestieDB %s, contract %s%s", Loaded("Questie"), Loaded("QuestieDB"),
+    local function Version(name)
+        local f = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+        if not f then return "?" end
+        local ok, v = pcall(f, name, "Version")
+        return ok and v or "?"
+    end
+    local n = 0
+    for _ in pairs(questie.areaMap or {}) do n = n + 1 end
+    return string.format("Questie %s (%s), QuestieDB %s (%s), GetLibQuestieDB %s, contract %s, %d areas mapped, Dun Morogh area 1 -> map %s%s",
+        Loaded("Questie"), tostring(Version("Questie")), Loaded("QuestieDB"), tostring(Version("QuestieDB")),
         type(GetLibQuestieDB) == "function" and "found" or "missing", tostring(questie.contract or "none"),
+        n, tostring(questie.areaMap and questie.areaMap[1] or "?"),
         questie.why and (", problem: " .. questie.why) or "")
 end
 
@@ -427,29 +437,58 @@ end
 -- simply asked again later.
 function Places.NodeSpots(nodes, map)
     local lib = QDB()
-    if not lib or not lib.Object or not lib.Object.spawns then nodeWhy.last = "QuestieDB not ready" return {} end
     local key = table.concat(nodes, "|") .. ":" .. tostring(map)
-    if nodeCache[key] then
-        nodeWhy.last = string.format("%s on map %s: %d spots (read earlier)", table.concat(nodes, "/"), tostring(map), #nodeCache[key])
-        return nodeCache[key]
-    end
+    if not lib or not lib.Object or not lib.Object.spawns then nodeWhy[key] = "QuestieDB not ready" return {} end
+    if nodeCache[key] then return nodeCache[key] end
     local now = GetTime and GetTime() or 0
     if emptyAt[key] and now - emptyAt[key] < 30 then return {} end
-    local out, ids, total = {}, 0, 0
+    local out, byName, ids, total = {}, {}, 0, 0
+    local areaMap = AreaToMap()
+    local raw, unmapped = {}, 0
+    local want = Places.MapName(map)
     for _, node in ipairs(nodes) do
         for _, id in ipairs(ObjectIds(lib, node)) do
             ids = ids + 1
             local okS, spawns = pcall(lib.Object.spawns, id)
+            if okS and type(spawns) == "table" then
+                for area, list in pairs(spawns) do
+                    if type(list) == "table" then
+                        raw[area] = (raw[area] or 0) + #list
+                        if not (areaMap[area] or Data.maps[area]) then unmapped = unmapped + #list end
+                    end
+                end
+            end
             for _, s in ipairs(Spots(okS and spawns)) do
                 total = total + 1
-                if s.map == map then out[#out + 1] = s end
+                if s.map == map then out[#out + 1] = s
+                elseif want and s.map and Places.MapName(s.map) == want then byName[#byName + 1] = s end
             end
         end
     end
-    nodeWhy.last = string.format("%s on map %s: %d objects, %d spawns in all, %d on this map",
-        table.concat(nodes, "/"), tostring(map), ids, total, #out)
+    -- the same zone under another map number (the game has old and new ones)
+    local how = ""
+    if #out == 0 and #byName > 0 then
+        for _, s in ipairs(byName) do out[#out + 1] = { map = map, x = s.x, y = s.y } end
+        how = string.format(" (found under map %s, same zone name)", tostring(byName[1].map))
+    end
+    local areas = {}
+    for area, n in pairs(raw) do areas[#areas + 1] = { area = area, n = n } end
+    table.sort(areas, function(x, y) return x.n > y.n end)
+    local parts = {}
+    for i = 1, math.min(5, #areas) do
+        local a = areas[i]
+        parts[#parts + 1] = string.format("area %s->map %s: %d", tostring(a.area), tostring(areaMap[a.area] or (Data.maps[a.area] and a.area) or "none"), a.n)
+    end
+    nodeWhy[key] = string.format("%s on map %s: %d objects, %d spawns (%d in areas with no map), %d here%s. Biggest: %s",
+        table.concat(nodes, "/"), tostring(map), ids, total + unmapped, unmapped, #out, how, table.concat(parts, "; "))
     if #out > 0 then nodeCache[key] = out else emptyAt[key] = now end
     return out
+end
+
+function Places.NodeWhy(nodes, map)
+    local key = table.concat(nodes, "|") .. ":" .. tostring(map)
+    if nodeCache[key] then return string.format("%d spots from Questie", #nodeCache[key]) end
+    return nodeWhy[key] or "not asked yet"
 end
 
 -- Beasts you can skin, from QuestieDB's monsters: hostile animals with
@@ -505,7 +544,7 @@ function Places.BeastSpots(map, maxLevel, faction)
             end
         end
     end
-    nodeWhy.last = string.format("beasts on map %s up to level %d: %d spots", tostring(map), maxLevel or 60, #out)
+    nodeWhy["beasts:" .. tostring(map)] = string.format("beasts on map %s up to level %d: %d spots", tostring(map), maxLevel or 60, #out)
     return out
 end
 

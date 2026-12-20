@@ -9,8 +9,15 @@ local _, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
-WhatsNew.version = "1.5.3"
+WhatsNew.version = "1.5.4"
 WhatsNew.text = table.concat({
+    "|cff2a6b1aFixed in 1.5.4 (from your report)|r",
+    "- Camping 101: your quest log says \"Raise your mining skill to 20\", but Questie's data names a trainer to talk to. Coinwright now goes by the quest log. These objectives become gathering steps (\"Raise Mining to 20\") on Questie's node loop, and they're done when your skill reaches the number. No more \"Talk to Yarr Hammerstone\" or trips to Reyna in Ironforge for them.",
+    "- Any objective in Questie's data that your quest log doesn't list gets no step.",
+    "- No hand-in trip for a quest that nothing on the route can finish yet.",
+    "- Gather loops: the plan report says, for each loop, how many Questie spots it found and why. If Questie files the nodes under another map number for the same zone, they're used.",
+    "- The report shows your Questie and QuestieDB versions.",
+    "",
     "|cff2a6b1aFixed in 1.5.3 (from your report)|r",
     "- Off hand: while you still use a one-hander, your shield is judged against the best shield for you. It says to keep it until you get the two-hander. Once you hold the two-hander, the off hand shows as free.",
     "- \"Until 6\" at level 6 now reads \"Swap at level 7 for ...\". Those next items need level 7, so nothing was out of date.",

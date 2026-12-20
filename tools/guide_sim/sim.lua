@@ -120,6 +120,8 @@ local function Gain(n)
 end
 local function LogEntry(id) for i, e in ipairs(QUEST_LOG) do if e.id == id then return e, i end end end
 local PROF_LINES = { Mining = 186, Herbalism = 182, Skinning = 393 }
+SKILL_NAMES = { [186] = "mining", [182] = "herbalism", [393] = "skinning", [185] = "cooking", [129] = "first aid", [356] = "fishing",
+    [164] = "blacksmithing", [171] = "alchemy", [202] = "engineering", [165] = "leatherworking", [197] = "tailoring", [333] = "enchanting" }
 
 local seen, steps = {}, 0
 local guessSeen, cityWork, visited = {}, {}, {}
@@ -186,13 +188,33 @@ while rec.level < MAXLEVEL and steps < 900 do
     if step.kind == "pickup" then
         local objs = Q.Objectives(q)
         local e = { id = q.id, title = q.name, level = q.level, objectives = {} }
-        for i, o in ipairs(objs) do e.objectives[i] = { text = (o.name or "?"), done = false, kind = o.kind } end
-        e.complete = #objs == 0
+        if Q.SkillQuest(q) then
+            -- what Forever's quest log really says (QuestieDB names a trainer instead)
+            local lib = Places.QDB()
+            local rs = lib.Quest.requiredSkill(q.id)
+            local name = rs and SKILL_NAMES[rs[1]] or "mining"
+            e.objectives[1] = { text = "Raise your " .. name .. " skill to 20", done = false }
+            objs = {}
+        else
+            for i, o in ipairs(objs) do e.objectives[i] = { text = (o.name or "?"), done = false, kind = o.kind } end
+        end
+        e.complete = #e.objectives == 0
         QUEST_LOG[#QUEST_LOG + 1] = e
         Q.ForgetLog()
     elseif step.kind == "objective" or step.kind == "kill" then
         local e = LogEntry(q.id)
         local idx = tonumber(step.id:match(":(%d+)$"))
+        -- 3. every objective step must be one the quest log lists
+        if e and not (idx and e.objectives[idx]) then
+            Problem("%s: not an objective in the quest log of %s", step.title, q.name)
+        elseif e and not step.skillGoal and NS.Leveling.SkillObjective(e.objectives[idx].text) then
+            Problem("%s: the quest log says \"%s\"", step.title, e.objectives[idx].text)
+        end
+        if step.skillGoal then
+            local target = tonumber(step.title:match("(%d+)$"))
+            for _, p in ipairs(SIM_PROFS) do if p.name == step.profKey then p.rank = math.max(p.rank, target or 20) end end
+            NS.Character.Scan()
+        end
         if e then
             local o = e.objectives[idx] or e.objectives[1]
             if o then o.done = true end

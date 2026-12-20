@@ -271,8 +271,10 @@ local function GatherStep(rec, prof, key, steps)
         how = how .. " I don't know the best patches here yet: I'll learn them from every node you gather."
     end
     local why_ = Places.nodeWhy or {}
-    local nodeInfo = (why_.last or "not asked") .. (why_.ownIndex and string.format("; own name index of %d objects", why_.ownIndex) or "")
+    local nodeInfo = (key == "Skinning" and (why_["beasts:" .. tostring(tierPlace.map)] or "not asked") or Places.NodeWhy(tier.nodes, tierPlace.map))
+        .. (why_.ownIndex and string.format("; own name index of %d objects", why_.ownIndex) or "")
         .. (why_.error and ("; QuestieDB error: " .. why_.error) or "")
+        .. string.format("; your own spots here: %d", #ns.Learn.Spots(key, tierPlace.map))
     steps[#steps + 1] = {
         id = "gather:" .. key, kind = "gather", loop = loop, nodeInfo = nodeInfo, tier = tier, prof = prof.skillLine, map = tierPlace.map, profKey = key,
         title = string.format("%s in %s", key == "Skinning" and "Skin beasts" or key == "Fishing" and "Fish" or ("Gather " .. tier.nodes[1]), tierPlace.name),

@@ -1488,3 +1488,27 @@ do
     for k, f in pairs(oSaved) do lib.Object[k] = f end
     print("1.5.3 CHECK PASSED")
 end
+
+-- 1.5.4: the quest log's skill objectives, and herb spots under another map number
+do
+    local Lev = NS.Leveling
+    local n, t = Lev.SkillObjective("Raise your mining skill to 20")
+    assert(n == "Mining" and t == 20, "mining skill objective read from the log")
+    n, t = Lev.SkillObjective("Raise your first aid skill to 40")
+    assert(n == "First Aid" and t == 40, "two-word skill")
+    assert(not Lev.SkillObjective("Rockjaw Trogg slain: 0/6"), "a kill is not a skill")
+    -- QuestieDB names a trainer, the log asks for a skill: the trainer gets no step
+    local objs = { { kind = "talk", name = "Yarr Hammerstone" } }
+    local map = Lev.MatchLog(objs, { objectives = { { text = "Raise your mining skill to 20", done = false } } })
+    assert(map[1] == false, "no talk step when the log asks for a skill")
+    local me = NS.Character.GetCurrent()
+    me.professions = me.professions or {}
+    table.insert(me.professions, { name = "Mining", rank = 3, maxRank = 75, skillLine = 186 })
+    local entry = { id = 4242, objectives = { { text = "Raise your mining skill to 20", done = false } } }
+    local st = Lev.SkillStep({ id = 4242, name = "Camping 101: Mining" }, entry, 1, "Mining", 20, me)
+    assert(st and st.title == "Raise Mining to 20" and st.progress() == "Mining 3 / 20", "skill step: " .. tostring(st and st.progress()))
+    me.professions[#me.professions].rank = 20
+    assert(st.done(), "skill reached: done")
+    table.remove(me.professions)
+    print("1.5.4 CHECK PASSED")
+end
