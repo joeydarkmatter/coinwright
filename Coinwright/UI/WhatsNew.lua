@@ -9,8 +9,19 @@ local _, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
-WhatsNew.version = "1.7.1"
+WhatsNew.version = "1.7.2"
 WhatsNew.text = table.concat({
+    "|cff2a6b1aFixed in 1.7.2: no more guessed mining and herb spots|r",
+    "- In game, Questie has no Copper Vein, Peacebloom or Silverleaf spots on Forever yet. Coinwright used to guess a ring of spots instead. Now, when it doesn't know where the nodes are, there's no arrow and the step says so plainly. Nothing is guessed.",
+    "- The step has a Find Minerals or Find Herbs button, so the nodes show as dots on your minimap.",
+    "- Every vein you mine and herb you pick is remembered, on all your characters. Once you've gathered 3 in a zone, the arrow starts and leads you around them. New ones join the loop as you find them.",
+    "- Where Questie does know the spots, the arrow works as before, and your own spots are added to them.",
+    "- The report has a new \"Nodes you've gathered\" section: every spot remembered per zone, and whether the arrow is on.",
+    "- Fixed: on a gathering loop, reaching a stop didn't always move the arrow on to the next one. It does now.",
+    "",
+    "|cff2a6b1aFixed in 1.7.2: a shorter Wish List|r",
+    "- Only 3 cards show under the quest tracker, the nearest to done first. A \"N more wish lists\" button opens the full list.",
+    "",
     "|cff2a6b1aFixed in 1.7.1: every way to get your gear, and Wish Lists you can find|r",
     "- Random world drops (the greens you find on the Auction House) now have a \"Farm it\" way. The arrow takes you to the nearest camp of monsters at the item's level that you can fight, and leads you around it. It's random, so it can take hours, and it says so.",
     "- When the best item is an Auction House find, the best item you can get another way (a quest, a vendor, a drop) shows beside it: \"Or get X instead\".",

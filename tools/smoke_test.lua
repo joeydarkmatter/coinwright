@@ -535,7 +535,7 @@ for i, st in ipairs(plan) do print("plan " .. i .. ":", st.kind, st.title, "|", 
 assert(plan[1].kind == "train" and plan[1].id == "train:Cooking", "training comes first (cooking is capped)")
 local kinds = {}
 for _, st in ipairs(plan) do kinds[st.kind] = st end
-assert(kinds.gather and kinds.gather.map == 1413 and #kinds.gather.loop >= 3, "herbalism loop in the Barrens")
+assert(kinds.gather and kinds.gather.map == 1413 and #kinds.gather.loop >= 1 and kinds.gather.loop[1].source == "questie", "herbalism loop in the Barrens, from Questie (never a guess)")
 assert(kinds.choose and kinds.choose.title:find("Minor"), "alchemy skill-up: buy or farm")
 PLAYER_MAP, PLAYER_X, PLAYER_Y = 1454, 0.5, 0.5
 assert(Guide.Start(), "guide started")
@@ -555,6 +555,7 @@ local pt = Nav.loop[first]
 PLAYER_MAP, PLAYER_X, PLAYER_Y = pt.map, pt.x, pt.y
 Nav.Update()
 assert(Nav.loopIndex ~= first, "next patch")
+assert(Nav.loop[1].n == nil and Nav.loop[1].weight, "loop points aren't mistaken for world points")
 -- learning where you gather
 ev(frames[1], "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 2366)
 ev(frames[1], "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 2366)
@@ -589,7 +590,37 @@ for i, st in ipairs(farmPlan) do print("farm plan " .. i .. ":", st.kind, st.tit
 assert(seen.bank and seen.buy and seen.craft and seen.gather, "bank, farm, vendor and craft steps")
 local farmStep
 for _, st in ipairs(farmPlan) do if st.kind == "gather" and st.id:find("Silverleaf") then farmStep = st end end
-assert(farmStep and farmStep.loop and #farmStep.loop >= 2 and farmStep.look, "Silverleaf farmed in the world with a loop")
+-- 1.7.2: no Questie spots and nothing gathered here, so no arrow and no guess
+assert(farmStep and farmStep.noArrow and not farmStep.loop and not farmStep.place and farmStep.look, "Silverleaf: no arrow when nothing is known")
+assert(farmStep.what:find("doesn't know where") and farmStep.what:find("Nothing is guessed"), "says so plainly: " .. farmStep.what)
+assert(farmStep.how:find("Find Herbs") and farmStep.how:find("0 remembered"), "how: " .. farmStep.how)
+-- the Find Herbs button
+local tracking = { { name = "Find Herbs", active = false }, { name = "Find Minerals", active = false } }
+C_Minimap = { GetNumTrackingTypes = function() return #tracking end,
+    GetTrackingInfo = function(i) return tracking[i] end,
+    SetTracking = function(i, on) tracking[i].active = on end }
+assert(farmStep.action == "Find Herbs" and farmStep.onAction, "tracking button on the step")
+farmStep.onAction()
+assert(tracking[1].active and farmStep.action == "Find Herbs is on", "button switched Find Herbs on")
+-- gather twice: still no arrow; the third gather starts it
+local fmap = farmStep.map
+local herbSpots = { { 0.30, 0.30 }, { 0.40, 0.35 }, { 0.50, 0.42 } }
+local function GatherAt(k) PLAYER_MAP, PLAYER_X, PLAYER_Y = fmap, herbSpots[k][1], herbSpots[k][2]; NS.Learn.RecordGather("Herbalism") end
+GatherAt(1); GatherAt(2)
+local l2, s2, g2 = Guide.FarmLoop("Herbalism", fmap, farmStep.tier)
+assert(#l2 == 0 and s2 == "unknown" and g2 == 2, "two gathers: still no arrow")
+GatherAt(3)
+local l3, s3 = Guide.FarmLoop("Herbalism", fmap, farmStep.tier)
+assert(#l3 >= 2 and s3 == "learned" and l3[1].n == nil, "three gathers: arrow loops your own spots")
+-- the guide picks it up on the live step
+local oldStep = Guide.step
+Guide.step = farmStep
+Guide.Check()
+assert(not farmStep.noArrow and farmStep.loop and #farmStep.loop >= 2 and Nav.loop == farmStep.loop, "live step got its loop")
+Guide.step = oldStep
+CoinwrightDB.learn.nodes.Herbalism[fmap] = nil -- leave the rest of the test as it was
+CoinwrightDB.learn.farm.Herbalism[fmap] = nil
+C_Minimap = nil
 for _, st in ipairs(farmPlan) do
     if st.kind == "buy" then assert(st.why:find("can't farm"), "vendor step says why: " .. st.why) end
 end
@@ -938,7 +969,7 @@ UnitCharacterPoints = nil -- Forever may have no talent API we know: must not br
 SlashCmdList.COINWRIGHT("report")
 local fb = NS.ErrorReport.frame.box:GetText()
 print(fb:sub(1, 600))
-for _, want in ipairs({ "My note:", "== Versions ==", "== Character ==", "== Class trainer ==", "== Hearth suggestions ==", "== What Coinwright said lately ==", "Trained 1 skill", "== Errors ==", "== Guide plan ==" }) do
+for _, want in ipairs({ "My note:", "== Versions ==", "== Character ==", "== Class trainer ==", "== Hearth suggestions ==", "== What Coinwright said lately ==", "Trained 1 skill", "== Errors ==", "== Guide plan ==", "== Nodes you've gathered ==", "Herbalism in ", "Minimap tracking:" }) do
     assert(fb:find(want, 1, true), "feedback report has " .. want)
 end
 assert(not fb:find("could not be read"), "every section read")
@@ -2045,4 +2076,47 @@ do
     QNPC[8] = nil
     me.level, me.gearPlan, me.gearNever, me.gearLater = level, plan, never, later
     print("1.7.1 CHECK PASSED")
+end
+
+-- 1.7.2: 3 cards, then "N more wish lists" opening the full scrolling list
+do
+    local A = NS.Acquire
+    local me = NS.Character.GetCurrent()
+    local plan, realWishes = me.gearPlan, NS.db.wishes
+    NS.db.wishes = {}
+    me.gearPlan = {}
+    for i = 1, 5 do
+        local id = 9500 + i
+        ITEMS[id] = { "Wanted Thing " .. i, 4, 10, 2, 8 }
+        me.gearPlan[id] = { kind = "auction", name = "Wanted Thing " .. i, at = i, option = { kind = "auction", cost = 100000 * i, text = "Auction House" } }
+    end
+    -- the fourth one is already in your bags: nearest to done
+    local realCount = C_Item.GetItemCount
+    C_Item.GetItemCount = function(id) if id == 9504 then return 1 end return realCount(id) end
+    NS.WishTracker.Refresh()
+    local wbox = _G.CoinwrightWishTracker
+    local shown = 0
+    for _, c in ipairs(wbox.cards) do if c._shown then shown = shown + 1 end end
+    assert(shown == 3 and wbox.cards[1].name:GetText() == "Wanted Thing 4", "3 cards, nearest to done first: " .. tostring(wbox.cards[1].name:GetText()))
+    assert(wbox.more._shown and wbox.more.label:GetText() == "2 more wish lists", "the more line: " .. tostring(wbox.more.label:GetText()))
+    wbox.more._scripts.OnClick()
+    local lw = _G.CoinwrightWishList
+    local rows = 0
+    for _, r in ipairs(lw.rows) do if r._shown then rows = rows + 1 end end
+    assert(lw._shown and rows == 5 and lw.title:GetText() == "Wish Lists (5)", "every wish list in the window")
+    lw.rows[2].open._scripts.OnClick()
+    assert(_G.CoinwrightWishWindow._shown, "a row opens its wish list")
+    _G.CoinwrightWishWindow:Hide()
+    lw:Hide()
+    NS.WishTracker.ShowAll()
+    assert(lw._shown, "the Wish Lists button opens the list")
+    lw:Hide()
+    -- three or fewer: no more line
+    me.gearPlan[9501], me.gearPlan[9502] = nil, nil
+    NS.WishTracker.Refresh()
+    assert(not wbox.more._shown, "no more line for 3")
+    C_Item.GetItemCount = realCount
+    me.gearPlan, NS.db.wishes = plan, realWishes
+    NS.WishTracker.Refresh()
+    print("1.7.2 CHECK PASSED")
 end

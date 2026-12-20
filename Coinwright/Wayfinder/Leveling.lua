@@ -380,12 +380,14 @@ function Lev.SkillStep(q, entry, index, profName, target, rec)
         return 0
     end
     local gather = profName == "Mining" or profName == "Herbalism" or profName == "Skinning"
-    local place, loop
+    local place, loop, farmMap, farmTier
     if gather and ns.Places.FarmSpot then
         local spot, tier = ns.Places.FarmSpot(profName, prof and prof.rank or 0, rec)
         if spot then
+            farmMap, farmTier = spot.map, tier
             loop = ns.Guide.FarmLoop(profName, spot.map, tier)
-            place = loop and loop[1] or spot
+            -- no known spots: no arrow at all (Joey: never point at a guess)
+            if loop and loop[1] then place = loop[1] else loop = nil end
         end
     end
     local step = {
@@ -408,6 +410,10 @@ function Lev.SkillStep(q, entry, index, profName, target, rec)
             return lo and lo.done or false
         end,
     }
+    if gather and farmMap and not place and (profName == "Mining" or profName == "Herbalism") then
+        step.map, step.tier = farmMap, farmTier
+        ns.Guide.NoArrow(step, profName, farmMap, farmTier and farmTier.nodes)
+    end
     local spot = place and { map = place.map, x = place.x, y = place.y } or nil
     return step, spot
 end

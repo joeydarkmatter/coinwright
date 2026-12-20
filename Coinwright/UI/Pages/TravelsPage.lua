@@ -49,7 +49,7 @@ local function CreateRow(parent, width)
     row.go = SmallButton(row, "Guide me", 96, function()
         local place = row.place
         if row.refine then place = row.refine(place) end
-        Nav.Start(place)
+        if place then Nav.Start(place) end
     end)
     row.go:SetPoint("RIGHT", -6, 0)
     row:EnableMouse(true)
@@ -298,7 +298,16 @@ function page:Refresh(content, width)
                     label = string.format("%s %d: %s", prof.name or info.key, prof.rank or 0, place.name),
                     place = place, icon = prof.icon or info.icon,
                     why = table.concat(tier.nodes, ", "),
-                    refine = function(p) return Places.RefineFarmSpot(p, tier) end,
+                    refine = function(p)
+                        -- spots you've gathered, or Questie's; never a guess (Joey, 1.7.2)
+                        local loop = ns.Guide.FarmLoop(info.key, p.map, tier)
+                        if loop[1] then return loop[1] end
+                        local r = Places.RefineFarmSpot(p, tier)
+                        if r and r.source == "questie" then return r end
+                        local first, how = ns.Guide.NoSpotsText(info.key, p.map, tier.nodes)
+                        ns.Print(first .. " " .. how)
+                        return nil
+                    end,
                     extra = string.format("Good from skill %d to %d.", tier.min, tier.max),
                 })
                 y = y - ROW_HEIGHT - 4

@@ -210,6 +210,9 @@ function Report.FeedbackText()
     Section("Live positions (from the game)")
     Try("live", function() ns.Live.FullReport(Add) end)
 
+    Section("Nodes you've gathered")
+    Try("nodes", function() ns.Learn.Report(Add) end)
+
     Section("Getting gear")
     Try("acquire", function() ns.Acquire.Report(Add) end)
 

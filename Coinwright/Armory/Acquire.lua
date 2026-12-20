@@ -462,7 +462,8 @@ local function FundsStep(rec, id, p, price)
     local prof, key = ns.GoldPlan and ns.GoldPlan.FarmProf(rec)
     local spot, tier = key and ns.Places.FarmSpot(key, prof.rank or 0, rec)
     local loop = spot and ns.Guide.FarmLoop(key, spot.map, tier)
-    return {
+    if loop and not loop[1] then loop = nil end
+    local step = {
         id = "gearfunds:" .. id, kind = "gearfunds", gear = id, loop = loop, place = loop and loop[1] or nil, map = spot and spot.map, profKey = key,
         title = string.format("Gold for %s: %s more", p.name or "?", Money(price - GetMoneyNow())),
         what = string.format("%s costs about %s. You have %s.", p.name or "It", Money(price), Money(GetMoneyNow())),
@@ -473,6 +474,10 @@ local function FundsStep(rec, id, p, price)
         progress = function() return string.format("%s / %s", Money(GetMoneyNow()), Money(price)) end,
         done = function() return GetMoneyNow() >= price or Done(id, rec, p)() end,
     }
+    step.tier = tier
+    -- no known spots for the gathering: no arrow, the plain words instead
+    if spot and not loop and ns.Guide.TRACKING and ns.Guide.TRACKING[key] then ns.Guide.NoArrow(step, key, spot.map, tier and tier.nodes) end
+    return step
 end
 
 function Acquire.Steps(rec)

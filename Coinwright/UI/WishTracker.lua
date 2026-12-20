@@ -4,6 +4,8 @@
   the Auction House, a quest...), with "Change way". Alt crafts keep their
   five-step wish list. The Gear page's "Wish Lists" button and /cw wish
   open them; with none, they say so and offer "Get my gear".
+  1.7.2 (Joey): at most 3 cards, nearest to done first, then a "N more wish
+  lists" line that opens every one in a scrolling window.
   1. A small card per wish list under the game's quest tracker: the item,
      who it's for and who makes it, a five-part progress bar, "Next: ..."
      in plain words, and two buttons: Open and Go now.
@@ -92,6 +94,7 @@ local function Holder()
         ns.db.settings.wishBoxPos = { x = x, y = y }
     end)
     f.cards = {}
+    f.more = false
     f:Hide()
     holder = f
     return f
@@ -163,6 +166,45 @@ local function Bar(c, stages, paused)
     end
 end
 
+-- What a card or list row shows: { itemID, name, who, next, stages,
+-- paused, canChange, done (0 to 1) }.
+function UI.Describe(item, rec)
+    local d = {}
+    if item.plan then
+        local p = item.p
+        d.stages = ns.Acquire.PlanStages(rec, item.plan)
+        d.itemID, d.name = item.plan, p.name or "?"
+        d.who = "Way: " .. ns.Acquire.WayName(p.option) .. "."
+        d.next = UI.PlanNext(rec, item.plan, d.stages)
+        d.canChange = true
+    else
+        local w = item.w
+        d.stages = ns.Acquire.Stages(w)
+        d.itemID, d.name = w.item, w.name or "?"
+        d.who = string.format("For %s. %s makes it.", w.fromName or "?", w.crafterName or "?")
+        d.next = UI.NextText(w, d.stages)
+        d.paused = w.paused
+        d.canChange = w.from == ns.currentKey
+    end
+    local done = 0
+    for _, st in ipairs(d.stages) do if st.done then done = done + 1 end end
+    d.done = #d.stages > 0 and done / #d.stages or 0
+    return d
+end
+
+-- Up to this many cards under the tracker (Joey: 3, then "N more").
+UI.MAX_CARDS = 3
+
+-- Nearest to done first (ties: wish lists, then the order you chose them).
+function UI.Sorted(lists, rec)
+    for i, item in ipairs(lists) do item.d = UI.Describe(item, rec); item.order = i end
+    table.sort(lists, function(a, b)
+        if a.d.done ~= b.d.done then return a.d.done > b.d.done end
+        return a.order < b.order
+    end)
+    return lists
+end
+
 function UI.Refresh()
     if not ns.db or not ns.Acquire then return end
     ns.Acquire.UpdateWishes()
@@ -175,31 +217,19 @@ function UI.Refresh()
     local f = Holder()
     Place(f)
     local rec = ns.Character.GetCurrent()
+    lists = UI.Sorted(lists, rec)
     local y = 0
-    for i, item in ipairs(lists) do
+    local shown = math.min(#lists, UI.MAX_CARDS)
+    for i = 1, shown do
+        local item = lists[i]
+        local d = item.d
         local c = Card(f, i)
         c.item = item
-        local nextText, canChange
-        if item.plan then
-            local p = item.p
-            local stages = ns.Acquire.PlanStages(rec, item.plan)
-            c.icon:SetTexture(Icon(item.plan))
-            c.name:SetText(p.name or "?")
-            c.who:SetText("Way: " .. ns.Acquire.WayName(p.option) .. ".")
-            Bar(c, stages, false)
-            nextText = UI.PlanNext(rec, item.plan, stages)
-            canChange = true
-        else
-            local w = item.w
-            local stages = ns.Acquire.Stages(w)
-            c.icon:SetTexture(Icon(w.item))
-            c.name:SetText(w.name or "?")
-            c.who:SetText(string.format("For %s. %s makes it.", w.fromName or "?", w.crafterName or "?"))
-            Bar(c, stages, w.paused)
-            nextText = UI.NextText(w, stages)
-            canChange = w.from == ns.currentKey
-        end
-        c.next:SetText(nextText)
+        c.icon:SetTexture(Icon(d.itemID))
+        c.name:SetText(d.name)
+        c.who:SetText(d.who)
+        Bar(c, d.stages, d.paused)
+        c.next:SetText(d.next)
         local textH = math.max(20, (c.next.GetStringHeight and c.next:GetStringHeight()) or 40)
         c.open:ClearAllPoints()
         c.open:SetPoint("TOPLEFT", c.next, "BOTTOMLEFT", 0, -10)
@@ -207,7 +237,7 @@ function UI.Refresh()
         c.go:SetPoint("LEFT", c.open, "RIGHT", 6, 0)
         c.change:ClearAllPoints()
         c.change:SetPoint("LEFT", c.go, "RIGHT", 6, 0)
-        c.change:SetShown(canChange)
+        c.change:SetShown(d.canChange)
         local h = 86 + textH + 10 + 30 + 16
         c:SetHeight(h)
         c:ClearAllPoints()
@@ -215,10 +245,25 @@ function UI.Refresh()
         c:Show()
         y = y + h + 8
     end
-    for i = #lists + 1, #f.cards do f.cards[i]:Hide() end
+    for i = shown + 1, #f.cards do f.cards[i]:Hide() end
+    -- the rest: one line that opens the full list
+    if not f.more then
+        f.more = ns.Widgets.Button(f, "", CARD_W, function() UI.ShowList() end)
+    end
+    local rest = #lists - shown
+    if rest > 0 then
+        f.more.label:SetText(string.format("%d more wish list%s", rest, rest == 1 and "" or "s"))
+        f.more:ClearAllPoints()
+        f.more:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -y)
+        f.more:Show()
+        y = y + 40
+    else
+        f.more:Hide()
+    end
     f:SetHeight(math.max(10, y))
     f:Show()
     if UI.window and UI.window:IsShown() then UI.FillWindow() end
+    if UI.listWindow and UI.listWindow:IsShown() then UI.FillList() end
 end
 
 -- Card buttons, for a wish list ({n, w}) or a chosen item ({plan, p}).
@@ -570,6 +615,109 @@ function UI.AskCancel(n)
         cancel = "Keep it" })
 end
 
+---------------------------------------------------------------------------
+-- 3. Every wish list in one scrolling window ("N more", the Gear page's
+--    button and /cw wish)
+---------------------------------------------------------------------------
+local LIST_W = 640
+
+local function ListFrame()
+    if UI.listWindow then return UI.listWindow end
+    local f = CreateFrame("Frame", "CoinwrightWishList", UIParent, "BackdropTemplate")
+    f:SetWidth(LIST_W)
+    f:SetPoint("CENTER", 0, 20)
+    f:SetFrameStrata("DIALOG")
+    f:SetToplevel(true)
+    f:EnableMouse(true)
+    f:SetMovable(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    f:SetClampedToScreen(true)
+    table.insert(UISpecialFrames, "CoinwrightWishList")
+    T.Skin(f, "parchment")
+    f.title = T.Text(f, 22, "title", C.gold)
+    f.title:SetPoint("TOP", 0, -24)
+    f.title:SetText("Wish Lists")
+    f.close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+    f.close:SetSize(30, 30)
+    f.close:SetPoint("TOPRIGHT", -14, -12)
+    f.close:SetScript("OnClick", function() f:Hide() end)
+    f.holder = CreateFrame("Frame", nil, f)
+    f.holder:SetPoint("TOPLEFT", 24, -64)
+    f.holder:SetPoint("BOTTOMRIGHT", -24, 20)
+    f.scroll, f.child = T.ScrollArea(f.holder, LIST_W - 48)
+    f.rows = {}
+    f:Hide()
+    UI.listWindow = f
+    return f
+end
+
+local function ListRow(f, i)
+    local r = f.rows[i]
+    if r then return r end
+    r = CreateFrame("Frame", nil, f.child)
+    r:SetWidth(LIST_W - 70)
+    r.icon = r:CreateTexture(nil, "ARTWORK")
+    r.icon:SetSize(36, 36)
+    r.icon:SetPoint("TOPLEFT", 0, -4)
+    r.name = T.Text(r, 17, "bold", C.gold)
+    r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 10, 0)
+    r.name:SetWidth(LIST_W - 130)
+    r.text = T.Text(r, 15, "body", C.ink)
+    r.text:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -4)
+    r.text:SetWidth(LIST_W - 130)
+    r.text:SetSpacing(2)
+    r.open = ns.Widgets.Button(r, "Open", 90, function() UI.OpenItem(r.item) end)
+    r.go = ns.Widgets.Button(r, "Go now", 100, function() UI.GoItem(r.item) end)
+    r.change = ns.Widgets.Button(r, "Change way", 130, function() UI.ChangeWay(r.item) end)
+    f.rows[i] = r
+    return r
+end
+
+function UI.FillList()
+    local f = UI.listWindow
+    if not f then return end
+    local rec = ns.Character.GetCurrent()
+    local lists = UI.Sorted(UI.Lists(), rec)
+    if #lists == 0 then f:Hide() return end
+    local y = 0
+    for i, item in ipairs(lists) do
+        local d = item.d
+        local r = ListRow(f, i)
+        r.item = item
+        r.icon:SetTexture(Icon(d.itemID))
+        local steps = 0
+        for _, st in ipairs(d.stages) do if st.done then steps = steps + 1 end end
+        r.name:SetText(string.format("%s  (%d/%d)", d.name, steps, #d.stages))
+        r.text:SetText(d.who .. " " .. d.next)
+        local textH = math.max(20, (r.text.GetStringHeight and r.text:GetStringHeight()) or 40)
+        r.open:ClearAllPoints()
+        r.open:SetPoint("TOPLEFT", r.text, "BOTTOMLEFT", 0, -8)
+        r.go:ClearAllPoints()
+        r.go:SetPoint("LEFT", r.open, "RIGHT", 6, 0)
+        r.change:ClearAllPoints()
+        r.change:SetPoint("LEFT", r.go, "RIGHT", 6, 0)
+        r.change:SetShown(d.canChange)
+        local h = 26 + textH + 8 + 30 + 12
+        r:SetHeight(h)
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", 0, -y)
+        r:Show()
+        y = y + h + 10
+    end
+    for i = #lists + 1, #f.rows do f.rows[i]:Hide() end
+    f.title:SetText(string.format("Wish Lists (%d)", #lists))
+    f.child:SetHeight(y)
+    f:SetHeight(math.max(240, math.min(T.ScreenHeight(80), 90 + y)))
+end
+
+function UI.ShowList()
+    local f = ListFrame()
+    f:Show()
+    UI.FillList()
+end
+
 -- The Gear page's "Wish Lists" button and /cw wish: open the first list,
 -- or say plainly that there's none yet and offer "Get my gear".
 function UI.ShowAll()
@@ -577,8 +725,7 @@ function UI.ShowAll()
     local lists = UI.Lists()
     if #lists > 0 then
         if holder then holder:Show() end
-        UI.OpenItem(lists[1])
-        if #lists > 1 then ns.Print(string.format("You have %d wish lists. Their cards are under the quest tracker.", #lists)) end
+        UI.ShowList()
         return true
     end
     ns.Popup.Show({ title = "Wish Lists", dwarf = "guideAsk",
