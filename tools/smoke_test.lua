@@ -366,7 +366,7 @@ NS.Journal.ShowPage("settings")
 CoinwrightDB.settings.dwarf.voiceMode = "coinwright"
 local Goals = NS.Goals
 local list = Goals.GetAll()
-assert(#list == 4, "four built-in goals")
+assert(#list == 5, "five built-in goals")
 local main = Goals.GetMain()
 assert(main.id == "respec", "level 24 works towards the respec first, got " .. main.id)
 Goals.SetDone("respec", true)
@@ -383,16 +383,17 @@ assert(kinTotal == 2000000, "only same-faction alts count, got " .. kinTotal)
 SlashCmdList.COINWRIGHT("goal 300 Robes of Arcana")
 SlashCmdList.COINWRIGHT("goal Big Bag 25g")
 local custom = Goals.GetAll()
-assert(#custom == 6 and custom[5].name == "Robes of Arcana" and custom[5].cost == 3000000, "custom goal added")
-assert(custom[6].name == "Big Bag" and custom[6].cost == 250000, "name-first goal command")
-Goals.SetMain(custom[5].id)
-assert(Goals.GetMain().id == custom[5].id, "starred goal is main")
+assert(#custom == 7 and custom[6].name == "Robes of Arcana" and custom[6].cost == 3000000, "custom goal added")
+assert(custom[7].name == "Big Bag" and custom[7].cost == 250000, "name-first goal command")
+Goals.SetMain(custom[6].id)
+assert(Goals.GetMain().id == custom[6].id, "starred goal is main")
 local road = Goals.Road(Goals.GetMain())
 assert(road.remaining == 3000000 - MONEY, "remaining gold")
 for _, step in ipairs(road.steps) do print("road:", step.kind, step.text) end
 assert(road.steps[#road.steps].kind == "kin", "alts suggested")
 NS.Journal.Open("goals")
-local gp = NS.Journal.pages[3]
+local gp
+for _, pg in ipairs(NS.Journal.pages) do if pg.id == "goals" then gp = pg end end
 assert(gp.id == "goals" and gp.mainName:GetText():find("Robes"), "goals page shows main goal")
 print("goals purse:", gp.purse:GetText())
 -- reaching a goal pops up once
@@ -404,11 +405,11 @@ assert(NS.Popup.frame._shown and NS.Popup.frame.title:GetText() == "Goal Reached
 NS.Popup.frame._shown = false
 NS.Character.Scan()
 assert(not NS.Popup.frame._shown, "no second popup")
-Goals.Remove(custom[6].id)
+Goals.Remove(custom[7].id)
 Goals.Remove("epic")
-assert(#Goals.GetAll() == 4 and #Goals.GetAll(true) == 5, "remove custom, hide built-in")
+assert(#Goals.GetAll() == 5 and #Goals.GetAll(true) == 6, "remove custom, hide built-in")
 Goals.ShowHidden()
-assert(#Goals.GetAll() == 5, "hidden goal back")
+assert(#Goals.GetAll() == 6, "hidden goal back")
 NS.Journal.ShowPage("goals")
 
 -- chapter IV: travels
@@ -702,4 +703,109 @@ assert(#NS.UpdateReminder.Check() == 0, "said once, not every login")
 NS.UpdateReminder.Show(reasons)
 assert(NS.Popup.frame.title:GetText():find("Update"), "update pop-up")
 SlashCmdList.COINWRIGHT("version")
+
+-- 0.9.0: the hub
+local Mods = NS.Modules
+assert(NS.Journal.currentPage, "journal open")
+NS.Journal.ShowModule("ledger")
+assert(NS.Journal.currentModule == "ledger", "ledger module")
+NS.Journal.ShowPage("goals"); NS.Journal.ShowModule("hearth"); NS.Journal.ShowModule("ledger")
+assert(NS.Journal.currentPage == "goals", "module remembers its last page")
+Mods.SetEnabled("ledger", false)
+assert(NS.Journal.currentPage == "hearth" and not NS.Journal.frame.tabs.ledger._shown, "switched-off module loses its tab")
+NS.Journal.ShowPage("market")
+assert(NS.Journal.currentPage == "hearth", "pages of a switched-off module don't open")
+Mods.SetEnabled("ledger", true)
+Mods.SetEnabled("hearth", false)
+assert(Mods.IsEnabled("hearth") and not Mods.IsEnabled("armory"), "core stays on, planned stays off")
+NS.Journal.ShowPage("settings")
+-- the class trainer: learned by talking to them
+local SERVICES = {
+    { "Heroic Strike", "Rank 2", "available", 8, 100 }, { "Charge", "", "used", 4, 0 },
+    { "Rend", "Rank 2", "unavailable", 30, 2000 }, { "Battle Shout", "Rank 3", "unavailable", 28, 1800 },
+}
+GetNumTrainerServices = function() return #SERVICES end
+GetTrainerServiceInfo = function(i) return SERVICES[i][1], SERVICES[i][2], SERVICES[i][3] end
+GetTrainerServiceLevelReq = function(i) return SERVICES[i][4] end
+GetTrainerServiceCost = function(i) return SERVICES[i][5] end
+IsTradeskillTrainer = function() return false end
+local bought = {}
+BuyTrainerService = function(i) bought[#bought + 1] = i end
+NPC_TITLE = "Warrior Trainer"; NPC_NAME = "Sorek"
+ev(frames[1], "TRAINER_SHOW")
+local meNow = NS.Character.GetCurrent()
+assert(meNow.training and #meNow.training.services == 4, "trainer list saved")
+local avail, cost = NS.Mentor.Available()
+assert(#avail == 1 and cost == 100 and avail[1].n == "Heroic Strike", "one skill to learn now")
+assert(#NS.Mentor.Upcoming(meNow, 7) == 2, "two coming soon")
+local tb = NS.Mentor.Button()
+assert(tb and tb._shown and tb.label:GetText():find("Train all 1"), "train all button: " .. tostring(tb and tb.label:GetText()))
+tb._scripts.OnClick(tb)
+assert(bought[1] == 1, "train all buys the available skill")
+ev(frames[1], "TRAINER_CLOSED")
+assert(not tb._shown, "button hides with the trainer")
+C_Spell = { GetSpellName = function(id) return id == 285 and "Heroic Strike" or nil end }
+ev(frames[1], "LEARNED_SPELL_IN_TAB", 285)
+assert(#(NS.Mentor.Available()) == 0, "learned skill crossed off")
+-- talents and the level-up card
+UnitCharacterPoints = function() return 2 end
+assert(NS.Mentor.UnspentTalents() == 2, "unspent talents read")
+local lines = NS.Mentor.LevelUpLines(meNow, 24)
+for _, l in ipairs(lines) do print("level card:", l) end
+assert(#lines >= 1 and lines[1]:find("talent points"), "card mentions talents")
+NS.Popup.frame._shown = false
+InCombatLockdown = function() return false end
+NS.Mentor.ShowLevelCard(24)
+assert(NS.Popup.frame._shown and NS.Popup.frame.title:GetText() == "Level 24!", "level card shown")
+NS.Popup.frame._shown = false
+-- the Hearth's next steps
+UnitXP = function() return 5000 end; UnitXPMax = function() return 34000 end; GetXPExhaustion = function() return 1200 end
+C_Container.GetContainerNumFreeSlots = function(bag) return bag == 0 and 1 or 0 end
+GetInventoryItemDurability = function(slot) if slot == 5 then return 5, 100 end end
+local steps = NS.Hearth.Steps()
+for i, st in ipairs(steps) do print("hearth step " .. i .. ":", st.score, st.module, st.text) end
+assert(steps[1].text:find("talent"), "talents come first")
+local kindsSeen = {}
+for _, st in ipairs(steps) do kindsSeen[st.module] = true end
+assert(kindsSeen.hearth and kindsSeen.mentor and kindsSeen.wayfinder, "steps from several modules")
+NS.Journal.Open("hearth")
+local hp
+for _, pg in ipairs(NS.Journal.pages) do if pg.id == "hearth" then hp = pg end end
+assert(hp.best.title:GetText():find("talent"), "hearth page shows the best step")
+local prog = NS.Hearth.Progress()
+assert(prog.total == NS.LevelingData.TotalTo(NS.Character.GetCurrent().level) + 5000, "road to 60")
+NS.Hearth.Run(steps[2])
+Mods.SetEnabled("mentor", false)
+for _, st in ipairs(NS.Hearth.Steps()) do assert(st.module ~= "mentor", "switched-off module gives no steps") end
+Mods.SetEnabled("mentor", true)
+NS.Journal.ShowPage("mentor")
+NS.Journal.ShowPage("dungeons")
+-- dungeon entries per hour
+IsInInstance = function() return true, "party" end
+GetInstanceInfo = function() return "Wailing Caverns", "party", 1, "", 5, 0, false, 43 end
+ev(frames[1], "PLAYER_ENTERING_WORLD")
+ev(frames[1], "PLAYER_ENTERING_WORLD")
+assert(NS.Dungeons.EntryState() == 1, "one entry, not two, for one run")
+assert(NS.LevelingData.DungeonsFor(24, "Horde")[1].side ~= "Alliance", "own-side dungeons first")
+-- vendor: sell junk and repair
+local sold = {}
+C_Container.UseContainerItem = function(b, sl) sold[#sold + 1] = sl end
+local realInfo = C_Container.GetContainerItemInfo
+C_Container.GetContainerItemInfo = function(b, sl) if b == 0 and sl == 5 then return { itemID = 118, stackCount = 2, quality = 0 } end return realInfo(b, sl) end
+CanMerchantRepair = function() return true end
+GetRepairAllCost = function() return 5000, true end
+local repaired
+RepairAllItems = function(guild) repaired = guild == false end
+ev(frames[1], "MERCHANT_SHOW")
+assert(#sold == 1 and sold[1] == 5, "grey item sold")
+assert(repaired, "repaired with own gold")
+CoinwrightDB.settings.repairLimit = 0.1 -- under 50s
+repaired = nil
+ev(frames[1], "MERCHANT_SHOW")
+assert(not repaired, "repair limit respected")
+CoinwrightDB.settings.autoSellJunk = false
+sold = {}
+ev(frames[1], "MERCHANT_SHOW")
+assert(#sold == 0, "switch off works")
+C_Container.GetContainerItemInfo = realInfo
 print("SMOKE TEST PASSED")

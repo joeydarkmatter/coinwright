@@ -3,6 +3,30 @@
 *A Ledger of Coin & Craft* — a World of Warcraft: Forever addon that helps you
 make gold with your professions, shown as an old parchment scroll.
 
+## The hub (0.9.0)
+
+Coinwright is now a hub of modules. Each module is a bookmark tab down the
+right edge of the scroll, and each one (except Hearth and Settings) can be
+switched off in Settings.
+
+| Tab | What it does |
+| --- | --- |
+| Hearth | Home page: your road to 60, XP pace, and the dwarf's one best next step with a short list of others |
+| Wayfinder | The GPS guide and travel arrow, plus Dungeons: every dungeon by level and your 5-per-hour entries |
+| Mentor | Your class trainer's list (read when you talk to them), what's new each level and its cost, talent builds per class |
+| Workshop | Your professions and when to train next |
+| Ledger | Market (Auction House advice) and Goals (gold goals, now including dual spec) |
+| Roster | All your characters |
+| Settings | Module switches, selling rules and options |
+
+Also new: a **level-up card** with what's new at your trainer, talent
+points and dungeons that just opened up; a **Train all** button on the
+class trainer (one click by you); and **selling grey junk and repairing**
+when you open a vendor (each with an on/off switch, plus a repair limit).
+
+Armory (gear), War Council (raid prep), Battlefield (PvP) and Standing
+(reputation and Legacy) are planned and listed in Settings as coming soon.
+
 ## What it does today (Chapters I to IV)
 
 - **Knows your character by itself.** Name, level, race, class, faction, gold
@@ -204,7 +228,18 @@ Coming in the last chapter (V): help posting auctions.
 
 ## Testing checklist
 
-1. Log in. Click the minimap coin. The scroll opens on the **Character** page.
+Hub (0.9.0), best tried on a fresh level 1 character:
+
+1. Open the scroll. It opens on the **Hearth**. Tabs run down the right edge.
+2. Talk to your class trainer once. A **Train all** button appears under the
+   trainer window. The **Mentor** tab now lists what you can learn and what's coming.
+3. Level up. A **Level N!** card says what's new. "Guide me to my trainer" starts the arrow.
+4. Open a vendor with grey items in your bags. They sell and chat says so.
+5. In Settings, switch Ledger off: its tab disappears. Switch it back on.
+
+Chapter I (now the Workshop tab):
+
+1. Log in. Click the minimap coin, then the **Workshop** tab.
 2. Check your name, level, faction and gold are right.
 3. Check each profession shows the right skill (for example `120 / 150`).
    Compare with your profession window.

@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: |cffd4a017Coinwright|r
-## Notes: A medieval ledger for profession gold-making. Knows your professions, scans the Auction House and tells you whether to craft or sell raw.
+## Notes: Your dwarf companion from level 1 to raid night: next steps, training, leveling guide, professions and gold.
 ## Author: Joey Dark Matter
-## Version: 0.8.1
+## Version: 0.9.0
 ## X-Date: 2026-12-20
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## SavedVariables: CoinwrightDB
@@ -11,12 +11,14 @@
 ## AddonCompartmentFuncOnLeave: Coinwright_OnAddonCompartmentLeave
 
 Core.lua
+Hub\Modules.lua
 Data\Professions.lua
 Data\Disenchant.lua
 Data\Goals.lua
 Data\Places.lua
 Data\Materials.lua
 Data\Travel.lua
+Data\Leveling.lua
 Character.lua
 UI\Theme.lua
 UI\Widgets.lua
@@ -43,7 +45,14 @@ Travel\Guide.lua
 Travel\Crafting.lua
 Travel\MinimapPath.lua
 Market\ScanReminder.lua
+Mentor\Mentor.lua
+Wayfinder\Dungeons.lua
+Hub\Merchant.lua
+Hub\Hearth.lua
 UI\Journal.lua
+UI\Pages\HearthPage.lua
+UI\Pages\MentorPage.lua
+UI\Pages\DungeonsPage.lua
 UI\Pages\CharacterPage.lua
 UI\Pages\MarketPage.lua
 UI\Pages\GoalsPage.lua

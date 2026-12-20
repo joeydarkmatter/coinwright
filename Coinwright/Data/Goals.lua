@@ -23,6 +23,10 @@ ns.GoalData = {
             spells = { 33388 },
         },
         {
+            id = "dualspec", name = "Dual spec (level 40)", level = 40, cost = 50 * G, discount = false,
+            note = "Bought from your class trainer. Keeps a second set of talents, for example one to level with and one for dungeons.",
+        },
+        {
             id = "riding60", name = "Fast riding (level 60)", level = 60, cost = 1000 * G,
             note = "Journeyman Riding, 100% speed. The big one: start saving early.",
             spells = { 33391 },

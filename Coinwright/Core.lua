@@ -21,6 +21,9 @@
     "GUIDE_CHANGED"       the guide started, stopped or moved to another step
     "BANK_UPDATED"        the bank was read (CoinwrightDB.characters[key].bank)
     "LEARNED"             (what, ...) Coinwright learned a gathering spot or a craft's skill gain
+    "MODULES_CHANGED"     (id, on) a hub module was switched on or off
+    "TRAINING_UPDATED"    the class trainer's list was read, or a skill was learned
+    "DUNGEONS_UPDATED"    you entered a dungeon (entries per hour changed)
 ]]
 
 local ADDON_NAME, ns = ...
@@ -199,12 +202,18 @@ end
 -- One account-wide table keyed by character, so every alt is remembered
 -- and later chapters can compare them.
 ---------------------------------------------------------------------------
-local DB_VERSION = 1
+local DB_VERSION = 2
 
 local DEFAULTS = {
     settings = {
         minimap = { hide = false, angle = 215 },
-        journal = { page = "character" },
+        journal = { page = "hearth", sub = {} },
+        modules = {},        -- [moduleId] = false when you switched a module off
+        autoSellJunk = true, -- sell grey items when you open a vendor
+        autoRepair = true,   -- repair when you open a vendor that can
+        repairLimit = 0,     -- gold; 0 = no limit
+        levelCard = true,    -- the "Level N!" card with what's new
+        trainAllButton = true, -- "Train all" on the class trainer window
         tooltip = true,
         professionPanel = true,
         lastFullScan = 0,
@@ -236,8 +245,10 @@ local function ApplyDefaults(target, source)
 end
 
 local function Migrate(db)
-    -- Future chapters add upgrade steps here, e.g.
-    -- if db.dbVersion < 2 then ... end
+    -- 0.9.0: the hub opens on the Hearth (the old first page was "character")
+    if (db.dbVersion or 1) < 2 then
+        db.settings.journal.page = "hearth"
+    end
     db.dbVersion = DB_VERSION
 end
 

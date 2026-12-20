@@ -10,6 +10,7 @@ local C = T.colors
 
 local page = {
     id = "roster",
+    module = "roster",
     title = "Roster",
     order = 50,
     tooltip = "All your characters, their professions and their gold.",

@@ -12,6 +12,8 @@ local Advisor = ns.Advisor
 
 local page = {
     id = "market",
+    module = "ledger",
+    subtitle = "Market",
     title = "Market",
     order = 20,
     tooltip = "Auction House prices, craft-or-sell advice and your best crafts.",

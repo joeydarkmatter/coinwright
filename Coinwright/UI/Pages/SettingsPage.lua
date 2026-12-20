@@ -1,6 +1,6 @@
 --[[
   Coinwright - Settings
-  Every selling rule, adjustable with - and + buttons.
+  Which hub modules are on, then every selling rule and option.
 ]]
 
 local _, ns = ...
@@ -10,6 +10,7 @@ local Rules = ns.Rules
 
 local page = {
     id = "settings",
+    module = "settings",
     title = "Settings",
     order = 60,
     tooltip = "Adjust the selling rules and other options.",
@@ -52,6 +53,10 @@ local STEPPERS = {
     { key = "batchGold", label = "Hide crafts earning less per batch than", step = 1, min = 0, max = 500, fmt = function(v) return v == 0 and "off" or (v .. "g") end },
     { key = "batchSize", label = "Batch size (how many you craft at once)", step = 1, min = 1, max = 50, fmt = tostring },
     { key = "postHours", label = "Your usual auction length", cycle = { 2, 8, 24 }, fmt = function(v) return v .. " hours" end },
+    { key = "repairLimit", label = "Repair by myself only below (0 = always)", step = 5, min = 0, max = 500,
+      get = function() return ns.db.settings.repairLimit or 0 end,
+      set = function(v) ns.db.settings.repairLimit = v end,
+      fmt = function(v) return v == 0 and "always" or (v .. "g") end },
     { key = "undercut", label = "Undercut the cheapest listing by", step = 1, min = 0, max = 10000, fmt = Money },
     { key = "voiceMode", label = "Coinwright's voice", cycle = { "coinwright", "game", "tts", "off" },
       get = function() return ns.Dwarf.VoiceMode() end,
@@ -76,6 +81,18 @@ local STEPPERS = {
 }
 
 local TOGGLES = {
+    { label = "Sell grey junk when I open a vendor",
+      get = function() return ns.db.settings.autoSellJunk end,
+      set = function(v) ns.db.settings.autoSellJunk = v end },
+    { label = "Repair my gear when I open a vendor",
+      get = function() return ns.db.settings.autoRepair end,
+      set = function(v) ns.db.settings.autoRepair = v end },
+    { label = "Show the level-up card (what's new at your trainer)",
+      get = function() return ns.db.settings.levelCard end,
+      set = function(v) ns.db.settings.levelCard = v end },
+    { label = "Add a Train all button to the class trainer",
+      get = function() return ns.db.settings.trainAllButton end,
+      set = function(v) ns.db.settings.trainAllButton = v end },
     { label = "Coinwright talks like a dwarf",
       get = function() return DwarfSettings().text end,
       set = function(v) DwarfSettings().text = v end },
@@ -113,9 +130,39 @@ local function SmallButton(parent, text, onClick)
 end
 
 function page:Build(content, width)
-    local heading = T.Heading(content, "Selling Rules", width)
-    heading:SetPoint("TOPLEFT", 4, -2)
+    -- Hub modules: one switch each; planned ones are listed as coming soon
+    local mh = T.Heading(content, "Modules", width)
+    mh:SetPoint("TOPLEFT", 4, -2)
     local y = -32
+    self.modules = {}
+    for _, module in ipairs(ns.Modules.All()) do
+        if not module.core then
+            local label = T.Text(content, 12, "body", module.planned and C.inkSoft or C.ink)
+            label:SetPoint("TOPLEFT", 8, y - 4)
+            label:SetWidth(width - 110)
+            label:SetText(string.format("%s  ·  %s", module.title, module.plain or ""))
+            if module.planned then
+                local soon = T.Text(content, 11, "body", C.inkSoft)
+                soon:SetPoint("TOPRIGHT", -8, y - 5)
+                soon:SetJustifyH("RIGHT")
+                soon:SetText("coming soon")
+            else
+                local button = ns.Widgets.Button(content, "", 70, nil)
+                button:SetHeight(22)
+                button:SetPoint("TOPRIGHT", -4, y)
+                button:SetScript("OnClick", function()
+                    ns.Modules.SetEnabled(module.id, not ns.Modules.IsEnabled(module.id))
+                    page:Refresh()
+                end)
+                table.insert(self.modules, { id = module.id, button = button })
+            end
+            y = y - 28
+        end
+    end
+
+    local heading = T.Heading(content, "Selling Rules", width)
+    heading:SetPoint("TOPLEFT", 4, y - 8)
+    y = y - 40
     self.rows = {}
     for _, def in ipairs(STEPPERS) do
         local label = T.Text(content, 12, "body", C.ink)
@@ -197,6 +244,9 @@ function page:Refresh()
     end
     for _, t in ipairs(self.toggles or {}) do
         t.button.label:SetText(t.def.get() and "On" or "Off")
+    end
+    for _, m in ipairs(self.modules or {}) do
+        m.button.label:SetText(ns.Modules.IsEnabled(m.id) and "On" or "Off")
     end
 end
 

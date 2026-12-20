@@ -11,6 +11,8 @@ local Goals = ns.Goals
 
 local page = {
     id = "goals",
+    module = "ledger",
+    subtitle = "Goals",
     title = "Goals",
     order = 30,
     tooltip = "Gold goals: riding, epic mount, respecs and your own.",

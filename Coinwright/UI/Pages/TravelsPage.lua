@@ -11,6 +11,8 @@ local Places, Nav = ns.Places, ns.Navigator
 
 local page = {
     id = "travels",
+    module = "wayfinder",
+    subtitle = "Guide & Travel",
     title = "Travels",
     order = 40,
     tooltip = "Guides you to trainers, supplies and farming spots.",

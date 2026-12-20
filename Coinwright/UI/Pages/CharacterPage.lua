@@ -11,7 +11,9 @@ local C = T.colors
 
 local page = {
     id = "character",
-    title = "Character",
+    module = "workshop",
+    subtitle = "Professions",
+    title = "Professions",
     order = 10,
     tooltip = "Your level, faction, gold and professions, read automatically.",
 }
