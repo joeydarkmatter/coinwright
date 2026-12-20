@@ -587,6 +587,89 @@ function Places.BeastSpots(map, maxLevel, faction)
     return out
 end
 
+-- Ordinary hostile monsters (rank 0, no title, 5+ spawn points) with their
+-- levels, read once from QuestieDB: where to farm random world drops.
+local mobIndex
+local function MobIndex(lib)
+    if mobIndex then return mobIndex end
+    local ok, ids = pcall(lib.Npc.GetAllIds)
+    if not ok or type(ids) ~= "table" or #ids == 0 then return nil end
+    local list = {}
+    for _, id in ipairs(ids) do
+        local okR, rank = pcall(lib.Npc.rank, id)
+        local okT, sub = pcall(lib.Npc.subName, id)
+        if (not okR or (rank or 0) == 0) and not (okT and type(sub) == "string" and sub ~= "") then
+            local okL, minL = pcall(lib.Npc.minLevel, id)
+            local okM, maxL = pcall(lib.Npc.maxLevel, id)
+            minL = okL and tonumber(minL) or nil
+            if minL and minL > 0 then
+                local okS, spawns = pcall(lib.Npc.spawns, id)
+                local spots = Spots(okS and spawns)
+                if #spots >= 5 then
+                    local okN, name = pcall(lib.Npc.name, id)
+                    local okF, friendly = pcall(lib.Npc.friendlyToFaction, id)
+                    list[#list + 1] = { id = id, name = okN and name or "monsters", spots = spots, side = okF and friendly or nil,
+                        min = minL, max = okM and tonumber(maxL) or minL }
+                end
+            end
+        end
+    end
+    mobIndex = list
+    return list
+end
+
+-- Forget the monster index (the test reads a different library).
+function Places.ResetMobIndex() mobIndex = nil end
+
+-- The nearest camp of ordinary monsters between levels lo and hi that you
+-- can fight: { map, x, y, name, min, max, loop }, or nil. okMap(map) may
+-- turn a map down (another faction's land, another race's starting zone).
+function Places.MobSpot(lo, hi, rec, okMap)
+    local lib = QDB()
+    if not lib or not lib.Npc or not lib.Npc.GetAllIds then return nil end
+    local list = MobIndex(lib)
+    if not list then return nil end
+    local own = Side(rec and rec.faction)
+    local pmap, px, py = Places.PlayerPos()
+    local pc, pwx, pwy
+    if pmap then pc, pwx, pwy = Places.World(pmap, px, py) end
+    local best, bestD
+    for _, m in ipairs(list) do
+        -- anything marked friendly to your side is left out. Forever's data marks a few
+        -- hostile monsters "AH" too (Rockjaw Trogg): losing those camps is the safe mistake
+        local friendly = own and type(m.side) == "string" and m.side ~= "" and m.side:find(own, 1, true)
+        if not friendly and m.min <= hi and (m.max or m.min) >= lo then
+            for _, sp in ipairs(m.spots) do
+                if not okMap or okMap(sp.map) then
+                    local d
+                    if pc then
+                        local c, wx, wy = Places.World(sp.map, sp.x, sp.y)
+                        if c == pc then d = math.sqrt((wx - pwx) ^ 2 + (wy - pwy) ^ 2) else d = 1e7 end
+                    else
+                        d = (sp.map == pmap) and 0 or 1e6
+                    end
+                    -- monsters above your level are riskier: a bit further counts as nearer
+                    local over = (m.min or 1) - ((rec and rec.level) or 60)
+                    if over > 0 then d = d + over * 300 end
+                    -- the zone you're in beats crossing into the next one
+                    if pmap and sp.map ~= pmap then d = d + 200 end
+                    if not bestD or d < bestD then best, bestD = { m = m, sp = sp }, d end
+                end
+            end
+        end
+    end
+    if not best then return nil end
+    local m, sp = best.m, best.sp
+    -- a loop through the camp: the spawn points of the same monster nearby
+    local loop = {}
+    for _, o in ipairs(m.spots) do
+        if o.map == sp.map and math.abs(o.x - sp.x) < 0.06 and math.abs(o.y - sp.y) < 0.06 and #loop < 6 then
+            loop[#loop + 1] = { map = o.map, x = o.x, y = o.y, name = m.name }
+        end
+    end
+    return { map = sp.map, x = sp.x, y = sp.y, name = m.name, min = m.min, max = m.max or m.min, loop = #loop >= 2 and loop or nil, source = "questie" }
+end
+
 -- Mailboxes and forges are objects in QuestieDB; read them once, when first asked.
 local OBJECT_KINDS = { mailbox = { "Mailbox" }, forge = { "Forge" } }
 local function QuestieObjects(kind)

@@ -9,8 +9,15 @@ local _, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
-WhatsNew.version = "1.7.0"
+WhatsNew.version = "1.7.1"
 WhatsNew.text = table.concat({
+    "|cff2a6b1aFixed in 1.7.1: every way to get your gear, and Wish Lists you can find|r",
+    "- Random world drops (the greens you find on the Auction House) now have a \"Farm it\" way. The arrow takes you to the nearest camp of monsters at the item's level that you can fight, and leads you around it. It's random, so it can take hours, and it says so.",
+    "- When the best item is an Auction House find, the best item you can get another way (a quest, a vendor, a drop) shows beside it: \"Or get X instead\".",
+    "- When one of your characters has the profession but not the recipe, there's a \"Learn to craft it\" way. It says where the recipe comes from, then the wish list starts.",
+    "- Every item you choose now gets a Wish List card under the quest tracker, whatever the way: progress bar, what's next, Open, Go now and Change way. Alt crafts keep their five steps.",
+    "- New: a Wish Lists button on the Gear page, and /cw wish. With nothing chosen yet, it says so and offers Get my gear.",
+    "",
     "|cff2a6b1aNew in 1.7.0: rotation numbers|r",
     "- Big coloured numbers on your action buttons show the order to press them: 1 Gold (top priority), 2 Purple (top when Gold is on cooldown or can't be used), 3 Blue, 4 Green.",
     "- The order comes from your target before the pull: a normal enemy, an elite, a caster (interrupt first), several enemies, or a humanoid that runs away (slow it first). Coinwright picks it for you. It's fixed at the pull and never changes during the fight. These are set orders, not live advice.",

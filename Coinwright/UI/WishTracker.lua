@@ -1,5 +1,9 @@
 --[[
   Coinwright - wish lists (redesign Joey approved, 2026-12-20)
+  Since 1.7.1 every item you chose gets a card, whatever the way (farm it,
+  the Auction House, a quest...), with "Change way". Alt crafts keep their
+  five-step wish list. The Gear page's "Wish Lists" button and /cw wish
+  open them; with none, they say so and offer "Get my gear".
   1. A small card per wish list under the game's quest tracker: the item,
      who it's for and who makes it, a five-part progress bar, "Next: ..."
      in plain words, and two buttons: Open and Go now.
@@ -18,7 +22,7 @@ local C = T.colors
 local UI = {}
 ns.WishTracker = UI
 
-local CARD_W = 330
+local CARD_W = 360
 local GREEN, ORANGE, GREY = { 0.18, 0.42, 0.12 }, { 0.82, 0.54, 0.11 }, { 0.84, 0.79, 0.66 }
 local function Money(c) return ns.FormatMoney(math.floor(c or 0)) end
 local function Icon(id)
@@ -27,7 +31,8 @@ local function Icon(id)
     return ok and icon or 134400
 end
 
--- Wish lists this character is part of (as the one who wants it or the crafter).
+-- Wish lists this character is part of (as the one who wants it or the
+-- crafter), then every other item this character chose.
 function UI.Lists()
     local out = {}
     if not (ns.db and ns.Acquire) then return out end
@@ -36,7 +41,21 @@ function UI.Lists()
             out[#out + 1] = { n = n, w = w }
         end
     end
+    local rec = ns.Character.GetCurrent()
+    if rec and ns.Acquire.PlanCards then
+        for _, c in ipairs(ns.Acquire.PlanCards(rec)) do out[#out + 1] = { plan = c.id, p = c.p } end
+    end
     return out
+end
+
+-- "Next: you. Buy it at the Auction House." for a chosen item.
+function UI.PlanNext(rec, id, stages)
+    local step = ns.Acquire.PlanStep(rec, id)
+    if step and step.title and step.title ~= "" then return "Next: you. " .. step.title .. "." end
+    for _, st in ipairs(stages) do
+        if not st.done then return "Next: you. " .. st.text .. "." end
+    end
+    return "Next: nothing to do right now."
 end
 
 -- "Next: Alty crafts them." from this character's point of view.
@@ -90,6 +109,8 @@ local function Place(f)
     end
 end
 
+local MAX_STAGES = 6
+
 local function Card(f, i)
     local c = f.cards[i]
     if c then return c end
@@ -107,20 +128,39 @@ local function Card(f, i)
     c.who:SetPoint("TOPLEFT", c.name, "BOTTOMLEFT", 0, -4)
     c.who:SetWidth(CARD_W - 90)
     c.bars = {}
-    local segW = math.floor((CARD_W - 28 - 4 * 6) / 5)
-    for k = 1, 5 do
-        local b = c:CreateTexture(nil, "ARTWORK")
-        b:SetSize(segW, 10)
-        b:SetPoint("TOPLEFT", 14 + (k - 1) * (segW + 6), -68)
-        c.bars[k] = b
+    for k = 1, MAX_STAGES do
+        c.bars[k] = c:CreateTexture(nil, "ARTWORK")
     end
     c.next = T.Text(c, 15, "body", C.ink)
     c.next:SetPoint("TOPLEFT", 14, -86)
     c.next:SetWidth(CARD_W - 28)
-    c.open = ns.Widgets.Button(c, "Open", 140, function() UI.Open(c.n) end)
-    c.go = ns.Widgets.Button(c, "Go now", 140, function() UI.GoNow(c.n) end)
+    c.open = ns.Widgets.Button(c, "Open", 90, function() UI.OpenItem(c.item) end)
+    c.go = ns.Widgets.Button(c, "Go now", 100, function() UI.GoItem(c.item) end)
+    c.change = ns.Widgets.Button(c, "Change way", 130, function() UI.ChangeWay(c.item) end)
     f.cards[i] = c
     return c
+end
+
+-- The bar: one segment per stage, green done, orange now, grey later.
+local function Bar(c, stages, paused)
+    local n = math.max(1, math.min(#stages, MAX_STAGES))
+    local segW = math.floor((CARD_W - 28 - (n - 1) * 6) / n)
+    local now = false
+    for k = 1, MAX_STAGES do
+        local b = c.bars[k]
+        local st = stages[k]
+        if k <= n and st then
+            local col = st.done and GREEN or (not now and st.ready and not paused) and ORANGE or GREY
+            if not st.done and st.ready then now = true end
+            b:ClearAllPoints()
+            b:SetSize(segW, 10)
+            b:SetPoint("TOPLEFT", 14 + (k - 1) * (segW + 6), -68)
+            b:SetColorTexture(col[1], col[2], col[3], 1)
+            b:Show()
+        else
+            b:Hide()
+        end
+    end
 end
 
 function UI.Refresh()
@@ -134,27 +174,40 @@ function UI.Refresh()
     end
     local f = Holder()
     Place(f)
+    local rec = ns.Character.GetCurrent()
     local y = 0
     for i, item in ipairs(lists) do
         local c = Card(f, i)
-        local w = item.w
-        c.n = item.n
-        local stages = ns.Acquire.Stages(w)
-        c.icon:SetTexture(Icon(w.item))
-        c.name:SetText(w.name or "?")
-        c.who:SetText(string.format("For %s. %s makes it.", w.fromName or "?", w.crafterName or "?"))
-        local now = false
-        for k, st in ipairs(stages) do
-            local col = st.done and GREEN or (not now and st.ready and not w.paused) and ORANGE or GREY
-            if not st.done and st.ready then now = true end
-            c.bars[k]:SetColorTexture(col[1], col[2], col[3], 1)
+        c.item = item
+        local nextText, canChange
+        if item.plan then
+            local p = item.p
+            local stages = ns.Acquire.PlanStages(rec, item.plan)
+            c.icon:SetTexture(Icon(item.plan))
+            c.name:SetText(p.name or "?")
+            c.who:SetText("Way: " .. ns.Acquire.WayName(p.option) .. ".")
+            Bar(c, stages, false)
+            nextText = UI.PlanNext(rec, item.plan, stages)
+            canChange = true
+        else
+            local w = item.w
+            local stages = ns.Acquire.Stages(w)
+            c.icon:SetTexture(Icon(w.item))
+            c.name:SetText(w.name or "?")
+            c.who:SetText(string.format("For %s. %s makes it.", w.fromName or "?", w.crafterName or "?"))
+            Bar(c, stages, w.paused)
+            nextText = UI.NextText(w, stages)
+            canChange = w.from == ns.currentKey
         end
-        c.next:SetText(UI.NextText(w, stages))
+        c.next:SetText(nextText)
         local textH = math.max(20, (c.next.GetStringHeight and c.next:GetStringHeight()) or 40)
         c.open:ClearAllPoints()
         c.open:SetPoint("TOPLEFT", c.next, "BOTTOMLEFT", 0, -10)
         c.go:ClearAllPoints()
-        c.go:SetPoint("LEFT", c.open, "RIGHT", 8, 0)
+        c.go:SetPoint("LEFT", c.open, "RIGHT", 6, 0)
+        c.change:ClearAllPoints()
+        c.change:SetPoint("LEFT", c.go, "RIGHT", 6, 0)
+        c.change:SetShown(canChange)
         local h = 86 + textH + 10 + 30 + 16
         c:SetHeight(h)
         c:ClearAllPoints()
@@ -168,13 +221,40 @@ function UI.Refresh()
     if UI.window and UI.window:IsShown() then UI.FillWindow() end
 end
 
+-- Card buttons, for a wish list ({n, w}) or a chosen item ({plan, p}).
+function UI.OpenItem(item)
+    if not item then return end
+    if item.plan then UI.OpenPlan(item.plan) else UI.Open(item.n) end
+end
+
+function UI.GoItem(item)
+    if not item then return end
+    if item.n then return UI.GoNow(item.n) end
+    local rec = ns.Character.GetCurrent()
+    local step = ns.Acquire.PlanStep(rec, item.plan)
+    if step and ns.Guide and ns.Guide.Go then
+        step.goNow = true
+        ns.Guide.Go(step)
+    else
+        ns.Print(UI.PlanNext(rec, item.plan, ns.Acquire.PlanStages(rec, item.plan)))
+    end
+end
+
+function UI.ChangeWay(item)
+    if not item or not ns.AcquireUI then return end
+    local id = item.plan or (item.w and item.w.item)
+    if id and not ns.AcquireUI.ShowItem(id) then
+        ns.Print("Coinwright knows no other way to get it right now.")
+    end
+end
+
 function UI.GoNow(n)
     local w = ns.Acquire.Wishes()[n]
     if not w then return end
     w.paused = nil
     local step = ns.Acquire.GoNow(n)
     if not step then
-        print(ns.PREFIX or "Coinwright:", UI.NextText(w, ns.Acquire.Stages(w)))
+        ns.Print(UI.NextText(w, ns.Acquire.Stages(w)))
     end
     UI.Refresh()
 end
@@ -183,7 +263,6 @@ end
 -- 2. The Wish List window
 ---------------------------------------------------------------------------
 local WIN_W = 880
-local STEP_W = math.floor((WIN_W - 56 - 4 * 10) / 5)
 
 local function WindowFrame()
     if UI.window then return UI.window end
@@ -219,20 +298,16 @@ local function WindowFrame()
     f.gives = T.Text(c, 15, "body", C.ink)
     f.gives:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -6)
     f.gives:SetWidth(WIN_W - 180)
-    -- the five steps
+    -- the steps (up to six), laid out when filled
     f.steps = {}
-    for k = 1, 5 do
+    for k = 1, MAX_STAGES do
         local s = CreateFrame("Frame", nil, c, "BackdropTemplate")
-        s:SetSize(STEP_W, 120)
-        s:SetPoint("TOPLEFT", 4 + (k - 1) * (STEP_W + 10), -84)
         s.bg = s:CreateTexture(nil, "BACKGROUND")
         s.bg:SetAllPoints()
         s.tag = T.Text(s, 12, "bold", C.inkSoft)
         s.tag:SetPoint("TOPLEFT", 10, -10)
-        s.tag:SetWidth(STEP_W - 20)
         s.head = T.Text(s, 15, "bold", C.ink)
         s.head:SetPoint("TOPLEFT", s.tag, "BOTTOMLEFT", 0, -6)
-        s.head:SetWidth(STEP_W - 20)
         f.steps[k] = s
     end
     f.matTitle = T.Text(c, 18, "bold", C.gold)
@@ -242,11 +317,15 @@ local function WindowFrame()
     f.ways = {}
     -- the footer
     f.pause = ns.Widgets.Button(f, "Pause", 120, function() UI.Pause(f.n) end)
-    f.cancel = ns.Widgets.Button(f, "Cancel wish", 140, function() UI.AskCancel(f.n) end)
-    f.go = ns.Widgets.Button(f, "Go now", 140, function() UI.GoNow(f.n) end)
+    f.cancel = ns.Widgets.Button(f, "Cancel wish", 160, function()
+        if f.plan then UI.AskStop(f.plan) else UI.AskCancel(f.n) end
+    end)
+    f.go = ns.Widgets.Button(f, "Go now", 140, function() UI.GoItem(f.item) end)
+    f.change = ns.Widgets.Button(f, "Change way", 150, function() UI.ChangeWay(f.item) end)
     f.go:SetPoint("BOTTOMRIGHT", -24, 22)
     f.cancel:SetPoint("RIGHT", f.go, "LEFT", -10, 0)
     f.pause:SetPoint("RIGHT", f.cancel, "LEFT", -10, 0)
+    f.change:SetPoint("BOTTOMLEFT", 24, 22)
     f:Hide()
     UI.window = f
     return f
@@ -294,45 +373,77 @@ end
 
 local TAGS = { done = "DONE", now = "NOW", next = "NEXT", later = "LATER" }
 
+local function Gives(id, rec)
+    if not (ns.Gear and ns.Gear.Upgrade) then return nil end
+    local pct = ns.Gear.Upgrade(id, rec)
+    local t = pct and ns.Gear.UpgradeText(pct)
+    if not t then return nil end
+    t = (t:sub(1, 1) == "+" or t:sub(1, 1) == "-") and (t .. " better than what you wear") or t
+    return t:sub(1, 1):upper() .. t:sub(2)
+end
+
 function UI.FillWindow()
     local f = UI.window
-    local w = f and ns.Acquire.Wishes()[f.n]
-    if not w or not ns.Acquire.WishActive(w) then if f then f:Hide() end return end
-    local stages = ns.Acquire.Stages(w)
-    f.icon:SetTexture(Icon(w.item))
-    f.title:SetText("Wish List: " .. (w.name or "?"))
-    local fromRec = ns.db.characters[w.from]
-    -- how much better it is can only be measured on the character wearing the gear
-    local gives
-    if w.from == ns.currentKey and ns.Gear and ns.Gear.Upgrade then
-        local pct = ns.Gear.Upgrade(w.item, fromRec)
-        local t = pct and ns.Gear.UpgradeText(pct)
-        if t then gives = (t:sub(1, 1) == "+" or t:sub(1, 1) == "-") and (t .. " better than what you wear") or t end
+    if not f then return end
+    local rec = ns.Character.GetCurrent()
+    local w, stages, itemID, fromRec, current
+    if f.plan then
+        local p = rec and rec.gearPlan and rec.gearPlan[f.plan]
+        if not p then f:Hide() return end
+        stages = ns.Acquire.PlanStages(rec, f.plan)
+        itemID, fromRec, current = f.plan, rec, p.option or {}
+        f.title:SetText("Wish List: " .. (p.name or "?"))
+        local gives = Gives(f.plan, rec)
+        f.gives:SetText((gives and (gives .. ". ") or "") .. "Way: " .. ns.Acquire.WayName(current) .. ". " .. (current.text or ""))
+    else
+        w = ns.Acquire.Wishes()[f.n]
+        if not w or not ns.Acquire.WishActive(w) then f:Hide() return end
+        stages = ns.Acquire.Stages(w)
+        itemID, fromRec, current = w.item, ns.db.characters[w.from], { kind = "alt" }
+        f.title:SetText("Wish List: " .. (w.name or "?"))
+        -- how much better it is can only be measured on the character wearing the gear
+        local gives = w.from == ns.currentKey and Gives(w.item, fromRec) or nil
+        f.gives:SetText((gives and (gives .. ". ") or "") .. string.format("For %s. %s makes it.", w.fromName or "?", w.crafterName or "?"))
     end
-    f.gives:SetText((gives and (gives:sub(1, 1):upper() .. gives:sub(2) .. ". ") or "") .. string.format("For %s. %s makes it.", w.fromName or "?", w.crafterName or "?"))
+    f.icon:SetTexture(Icon(itemID))
     -- steps
+    local n = math.min(#stages, MAX_STAGES)
+    local stepW = math.floor((WIN_W - 56 - (n - 1) * 10) / math.max(1, n))
     local now = false
     for k, s in ipairs(f.steps) do
         local st = stages[k]
-        local kind
-        if st.done then kind = "done"
-        elseif not now and st.ready then kind = "now"; now = true
-        elseif k == 5 then kind = "later"
-        else kind = "next" end
-        local col = kind == "done" and { 0.89, 0.94, 0.84 } or kind == "now" and { 0.98, 0.91, 0.77 } or { 0.94, 0.90, 0.82 }
-        s.bg:SetColorTexture(col[1], col[2], col[3], 1)
-        local who = st.who == ns.currentKey and "YOU" or (st.whoName or "?"):upper()
-        s.tag:SetText(string.format("%s · %s", kind == "later" and "LAST" or TAGS[kind], who))
-        s.tag:SetTextColor(unpack(kind == "done" and C.green or kind == "now" and C.highlight or C.inkSoft))
-        s.head:SetText(string.format("%d. %s", k, st.text))
+        if k <= n and st then
+            local kind
+            if st.done then kind = "done"
+            elseif not now and st.ready then kind = "now"; now = true
+            elseif k == n then kind = "later"
+            else kind = "next" end
+            s:ClearAllPoints()
+            s:SetSize(stepW, 120)
+            s:SetPoint("TOPLEFT", 4 + (k - 1) * (stepW + 10), -84)
+            s.tag:SetWidth(stepW - 20)
+            s.head:SetWidth(stepW - 20)
+            local col = kind == "done" and { 0.89, 0.94, 0.84 } or kind == "now" and { 0.98, 0.91, 0.77 } or { 0.94, 0.90, 0.82 }
+            s.bg:SetColorTexture(col[1], col[2], col[3], 1)
+            local who = st.who == ns.currentKey and "YOU" or (st.whoName or "?"):upper()
+            s.tag:SetText(string.format("%s · %s", kind == "later" and "LAST" or TAGS[kind], who))
+            s.tag:SetTextColor(unpack(kind == "done" and C.green or kind == "now" and C.highlight or C.inkSoft))
+            s.head:SetText(string.format("%d. %s", k, st.text))
+            s:Show()
+        else
+            s:Hide()
+        end
     end
-    -- materials
     local y = -84 - 120 - 22
-    f.matTitle:ClearAllPoints()
-    f.matTitle:SetPoint("TOPLEFT", 4, y)
-    y = y - 30
-    local mats = ns.Acquire.WishMats(w)
-    local myTurn = w.crafter == ns.currentKey
+    -- materials (alt crafts)
+    local mats = w and ns.Acquire.WishMats(w) or {}
+    f.matTitle:SetShown(#mats > 0)
+    if #mats > 0 then
+        f.matTitle:ClearAllPoints()
+        f.matTitle:SetPoint("TOPLEFT", 4, y)
+        y = y - 30
+    end
+    local myTurn = w and w.crafter == ns.currentKey
     for i, m in ipairs(mats) do
         local r = MatRow(f, i)
         r.itemID = m.itemID
@@ -357,16 +468,16 @@ function UI.FillWindow()
         y = y - 58
     end
     for i = #mats + 1, #f.matRows do f.matRows[i]:Hide() end
-    if #mats == 0 then y = y - 4 end
-    -- other ways to get it
+    -- other ways to get it (not the one you're on)
     y = y - 16
     f.waysTitle:ClearAllPoints()
     f.waysTitle:SetPoint("TOPLEFT", 4, y)
-    f.waysTitle:SetText("Other ways to get " .. (w.name or "it"))
+    f.waysTitle:SetText("Other ways to get it (Change way to switch)")
     y = y - 30
     local opts = {}
-    for _, o in ipairs(ns.Acquire.Options(w.item, fromRec, nil)) do
-        if o.kind ~= "alt" and #opts < 3 then opts[#opts + 1] = o end
+    for _, o in ipairs(ns.Acquire.Options(itemID, fromRec, nil)) do
+        local same = o.kind == current.kind and (o.farm and true or false) == (current.farm and true or false)
+        if not same and #opts < 3 then opts[#opts + 1] = o end
     end
     local wayW = math.floor((WIN_W - 56 - 20) / 3)
     for i, o in ipairs(opts) do
@@ -377,19 +488,48 @@ function UI.FillWindow()
         local cost = o.priceUnknown and "price not seen yet" or (o.cost or 0) > 0 and Money(o.cost) or "free"
         local time = (o.minutes or 0) < 4 and "now" or string.format("about %d min", math.floor(o.minutes + 0.5))
         wv.sub:SetText(cost .. " · " .. time)
+        wv:SetHeight(math.max(80, 30 + (wv.head.GetStringHeight and wv.head:GetStringHeight() or 40)))
         wv:Show()
     end
     for i = #opts + 1, #f.ways do f.ways[i]:Hide() end
     f.waysTitle:SetShown(#opts > 0)
-    if #opts > 0 then y = y - 90 end
+    if #opts > 0 then y = y - 120 end
     f.child:SetHeight(-y + 10)
     f:SetHeight(math.min(T.ScreenHeight(85), -y + 110))
-    f.pause.label:SetText(w.paused and "Carry on" or "Pause")
+    -- the footer
+    f.pause:SetShown(w ~= nil)
+    if w then f.pause.label:SetText(w.paused and "Carry on" or "Pause") end
+    f.cancel.label:SetText(w and "Cancel wish" or "Stop getting it")
+    f.change:SetShown((f.plan and true) or (w ~= nil and w.from == ns.currentKey))
+end
+
+function UI.OpenPlan(id)
+    local f = WindowFrame()
+    f.n, f.plan = false, id
+    f.item = { plan = id }
+    UI.FillWindow()
+    f:Show()
+end
+
+function UI.AskStop(id)
+    local rec = ns.Character.GetCurrent()
+    local p = rec and rec.gearPlan and rec.gearPlan[id]
+    if not p then return end
+    ns.Popup.Show({ title = "Stop getting it?", dwarf = "guideAsk",
+        text = string.format("Stop working on %s? Its steps leave the arrow. \"Get my gear\" will offer it again next level.", p.name or "this item"),
+        accept = "Stop", onAccept = function()
+            ns.Acquire.Drop(rec, id)
+            ns.Acquire.Later(rec, id)
+            if UI.window then UI.window:Hide() end
+            UI.Refresh()
+        end,
+        cancel = "Keep it" })
 end
 
 function UI.Open(n)
     local f = WindowFrame()
-    f.n = n
+    f.n, f.plan = n, false
+    f.item = { n = n, w = ns.Acquire.Wishes()[n] }
     UI.FillWindow()
     f:Show()
 end
@@ -407,7 +547,7 @@ function UI.MatGo(n, itemID, how)
     if step and ns.Guide and ns.Guide.Go then
         ns.Guide.Go(step)
     else
-        print("Coinwright: that one isn't yours to get right now.")
+        ns.Print("That one isn't yours to get right now.")
     end
 end
 
@@ -430,9 +570,32 @@ function UI.AskCancel(n)
         cancel = "Keep it" })
 end
 
+-- The Gear page's "Wish Lists" button and /cw wish: open the first list,
+-- or say plainly that there's none yet and offer "Get my gear".
+function UI.ShowAll()
+    UI.Refresh()
+    local lists = UI.Lists()
+    if #lists > 0 then
+        if holder then holder:Show() end
+        UI.OpenItem(lists[1])
+        if #lists > 1 then ns.Print(string.format("You have %d wish lists. Their cards are under the quest tracker.", #lists)) end
+        return true
+    end
+    ns.Popup.Show({ title = "Wish Lists", dwarf = "guideAsk",
+        text = "You haven't picked any gear to get yet. Press \"Get my gear\" to see every way to get your upgrades.",
+        accept = "Get my gear", onAccept = function()
+            local rec = ns.Character.GetCurrent()
+            if not (ns.AcquireUI and ns.AcquireUI.Show(rec, true)) then
+                ns.Print("No upgrades to get right now. Coinwright tells you when one comes along.")
+            end
+        end,
+        cancel = "Close" })
+    return false
+end
+
 for _, m in ipairs({ "PLAYER_READY", "GEAR_PLAN_CHANGED", "GUIDE_CHANGED", "CHARACTER_UPDATED" }) do
     ns.On(m, function() ns.Try("wish box", UI.Refresh) end)
 end
-for _, e in ipairs({ "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "MAIL_CLOSED", "MAIL_INBOX_UPDATE" }) do
+for _, e in ipairs({ "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "MAIL_CLOSED", "MAIL_INBOX_UPDATE", "PLAYER_MONEY", "QUEST_ACCEPTED", "QUEST_TURNED_IN" }) do
     ns.RegisterEvent(e, function() ns.Try("wish box", UI.Refresh) end)
 end

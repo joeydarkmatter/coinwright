@@ -157,6 +157,31 @@ function Acquire.TrainingText(t)
     return string.format("First train %s at %s%s.", t.skill, who, t.from and t.from > 1 and string.format(", from level %d", t.from) or "")
 end
 
+-- Where to farm a random world drop: monsters around the item's level that
+-- you can fight now, in a zone you'd go to (not another race's starting zone).
+-- { map, x, y, name, loop, lo, hi } or nil.
+function Acquire.WorldDropSpot(info, rec)
+    rec = rec or ns.Character.GetCurrent()
+    if not ns.Places.MobSpot then return nil end
+    local ilvl = tonumber(info.itemLevel) or tonumber(info.reqLevel) or 0
+    if ilvl <= 0 then return nil end
+    local lo = math.max(2, ilvl - 3) -- level 1 is critters and props
+    local hi = math.min(ilvl + 3, (rec.level or 1) + 2)
+    if hi < lo then return nil end
+    local Z = ns.ZoneData
+    local okMap = function(map)
+        -- not the animals and guards of a capital city
+        if Z and Z.cities and Z.cities[ns.Places.MapName(map) or ""] then return false end
+        local at = ns.BiS and ns.BiS.PlaceLevel and ns.BiS.PlaceLevel(rec, map, 1)
+        return at ~= nil and at <= (rec.level or 1) + 2
+    end
+    local spot = ns.Places.MobSpot(lo, hi, rec, okMap)
+    if not spot then return nil end
+    spot.lo, spot.hi = math.max(lo, spot.min or lo), math.min(hi, spot.max or hi)
+    if spot.hi < spot.lo then spot.lo, spot.hi = spot.min or lo, spot.max or hi end
+    return spot
+end
+
 -- { { kind, text, cost (copper), minutes, total, place, ... }, ... } cheapest first.
 function Acquire.Options(id, rec, entry)
     rec = rec or ns.Character.GetCurrent()
@@ -248,12 +273,46 @@ function Acquire.Options(id, rec, entry)
             text = short == 0 and "Craft it yourself: you have the materials"
                 or string.format("Craft it yourself: farm %d material%s (or buy them for about %s)", short, short == 1 and "" or "s", Money(cost)) })
     end
-    -- an alt on your roster can craft it
-    for _, w in ipairs(ns.Recipes.WhoMakes(id)) do
+    -- an alt on your roster can craft it; or has the profession but not the recipe yet
+    local who = ns.Recipes.WhoMakes(id)
+    local altAdded = false
+    for _, w in ipairs(who) do
         if w.learned and w.key ~= ns.currentKey then
             Add({ kind = "alt", crafter = w.key, crafterName = w.char, cost = 0, minutes = 20,
                 text = string.format("Wish list for %s (%s): they craft it and mail it to you", w.char or "your alt", w.prof or "") })
+            altAdded = true
             break
+        end
+    end
+    if not altAdded and not recipe then
+        for _, w in ipairs(who) do
+            if not w.learned then
+                local trainer = ns.Places.Find("prof:" .. (w.prof or ""), ns.db.characters[w.key] or rec)
+                local trainerText = trainer and string.format("%s trainer: %s, %s", w.prof or "the", trainer.name or "?", ns.Places.MapName(trainer.map) or "?") or nil
+                local source = w.source and w.source ~= "" and w.source or nil
+                local me = w.key == ns.currentKey
+                Add({ kind = "learn", crafter = w.key, crafterName = w.char, recipeName = w.recipe, prof = w.prof, source = source,
+                    trainer = trainer, cost = 0, minutes = 25 + TravelMinutes(trainer),
+                    text = string.format("Learn to craft it: %s %s %s but not this recipe (%s). %s%s",
+                        me and "you" or (w.char or "your alt"), me and "know" or "knows", w.prof or "the profession", w.recipe or "?",
+                        source and ("Where it comes from: " .. source .. ".") or (trainerText and (trainerText .. ". If the trainer doesn't teach it, it's a recipe you find or buy.") or "Coinwright doesn't know where it's taught yet."),
+                        me and "" or " Then the wish list starts.") })
+                break
+            end
+        end
+    end
+    -- a random world drop (no monster listed anywhere): farm monsters of its level
+    local hasFarm = false
+    for _, o in ipairs(out) do if o.farm or o.kind == "named" or o.kind == "dungeon" or o.kind == "quest" or o.kind == "vendor" then hasFarm = true end end
+    local info = ns.Gear and ns.Gear.Info and ns.Gear.Info(id)
+    if not hasFarm and #who == 0 and info and (info.quality or 0) >= 2 and (info.quality or 0) <= 3 and info.bindType ~= 1 then
+        local spot = Acquire.WorldDropSpot(info, rec)
+        if spot then
+            local place = { map = spot.map, x = spot.x, y = spot.y, name = spot.name }
+            Add({ kind = "named", farm = true, world = true, place = place, loop = spot.loop, mobMin = spot.lo, mobMax = spot.hi, cost = 0,
+                minutes = 150 + TravelMinutes(place),
+                text = string.format("Farm it: random drop from any level %d to %d monster. Nearest spot: %s, %s. It's random, so it can take hours",
+                    spot.lo, spot.hi, spot.name or "monsters", ns.Places.MapName(spot.map) or "?") })
         end
     end
     -- a weapon you must train first: say so on every way, and count the trip
@@ -279,8 +338,8 @@ function Acquire.Compare(opts)
         local o = opts[i]
         local cost = o.priceUnknown and "price not seen yet" or (o.cost or 0) > 0 and Money(o.cost) or "free"
         local time = (o.minutes or 0) < 4 and "now" or string.format("about %d min", math.floor(o.minutes + 0.5))
-        local label = o.farm and "farm" or ({ quest = "quest", dungeon = "dungeon", named = "hunt", vendor = "vendor", auction = "buy",
-            craft = "craft", alt = "alt crafts it" })[o.kind] or o.kind
+        local label = o.farm and "farm" or o.altItem and "other item" or ({ quest = "quest", dungeon = "dungeon", named = "hunt", vendor = "vendor", auction = "buy",
+            craft = "craft", alt = "alt crafts it", learn = "learn the recipe" })[o.kind] or o.kind
         parts[#parts + 1] = string.format("%s (%s, %s)", label, cost, time)
     end
     return table.concat(parts, " or ")
@@ -299,13 +358,25 @@ end
 function Acquire.Get(rec, id, slot, option, name)
     rec = rec or ns.Character.GetCurrent()
     if not rec or not option then return end
+    -- a new way for an item that had a wish list: that wish list ends
+    for n, w in ipairs(Acquire.Wishes()) do
+        if w.item == id and w.from == ns.currentKey and Acquire.WishActive(w)
+            and not ((option.kind == "alt" or option.kind == "learn") and option.crafter == w.crafter) then
+            Acquire.Cancel(n)
+        end
+    end
     Plan(rec)[id] = { kind = option.kind, slot = slot, name = name or ns.Items.GetName(id), at = time(), option = {
         kind = option.kind, quest = option.quest, first = option.first, dungeon = option.dungeon, npc = option.npc,
         recipe = option.recipe, crafter = option.crafter, crafterName = option.crafterName, cost = option.cost, watch = option.watch, farm = option.farm,
         place = option.place and { map = option.place.map, x = option.place.x, y = option.place.y, name = option.place.name } or nil,
+        loop = option.loop, world = option.world, mobMin = option.mobMin, mobMax = option.mobMax,
+        recipeName = option.recipeName, prof = option.prof, source = option.source,
         text = option.text } }
     rec.gearLater[id], rec.gearNever[id] = nil, nil
-    if option.kind == "alt" then Acquire.Wish(rec, id, option) end
+    if option.kind == "alt" or (option.kind == "learn" and option.crafter ~= ns.currentKey) then
+        local w = Acquire.Wish(rec, id, option)
+        if option.kind == "learn" then w.learn, w.prof = option.recipeName or "the recipe", option.prof end
+    end
     if option.kind == "quest" then
         rec.gearQuests = rec.gearQuests or {}
         rec.gearQuests[option.quest] = true
@@ -332,10 +403,32 @@ function Acquire.ToAsk(rec)
             and not (rec.gearLater[id] and rec.gearLater[id] >= (rec.level or 1)) and not Acquire.Have(id) then
             seen[id] = true
             local opts = Acquire.Options(id, rec, m.best)
+            -- or a different item you can get without the Auction House
+            local alt = m.alt
+            if alt and alt.id and not rec.gearPlan[alt.id] and not rec.gearNever[alt.id] and not Acquire.Have(alt.id) then
+                local pct = Acquire.AltPct(alt, id, rec)
+                for _, o in ipairs(Acquire.Options(alt.id, rec, alt)) do
+                    if o.kind ~= "auction" then
+                        o.altItem = { id = alt.id, name = alt.name }
+                        o.text = string.format("Or get %s instead%s: %s", alt.name or "another item", pct and (" (" .. pct .. ")") or "", o.text or o.kind)
+                        opts[#opts + 1] = o
+                    end
+                end
+            end
             if opts[1] then out[#out + 1] = { id = id, slot = m.slot, group = m.group, name = m.best.name, options = opts } end
         end
     end
     return out
+end
+
+-- "+11% better than what you wear" for the other item, when it can be measured.
+function Acquire.AltPct(alt, id, rec)
+    if not (ns.Gear and ns.Gear.Upgrade) then return nil end
+    local pct = ns.Gear.Upgrade(alt.id, rec)
+    local t = pct and ns.Gear.UpgradeText(pct)
+    if not t then return nil end
+    if t:sub(1, 1) == "+" then return t .. " on what you wear" end
+    return t
 end
 
 -- Where to get a material: a place for the arrow, from Sources.
@@ -443,6 +536,12 @@ function Acquire.Steps(rec)
                     base.title = (o.farm and "Farm for " or "Hunt for ") .. (p.name or "?")
                     base.what = o.text or ""
                     base.how = "Kill it and loot it. It doesn't drop every time, and named monsters take a while to come back."
+                    if o.world then
+                        base.what = string.format("%s is a random drop from monsters of level %d to %d. Kill any of them here until it drops.",
+                            p.name or "It", o.mobMin or 1, o.mobMax or 60)
+                        base.how = "The arrow leads you around the camp. Any monster of the right level can drop it, so loot everything. Sell what you don't need."
+                        if o.loop then base.loop = o.loop end
+                    end
                 else
                     local price = o.cost or 0
                     if price > GetMoneyNow() then
@@ -472,9 +571,21 @@ function Acquire.Steps(rec)
                         steps[#steps + 1] = base
                     end
                 end
-            elseif o.kind == "craft" then
+            elseif o.kind == "craft" or (o.kind == "learn" and o.crafter == ns.currentKey and OwnRecipe(rec, id)) then
                 local step = Acquire.CraftStep(rec, id, p)
                 if step then steps[#steps + 1] = step end
+            elseif o.kind == "learn" and o.crafter == ns.currentKey then
+                local trainer = ns.Places.Find("prof:" .. (o.prof or ""), rec)
+                if trainer then
+                    base.kind, base.place = "gearlearn", trainer
+                    base.id = "gearlearn:" .. id
+                    base.title = string.format("Learn %s", o.recipeName or "the recipe")
+                    base.what = string.format("Learn %s from %s, then open your %s window once so Coinwright sees it.", o.recipeName or "the recipe", trainer.name or "the trainer", o.prof or "profession")
+                    base.how = o.source and ("Where it comes from: " .. o.source .. ".") or "If the trainer doesn't teach it, it's a recipe you find or buy."
+                    base.look = trainer.name or ""
+                    base.done = function() return done() or OwnRecipe(ns.Character.GetCurrent() or rec, id) ~= nil end
+                    steps[#steps + 1] = base
+                end
             end
             -- "alt": the wish list waits for that character (see below)
         end
@@ -494,6 +605,89 @@ function Acquire.Steps(rec)
     end
     for _, s in ipairs(Acquire.WishSteps(rec)) do steps[#steps + 1] = s end
     return steps
+end
+
+---------------------------------------------------------------------------
+-- Every item you chose, as a wish list card (Joey, after 1.7.0: one card
+-- for every chosen item, whatever the way)
+---------------------------------------------------------------------------
+local function Worn(id)
+    if not IsEquippedItem then return false end
+    local ok, worn = pcall(IsEquippedItem, id)
+    return ok and worn and true or false
+end
+
+-- Items this character chose and doesn't wear yet, not the ones an alt
+-- crafts (those have their own wish list). { {id, p}, ... } oldest first.
+function Acquire.PlanCards(rec)
+    rec = rec or ns.Character.GetCurrent()
+    local out = {}
+    if not rec or not rec.gearPlan then return out end
+    for id, p in pairs(rec.gearPlan) do
+        local o = p.option or {}
+        local altWay = o.kind == "alt" or (o.kind == "learn" and o.crafter and o.crafter ~= ns.currentKey)
+        if not altWay and not Worn(id) then out[#out + 1] = { id = id, p = p } end
+    end
+    table.sort(out, function(a, b) return (a.p.at or 0) < (b.p.at or 0) end)
+    return out
+end
+
+-- A short name for the way: "farm it", "Auction House", "quest".
+function Acquire.WayName(o)
+    o = o or {}
+    if o.world or o.farm then return "farm it" end
+    return ({ auction = "Auction House", vendor = "buy from a vendor", quest = "quest", dungeon = "dungeon", named = "hunt it",
+        craft = "craft it yourself", learn = "learn the recipe, then craft it", alt = "an alt crafts it" })[o.kind] or (o.kind or "?")
+end
+
+-- The stages of one chosen item, like a wish list's: { key, text, who,
+-- whoName, done, ready }. Each one ticks itself off.
+function Acquire.PlanStages(rec, id)
+    rec = rec or ns.Character.GetCurrent()
+    local p = rec and rec.gearPlan and rec.gearPlan[id]
+    if not p then return {} end
+    local o = p.option or {}
+    local stages = {}
+    local have = Acquire.Have(id)
+    local function Add(key, text, done)
+        stages[#stages + 1] = { key = key, text = text, who = ns.currentKey, whoName = rec.name, done = done and true or false }
+    end
+    local train = Acquire.Training(id, rec)
+    if train and not train.never then Add("train", "Train " .. (train.skill or "the weapon skill"), have) end
+    local spot = o.place and o.place.name and ns.Places.MapName(o.place.map) and string.format(" at %s, %s", o.place.name, ns.Places.MapName(o.place.map)) or ""
+    if o.kind == "auction" or o.kind == "vendor" then
+        local price = (o.kind == "auction" and ns.Prices.GetAuction(id)) or ((not o.watch) and o.cost) or nil
+        if price and price > 0 then Add("gold", "Have " .. Money(price), have or GetMoneyNow() >= price) end
+        Add("buy", o.kind == "auction" and "Buy it at the Auction House" or ("Buy it from the vendor" .. spot), have)
+    elseif o.kind == "quest" then
+        local q = QuestById(o.first or o.quest)
+        local qid = q and q.id
+        Add("pickup", "Pick up " .. (q and q.name or "the quest"), have or (qid and (ns.Quests.IsDone(qid) or (select(1, ns.Quests.Log())[qid] ~= nil))))
+        Add("quest", "Finish the quest and take the reward", have)
+    elseif o.kind == "named" or o.kind == "dungeon" then
+        Add("farm", (o.world and "Farm level " .. (o.mobMin or "?") .. " to " .. (o.mobMax or "?") .. " monsters until it drops" or o.kind == "dungeon" and ("Run " .. (o.dungeon or "the dungeon")) or "Hunt it until it drops") .. spot, have)
+    elseif o.kind == "craft" or o.kind == "learn" then
+        local _, recipe = OwnRecipe(rec, id)
+        if o.kind == "learn" then Add("learn", "Learn " .. (o.recipeName or "the recipe"), recipe ~= nil or have) end
+        local short = 0
+        if recipe then for _, m in ipairs(Acquire.Mats(recipe)) do short = short + m.short end end
+        Add("mats", "Get the materials", have or (recipe ~= nil and short == 0))
+        Add("craft", "Craft it", have)
+    end
+    Add("equip", "Equip it", Worn(id))
+    for i, st in ipairs(stages) do
+        local ready = true
+        for j = 1, i - 1 do if not stages[j].done then ready = false end end
+        st.ready = ready
+    end
+    return stages
+end
+
+-- The arrow step for a chosen item, if it has one now.
+function Acquire.PlanStep(rec, id)
+    for _, step in ipairs(Acquire.Steps(rec)) do
+        if step.gear == id then return step end
+    end
 end
 
 -- Crafting it yourself: get the materials, then craft.
@@ -592,6 +786,16 @@ function Acquire.Stages(w)
     local function Add(key, text, who, whoName, done)
         stages[#stages + 1] = { key = key, text = text, who = who, whoName = whoName, done = done and true or false }
     end
+    -- 0. (learn way) the crafter learns the recipe first
+    if w.learn then
+        local learned = recipe ~= nil
+        if not learned then
+            for _, m in ipairs(ns.Recipes.WhoMakes(w.item)) do
+                if m.key == w.crafter and m.learned then learned = true end
+            end
+        end
+        Add("learn", string.format("Learn %s (%s)", w.learn, w.prof or "profession"), w.crafter, w.crafterName, learned or made)
+    end
     -- 1. the main mails what it has
     local send = ToSend(w)
     local sendNames = {}
@@ -656,7 +860,14 @@ function Acquire.StageStep(w, n, st, rec)
         for _, s2 in ipairs(Acquire.Stages(w)) do if s2.key == st.key then return s2 end end
     end
     step.done = function() Acquire.UpdateWishes(); local s2 = Stage(); return not Active(w) or not s2 or s2.done end
-    if st.key == "send" then
+    if st.key == "learn" then
+        local trainer = ns.Places.Find("prof:" .. (w.prof or ""), rec)
+        step.place, step.look = trainer, trainer and trainer.name or ""
+        step.what = string.format("Learn %s. Then open your %s window once, so Coinwright sees it.", w.learn or "the recipe", w.prof or "profession")
+        step.how = trainer and string.format("Ask %s (the %s trainer). If they don't teach it, it's a recipe you find or buy.", trainer.name or "the trainer", w.prof or "")
+            or "Coinwright doesn't know where it's taught yet."
+        if not trainer then return nil end
+    elseif st.key == "send" then
         step.place, step.look = mailbox, "a mailbox"
         step.title = st.text
         step.what = string.format("Open a mailbox and press \"Send materials\". Coinwright fills in the letter to %s.", w.crafterName or "your alt")

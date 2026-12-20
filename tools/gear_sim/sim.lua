@@ -100,6 +100,58 @@ for _, a in ipairs(asks) do
     -- choosing it must give the arrow a step (or say why not)
     NS.Acquire.Get(rec, a.id, a.slot, a.options[1], a.name)
 end
+-- 1.7.1: an Auction House find for every slot: the best item you can get another way shows beside it
+do
+    rec.gearPlan, rec.wanted = {}, {}
+    local realAH = NS.Prices.GetAuction
+    NS.Prices.GetAuction = function(id) return rec.wanted[id] and 5000 or realAH(id) end
+    -- a strong made-up find per group: the highest item level QuestieDB has a little above your level
+    local byLoc = {}
+    for _, id in ipairs(LIB.Item.GetAllIds()) do
+        local il, req = LIB.Item.itemLevel(id) or 0, LIB.Item.requiredLevel(id) or 0
+        if req <= LEVEL and req >= LEVEL - 3 and il > 0 and id < 200000 and (LIB.Item.class(id) == 4 or LIB.Item.class(id) == 2) then
+            local loc = Loc(id)
+            if not byLoc[loc] or il > byLoc[loc][2] then byLoc[loc] = { id, il } end
+        end
+    end
+    for _, v in pairs(byLoc) do rec.wanted[v[1]] = { price = 5000 } end
+    NS.BiS.Build(rec); Pump()
+    local withAlt, total = 0, 0
+    for _, m in ipairs(NS.BiS.Missing(rec)) do
+        if m.best and m.best.kind == "auction" then
+            total = total + 1
+            if m.alt then withAlt = withAlt + 1 end
+        end
+    end
+    local alts = 0
+    for _, a in ipairs(NS.Acquire.ToAsk(rec)) do
+        for _, o in ipairs(a.options) do if o.altItem then alts = alts + 1 print("   " .. a.name .. ": " .. o.text) break end end
+    end
+    print(string.format("== AH finds: %d missing slots pick an AH item, %d have another item beside it, %d shown", total, withAlt, alts))
+    if withAlt ~= alts then problems = problems + 1 print("   PROBLEM: an other item didn't show") end
+    NS.Prices.GetAuction = realAH
+    rec.wanted, rec.gearPlan = {}, {}
+    NS.BiS.Build(rec); Pump()
+    for _, a in ipairs(asks) do NS.Acquire.Get(rec, a.id, a.slot, a.options[1], a.name) end
+end
+
+-- 1.7.1: where to farm a random world drop of about your level
+print("== world drop farm spots ==")
+-- stand in your race's starting zone (the test world is flat: other maps can't be told apart by distance)
+local HOME = { Dwarf = 1426, Gnome = 1426, Human = 1429, NightElf = 1438, Orc = 1411, Troll = 1411, Tauren = 1412, Undead = 1420 }
+PLAYER_MAP, PLAYER_X, PLAYER_Y = HOME[RACE], 0.5, 0.5
+for _, il in ipairs({ math.max(1, LEVEL - 2), LEVEL, LEVEL + 2 }) do
+    local spot = NS.Acquire.WorldDropSpot({ itemLevel = il }, rec)
+    if spot then
+        local ok = NS.BiS.PlaceLevel(rec, spot.map, 1)
+        print(string.format("  item level %d: %s (level %d-%d) in %s @%.2f %.2f, loop %d%s", il, spot.name or "?", spot.lo, spot.hi,
+            MAPNAMES[spot.map] or ("Map" .. spot.map), spot.x, spot.y, spot.loop and #spot.loop or 0, ok and "" or "  PROBLEM: a zone you wouldn't go to"))
+        if not ok or spot.hi > LEVEL + 2 then problems = problems + 1 end
+    else
+        print(string.format("  item level %d: no camp found  PROBLEM", il))
+        problems = problems + 1
+    end
+end
 local steps = NS.Acquire.Steps(rec)
 local planned = 0
 for _ in pairs(rec.gearPlan or {}) do planned = planned + 1 end

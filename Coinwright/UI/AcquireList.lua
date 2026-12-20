@@ -60,7 +60,7 @@ local function Create()
     return f
 end
 
-local MAX_WAYS = 5
+local MAX_WAYS = 8
 local WAY_H = 50
 
 local function Row(f, i)
@@ -123,9 +123,9 @@ local function FillRow(r)
     end
     r.later:ClearAllPoints()
     r.later:SetPoint("TOPLEFT", 0, -34 - n * WAY_H - 6)
-    r.later:Show(); r.never:Show()
+    r.later:SetShown(not a.only); r.never:SetShown(not a.only)
     r.chosen = false
-    local h = 34 + n * WAY_H + 50
+    local h = 34 + n * WAY_H + (a.only and 10 or 50)
     r:SetHeight(h)
     return h
 end
@@ -137,7 +137,14 @@ function UI.Choose(r, what, w)
     if what == "get" then
         local o = a.options[w or 1]
         if not o then return end
-        ns.Acquire.Get(rec, a.id, a.slot, o, a.name)
+        if o.altItem then
+            -- the other item instead: this one asks again next level
+            ns.Acquire.Get(rec, o.altItem.id, a.slot, o, o.altItem.name)
+            if rec.gearPlan[a.id] then ns.Acquire.Drop(rec, a.id) end
+            ns.Acquire.Later(rec, a.id)
+        else
+            ns.Acquire.Get(rec, a.id, a.slot, o, a.name)
+        end
         r.note:SetText("|cff2a6b1aAdded to the guide's arrow:|r " .. (o.text or o.kind))
     elseif what == "later" then
         ns.Acquire.Later(rec, a.id)
@@ -151,16 +158,34 @@ function UI.Choose(r, what, w)
     r.later:Hide(); r.never:Hide()
 end
 
--- Shows the list. Returns true when there was something to show.
-function UI.Show(rec, force)
+-- "Change way": the ways for one item you already chose, in the same window.
+function UI.ShowItem(id, rec)
     rec = rec or ns.Character.GetCurrent()
     if not rec or not ns.Acquire then return false end
-    local items = ns.Acquire.ToAsk(rec)
+    local p = rec.gearPlan and rec.gearPlan[id]
+    local opts = ns.Acquire.Options(id, rec, nil)
+    if not opts[1] then return false end
+    return UI.Show(rec, true, { { id = id, slot = p and p.slot, group = p and p.slot and ("slot " .. p.slot) or nil,
+        name = (p and p.name) or ns.Items.GetName(id), options = opts, now = p and p.option and p.option.text, only = true } })
+end
+
+-- Shows the list. Returns true when there was something to show.
+function UI.Show(rec, force, only)
+    rec = rec or ns.Character.GetCurrent()
+    if not rec or not ns.Acquire then return false end
+    local items = only or ns.Acquire.ToAsk(rec)
     if #items == 0 then return false end
     frame = frame or Create()
     local f = frame
-    f.intro:SetText(string.format("%d item%s would be better than what you wear. Every way to get each one is below, with its cost and time. You choose.",
-        #items, #items == 1 and "" or "s"))
+    if only then
+        f.title:SetText("Change Way")
+        f.intro:SetText(string.format("Every way to get %s. %s Pick another and the old one stops.", only[1].name or "it",
+            only[1].now and ("Now: " .. only[1].now .. ".") or ""))
+    else
+        f.title:SetText("Gear You Can Get")
+        f.intro:SetText(string.format("%d item%s would be better than what you wear. Every way to get each one is below, with its cost and time. You choose.",
+            #items, #items == 1 and "" or "s"))
+    end
     local y = 0
     for i, a in ipairs(items) do
         local r = Row(f, i)

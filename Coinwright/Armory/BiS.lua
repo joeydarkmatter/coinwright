@@ -466,6 +466,22 @@ function BiS.Build(rec, onDone, tries)
             for k, v in pairs(b) do if k ~= "info" then plain[k] = v end end
             entry.best[n] = plain
         end
+        -- the best is an Auction House find: also keep the best item you can
+        -- get another way (a quest, a vendor, a drop), if it's still an upgrade
+        if best[1] and best[1].kind == "auction" then
+            local wornLow
+            for _, w in ipairs(worn[g.key] or {}) do if not wornLow or w.score < wornLow then wornLow = w.score end end
+            for _, e in ipairs(byGroup[g.key] or {}) do
+                if e.kind ~= "auction" and e.at <= level and e.id ~= best[1].id and (not best[2] or e.id ~= best[2].id)
+                    and ns.Gear.CanUse(e.info, rec, level, true) and (wornLow or 0) < e.score * BiS.GOOD then
+                    local plain = {}
+                    for k, v in pairs(e) do if k ~= "info" then plain[k] = v end end
+                    plain.pctOfBest = best[1].score > 0 and e.score / best[1].score or nil
+                    entry.alt = plain
+                    break
+                end
+            end
+        end
         -- nothing yet: the first level something comes along
         if not best[1] then
             for L = level + 1, math.min(60, level + BiS.AHEAD) do
@@ -617,8 +633,9 @@ function BiS.Missing(rec)
         for _, slot in ipairs(g.slots) do
             local st = BiS.SlotStatus(slot, rec)
             if st == "upgrade" or st == "empty" then
-                local _, best = BiS.ForSlot(slot, rec)
-                out[#out + 1] = { slot = slot, group = g.key, best = best, status = st, text = BiS.Describe(slot, rec) }
+                local e, best = BiS.ForSlot(slot, rec)
+                out[#out + 1] = { slot = slot, group = g.key, best = best, status = st, text = BiS.Describe(slot, rec),
+                    alt = best and best.kind == "auction" and e.alt or nil }
             end
         end
     end

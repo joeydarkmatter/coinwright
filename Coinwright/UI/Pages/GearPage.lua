@@ -176,6 +176,7 @@ function page:Build(content, width)
             ns.Print("Coinwright: nothing new to get. Items you chose are already in the arrow; \"Never\" ones stay off the list.")
         end
     end)
+    self.wishes = ns.Widgets.Button(content, "Wish Lists", 150, function() ns.WishTracker.ShowAll() end)
     self.stats = T.Text(content, 12, "body", C.ink)
     self.stats:SetWidth(width - 16)
     self.list = T.Text(content, 12, "body", C.ink)
@@ -246,6 +247,8 @@ function page:Refresh()
     self.check:SetPoint("TOPLEFT", 8, y)
     self.getGear:ClearAllPoints()
     self.getGear:SetPoint("LEFT", self.check, "RIGHT", 10, 0)
+    self.wishes:ClearAllPoints()
+    self.wishes:SetPoint("LEFT", self.getGear, "RIGHT", 10, 0)
     y = y - 44
 
     local stats, why = page.StatsText(rec)

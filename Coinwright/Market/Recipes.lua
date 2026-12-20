@@ -63,7 +63,15 @@ function Recipes.Scan()
         if info and TS.GetRecipeSchematic then
             local okS, sch = pcall(TS.GetRecipeSchematic, recipeID, false)
             if okS and sch and sch.outputItemID then
-                makes[sch.outputItemID] = { n = info.name, l = info.learned and true or false }
+                local m = { n = info.name, l = info.learned and true or false }
+                -- where an unlearned recipe comes from ("Trainer", "Vendor: ...", "Drop: ...")
+                if not info.learned and TS.GetRecipeSourceText then
+                    local okT, text = pcall(TS.GetRecipeSourceText, recipeID)
+                    if okT and type(text) == "string" and text ~= "" and not (issecretvalue and issecretvalue(text)) then
+                        m.s = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|n", " "):gsub("\n", " "):gsub("%s+", " ")
+                    end
+                end
+                makes[sch.outputItemID] = m
             end
         end
         if info and info.learned then
@@ -124,7 +132,7 @@ function Recipes.WhoMakes(itemID)
             local m = makes[itemID]
             if m then
                 out[#out + 1] = { char = rec.name, key = key, prof = (rec.recipeProfessions or {})[skillLine] or "a profession",
-                    learned = m.l, recipe = m.n, skillLine = skillLine }
+                    learned = m.l, recipe = m.n, source = m.s, skillLine = skillLine }
             end
         end
     end

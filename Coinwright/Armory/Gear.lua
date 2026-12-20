@@ -53,7 +53,7 @@ function Gear.Info(item)
     if not item then return nil end
     local link = Link(item)
     if not link then Request(type(item) == "number" and item or nil) return nil end
-    local ok, name, _, quality, _, reqLevel, _, _, _, equipLoc, _, _, classID, subclassID = pcall(C_Item.GetItemInfo, link)
+    local ok, name, _, quality, itemLevel, reqLevel, _, _, _, equipLoc, _, _, classID, subclassID, bindType = pcall(C_Item.GetItemInfo, link)
     if not ok or not name then return nil end
     if not SLOTS[equipLoc or ""] then return nil end
     local stats = {}
@@ -67,7 +67,7 @@ function Gear.Info(item)
     end
     local id = tonumber(link:match("item:(%d+)"))
     return { id = id, link = link, name = name, equipLoc = equipLoc, classID = classID, subclassID = subclassID,
-        reqLevel = reqLevel or 0, quality = quality, stats = stats }
+        reqLevel = reqLevel or 0, itemLevel = itemLevel, bindType = bindType, quality = quality, stats = stats }
 end
 
 -- A red "Requires ..." line on the item's tooltip (a profession, a

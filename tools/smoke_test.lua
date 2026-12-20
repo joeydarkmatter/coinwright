@@ -1686,7 +1686,7 @@ do
     -- the window: five steps, the materials, other ways
     NS.WishTracker.Open(#A.Wishes())
     local win = _G.CoinwrightWishWindow
-    assert(win and win._shown and win.title:GetText() == "Wish List: Alt Bracers", "wish window opens")
+    assert(win and win._shown and win.title:GetText() == "Wish List: Alt Bracers", "wish window opens: " .. tostring(win and win.title:GetText()) .. tostring(win and win._shown))
     assert(win.steps[1].tag:GetText():find("NOW", 1, true) and win.steps[5].tag:GetText():find("LAST", 1, true), "step cards tagged: " .. tostring(win.steps[1].tag:GetText()))
     assert(win.matRows[1] and win.matRows[1]._shown, "material rows shown")
     NS.WishTracker.Pause(#A.Wishes())
@@ -1925,4 +1925,124 @@ do
     C_NamePlate, UnitClassification, UnitCreatureType = nil, nil, nil
     me.classFile, me.profile = cls, prof
     print("1.7.0 CHECK PASSED")
+end
+
+-- 1.7.1: every way to get it (farm world drops, another item, learn the recipe) and a card for every chosen item
+do
+    local A, Gear = NS.Acquire, NS.Gear
+    local me = NS.Character.GetCurrent()
+    local level, plan, never, later = me.level, me.gearPlan, me.gearNever, me.gearLater
+    me.level, me.gearPlan, me.gearNever, me.gearLater = 8, {}, {}, {}
+    local function Has(list, kind) for _, s in ipairs(list) do if s.kind == kind then return s end end end
+    -- a camp of level 7 to 9 monsters in Durotar (6 spawn points)
+    QNPC[8] = { "Dark Iron Spy", nil, 0, nil, { [14] = { { 50, 50 }, { 51, 51 }, { 52, 50 }, { 50, 52 }, { 53, 53 }, { 51, 49 } } }, 7, 9 }
+    local lib = NS.Places.QDB()
+    local realIds = lib.Npc.GetAllIds
+    lib.Npc.GetAllIds = function() return { 1, 2, 3, 4, 5, 6, 7, 8 } end
+    NS.Places.ResetMobIndex()
+    local realInfo = Gear.Info
+    local fake = {
+        [9400] = { id = 9400, name = "Nomad Cloak of the Whale", quality = 2, itemLevel = 9, reqLevel = 4, bindType = 2, equipLoc = "INVTYPE_CLOAK", classID = 4, subclassID = 1, stats = {} },
+        [9401] = { id = 9401, name = "Vendor Cloak", quality = 1, itemLevel = 8, reqLevel = 3, bindType = 0, equipLoc = "INVTYPE_CLOAK", classID = 4, subclassID = 1, stats = {} },
+        [9402] = { id = 9402, name = "Runed Copper Belt", quality = 2, itemLevel = 10, reqLevel = 5, bindType = 2, equipLoc = "INVTYPE_WAIST", classID = 4, subclassID = 3, stats = {} },
+    }
+    Gear.Info = function(x) if type(x) == "number" and fake[x] then return fake[x] end return realInfo(x) end
+    ITEMS[9400] = { "Nomad Cloak of the Whale", 4, 50, 2, 9 }
+    ITEMS[9401] = { "Vendor Cloak", 4, 10, 1, 8 }
+    ITEMS[9402] = { "Runed Copper Belt", 4, 80, 2, 10 }
+
+    -- a random world drop: farm monsters of its level
+    local opts = A.Options(9400, me)
+    local farm
+    for _, o in ipairs(opts) do if o.world then farm = o end end
+    assert(farm and farm.place.map == 1411 and farm.mobMin == 7 and farm.mobMax == 9 and farm.text:find("Farm it: random drop from any level 7 to 9 monster", 1, true)
+        and farm.text:find("Dark Iron Spy", 1, true), "world drop: farm it: " .. tostring(farm and farm.text))
+    assert(A.Compare(opts):find("farm", 1, true), "compare line names farming")
+    -- too high for you: no farm way
+    fake[9400].itemLevel = 30
+    for _, o in ipairs(A.Options(9400, me)) do assert(not o.world, "no farm way above your level") end
+    fake[9400].itemLevel = 9
+
+    -- choose it: an arrow step around the camp, and a wish list card
+    A.Get(me, 9400, 15, farm, "Nomad Cloak of the Whale")
+    local hunt = Has(A.Steps(me), "gearhunt")
+    assert(hunt and hunt.place and hunt.loop and #hunt.loop >= 2 and hunt.what:find("level 7 to 9", 1, true) and not hunt.done(), "farm step with a loop")
+    local st = A.PlanStages(me, 9400)
+    assert(#st == 2 and st[1].key == "farm" and not st[1].done and st[2].key == "equip", "farm stages")
+    NS.WishTracker.Refresh()
+    local wbox = _G.CoinwrightWishTracker
+    local card
+    for _, c in ipairs(wbox.cards) do if c._shown and c.name:GetText() == "Nomad Cloak of the Whale" then card = c end end
+    assert(card and card.who:GetText() == "Way: farm it." and card.next:GetText():find("Farm for Nomad Cloak", 1, true) and card.change._shown, "a card for the chosen item: " .. tostring(card and card.next:GetText()))
+    card.open._scripts.OnClick()
+    local win = _G.CoinwrightWishWindow
+    assert(win._shown and win.title:GetText() == "Wish List: Nomad Cloak of the Whale" and win.steps[1].tag:GetText():find("NOW", 1, true)
+        and not win.steps[3]._shown and not win.pause._shown and win.cancel.label:GetText() == "Stop getting it", "the window for a chosen item")
+    card.go._scripts.OnClick()
+    assert(NS.Guide.step and NS.Guide.step.kind == "gearhunt", "Go now points the arrow")
+    -- change way: the same list, for this item only
+    card.change._scripts.OnClick()
+    local list = _G.CoinwrightGearList
+    assert(list._shown and list.title:GetText() == "Change Way", "Change way opens the ways")
+    list:Hide()
+    win:Hide()
+    -- once you wear it, the card goes
+    local realWorn = IsEquippedItem
+    IsEquippedItem = function(id) return id == 9400 end
+    assert(#A.PlanCards(me) == 0, "worn: no card")
+    IsEquippedItem = realWorn
+    me.gearPlan = {}
+
+    -- the Auction House find, or another item you can get another way
+    local realMissing = NS.BiS.Missing
+    NS.BiS.Missing = function() return { { slot = 15, group = "Back", status = "upgrade",
+        best = { id = 9400, kind = "auction", name = "Nomad Cloak of the Whale" },
+        alt = { id = 9401, kind = "vendor", name = "Vendor Cloak", npc = 2, map = 1454, x = 0.52, y = 0.6, where = "sold by Kaita in Orgrimmar" } } } end
+    local ask = A.ToAsk(me)
+    local other
+    for _, o in ipairs(ask[1] and ask[1].options or {}) do if o.altItem then other = o end end
+    assert(other and other.altItem.id == 9401 and other.text:find("Or get Vendor Cloak instead", 1, true), "another item instead: " .. tostring(other and other.text))
+    -- choosing it plans the other item; the cloak asks again next level
+    NS.AcquireUI.Show(me, true)
+    NS.AcquireUI.Choose({ item = ask[1], ways = {}, later = CreateFrame("Button"), never = CreateFrame("Button"), note = CreateFrame("Frame"):CreateFontString(), chosen = false }, "get", (function()
+        for i, o in ipairs(ask[1].options) do if o.altItem then return i end end end)())
+    assert(me.gearPlan[9401] and not me.gearPlan[9400] and me.gearLater[9400], "the other item is planned")
+    NS.BiS.Missing = realMissing
+    _G.CoinwrightGearList:Hide()
+    me.gearPlan, me.gearLater = {}, {}
+
+    -- an alt has the profession but not the recipe: learn it, then the wish list
+    local altKey = "Smithy-Forever"
+    NS.db.characters[altKey] = { name = "Smithy", level = 20, makes = { [164] = { [9402] = { n = "Runed Copper Belt", l = false, s = "Trainer" } } },
+        recipeProfessions = { [164] = "Blacksmithing" }, recipes = {}, bags = {} }
+    local learn
+    for _, o in ipairs(A.Options(9402, me)) do if o.kind == "learn" then learn = o end end
+    assert(learn and learn.crafter == altKey and learn.text:find("Smithy knows Blacksmithing but not this recipe", 1, true) and learn.text:find("Trainer", 1, true), "learn way: " .. tostring(learn and learn.text))
+    A.Get(me, 9402, 6, learn, "Runed Copper Belt")
+    local wish = A.Wishes()[#A.Wishes()]
+    assert(wish.learn == "Runed Copper Belt" and wish.crafter == altKey, "learn starts a wish list")
+    local stages = A.Stages(wish)
+    assert(stages[1].key == "learn" and not stages[1].done and not stages[2].ready, "learn comes first")
+    NS.db.characters[altKey].makes[164][9402].l = true
+    assert(A.Stages(wish)[1].done, "learned")
+    -- a different way ends the wish list
+    A.Get(me, 9402, 6, { kind = "auction", cost = 100, text = "Auction House" }, "Runed Copper Belt")
+    assert(wish.state == "cancelled" and me.gearPlan[9402] and me.gearPlan[9402].kind == "auction", "changing way cancels the wish")
+    me.gearPlan = {}
+    NS.db.characters[altKey] = nil
+
+    -- nothing chosen: the Wish Lists button says so and offers Get my gear
+    local realWishes = NS.db.wishes
+    NS.db.wishes = {}
+    NS.WishTracker.ShowAll()
+    assert(NS.Popup.frame._shown and NS.Popup.frame.text:GetText():find("haven't picked any gear", 1, true) and NS.Popup.frame.accept.label:GetText() == "Get my gear", "empty wish lists")
+    NS.Popup.frame:Hide()
+    NS.db.wishes = realWishes
+
+    lib.Npc.GetAllIds = realIds
+    NS.Places.ResetMobIndex()
+    Gear.Info = realInfo
+    QNPC[8] = nil
+    me.level, me.gearPlan, me.gearNever, me.gearLater = level, plan, never, later
+    print("1.7.1 CHECK PASSED")
 end
