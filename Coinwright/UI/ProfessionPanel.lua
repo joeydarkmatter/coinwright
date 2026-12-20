@@ -75,7 +75,7 @@ function Panel.Create(host)
     holder:SetPoint("BOTTOMRIGHT", -26, 20)
     local _, child = T.ScrollArea(holder, WIDTH - 52)
     f.content = child
-    f.rows = ns.Widgets.RowPool(child, WIDTH - 52)
+    f.rows = ns.Widgets.RowPool(child, WIDTH - 66)
 
     f:SetScript("OnShow", function() Panel.Refresh() end)
     Panel.frame = f

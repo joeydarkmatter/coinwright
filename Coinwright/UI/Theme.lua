@@ -94,19 +94,86 @@ function T.SkillBar(parent, width, height)
     return bar
 end
 
--- A scrolling area driven by the mouse wheel. Returns scroll frame and
--- the child frame you put content on (set its height when done).
+-- The usable screen size (UI units), with a margin left free.
+function T.ScreenHeight(margin)
+    local h = UIParent and UIParent.GetHeight and UIParent:GetHeight() or 768
+    if not h or h <= 0 then h = 768 end
+    return h - (margin or 0)
+end
+function T.ScreenWidth(margin)
+    local w = UIParent and UIParent.GetWidth and UIParent:GetWidth() or 1024
+    if not w or w <= 0 then w = 1024 end
+    return w - (margin or 0)
+end
+
+-- Shrinks a fixed-size window (scale) so it always fits on the screen,
+-- close button included. height/width: the window's full drawn size.
+function T.FitScale(frame, width, height)
+    local s = math.min(1, T.ScreenHeight(40) / height, T.ScreenWidth(40) / width)
+    frame:SetScale(math.max(0.5, s))
+    return s
+end
+
+-- A scrolling area: mouse wheel, plus a scroll bar with up and down
+-- buttons on the right that shows itself whenever the content is taller
+-- than the area. Returns scroll frame and the child frame you put content
+-- on (set its height when done).
 function T.ScrollArea(parent, width)
     local scroll = CreateFrame("ScrollFrame", nil, parent)
-    scroll:SetAllPoints()
+    scroll:SetPoint("TOPLEFT")
+    scroll:SetPoint("BOTTOMRIGHT", -14, 0)
     local child = CreateFrame("Frame", nil, scroll)
-    child:SetSize(width, 1)
+    child:SetSize(width - 14, 1)
     scroll:SetScrollChild(child)
     scroll:EnableMouseWheel(true)
-    scroll:SetScript("OnMouseWheel", function(self, delta)
-        local maxScroll = math.max(0, child:GetHeight() - self:GetHeight())
-        local value = self:GetVerticalScroll() - delta * 40
-        self:SetVerticalScroll(math.min(maxScroll, math.max(0, value)))
-    end)
+
+    local bar = CreateFrame("Slider", nil, parent)
+    bar:SetPoint("TOPRIGHT", 0, -14)
+    bar:SetPoint("BOTTOMRIGHT", 0, 14)
+    bar:SetWidth(12)
+    bar:SetOrientation("VERTICAL")
+    bar:SetMinMaxValues(0, 0)
+    bar:SetValueStep(1)
+    local track = bar:CreateTexture(nil, "BACKGROUND")
+    track:SetAllPoints()
+    track:SetColorTexture(T.colors.ink[1], T.colors.ink[2], T.colors.ink[3], 0.18)
+    local thumb = bar:CreateTexture(nil, "OVERLAY")
+    thumb:SetColorTexture(T.colors.ink[1], T.colors.ink[2], T.colors.ink[3], 0.7)
+    thumb:SetSize(12, 30)
+    bar:SetThumbTexture(thumb)
+    local function MaxScroll() return math.max(0, child:GetHeight() - scroll:GetHeight()) end
+    local syncing = false
+    local function SetScroll(v)
+        v = math.min(MaxScroll(), math.max(0, v))
+        scroll:SetVerticalScroll(v)
+        syncing = true
+        bar:SetValue(v)
+        syncing = false
+    end
+    bar:SetScript("OnValueChanged", function(_, v) if not syncing then scroll:SetVerticalScroll(v) end end)
+    local function Arrow(point, rel, y, label, delta)
+        local b = CreateFrame("Button", nil, parent)
+        b:SetSize(12, 12)
+        b:SetPoint(point, bar, rel, 0, y)
+        b.text = T.Text(b, 10, "body", T.colors.ink)
+        b.text:SetPoint("CENTER")
+        b.text:SetText(label)
+        b:SetScript("OnClick", function() SetScroll(scroll:GetVerticalScroll() + delta) end)
+        return b
+    end
+    bar.up = Arrow("BOTTOM", "TOP", -1, "^", -40)
+    bar.down = Arrow("TOP", "BOTTOM", 1, "v", 40)
+    local function Update()
+        local max = MaxScroll()
+        bar:SetMinMaxValues(0, max)
+        local show = max > 1
+        bar:SetShown(show); bar.up:SetShown(show); bar.down:SetShown(show)
+        if scroll:GetVerticalScroll() > max then SetScroll(max) end
+    end
+    child:SetScript("OnSizeChanged", Update)
+    scroll:SetScript("OnSizeChanged", Update)
+    scroll:SetScript("OnMouseWheel", function(self, delta) SetScroll(self:GetVerticalScroll() - delta * 40) end)
+    scroll.bar, scroll.Update, scroll.SetScroll = bar, Update, SetScroll
+    Update()
     return scroll, child
 end

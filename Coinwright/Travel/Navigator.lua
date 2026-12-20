@@ -113,6 +113,7 @@ local function Create()
     f.stepText = T.Text(f, 12, "body", { 1, 1, 1 })
     f.stepText:SetPoint("TOP", f.info, "BOTTOM", 0, -10)
     f.stepText:SetWidth(232)
+    if f.stepText.SetMaxLines then f.stepText:SetMaxLines(12) end -- the step box stays small; the full text is on hover
     f.stepText:SetJustifyH("CENTER")
     f.stepText:SetSpacing(2)
     f.stepBg:SetPoint("TOPLEFT", f.stepText, "TOPLEFT", -6, 5)

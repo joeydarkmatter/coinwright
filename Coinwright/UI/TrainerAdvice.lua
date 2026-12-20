@@ -19,7 +19,12 @@ local COLORS = { train = C.green, later = { 0.55, 0.40, 0.10 }, skip = { 0.45, 0
 local function Build()
     if A.frame then return A.frame end
     local f = CreateFrame("Frame", "CoinwrightTrainerAdvice", UIParent)
-    f:SetSize(WIDTH, 420)
+    f:SetSize(WIDTH, math.min(420, T.ScreenHeight(80)))
+    f:SetClampedToScreen(true)
+    local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+    close:SetSize(24, 24)
+    close:SetPoint("TOPRIGHT", 0, 0)
+    close:SetScript("OnClick", function() f:Hide() end)
     f:SetFrameStrata("DIALOG")
     f:EnableMouse(true)
     local bg = f:CreateTexture(nil, "BACKGROUND")
@@ -71,7 +76,7 @@ function A.Refresh()
         local fs = f.lines[n]
         if not fs then
             fs = T.Text(f.child, 11, "body", C.ink)
-            fs:SetWidth(WIDTH - 28)
+            fs:SetWidth(WIDTH - 42)
             f.lines[n] = fs
         end
         local when = r.s.ok and "" or string.format(" (level %d)", r.s.lvl or 0)
@@ -89,7 +94,7 @@ function A.Refresh()
         n = 1
         local fs = f.lines[1] or T.Text(f.child, 11, "body", C.inkSoft)
         f.lines[1] = fs
-        fs:SetWidth(WIDTH - 28)
+        fs:SetWidth(WIDTH - 42)
         fs:SetText("Nothing left to learn here.")
         fs:ClearAllPoints(); fs:SetPoint("TOPLEFT", 4, y); fs:Show()
         y = y - 20

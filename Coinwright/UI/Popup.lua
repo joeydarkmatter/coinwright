@@ -57,11 +57,23 @@ local function Create()
     f.title:SetPoint("TOP", 0, -30)
     f.title:SetJustifyH("CENTER")
 
-    f.text = T.Text(f, 13, "body", C.ink)
-    f.text:SetPoint("TOP", f.title, "BOTTOM", 0, -12)
-    f.text:SetWidth(WIDTH - 80)
+    -- the message scrolls when it's long, so the scroll never outgrows the screen
+    f.holder = CreateFrame("Frame", nil, f)
+    f.holder:SetPoint("TOP", f.title, "BOTTOM", 0, -12)
+    f.holder:SetWidth(WIDTH - 70)
+    f.scroll, f.child = T.ScrollArea(f.holder, WIDTH - 70)
+    f.text = T.Text(f.child, 13, "body", C.ink)
+    f.text:SetPoint("TOPLEFT", 0, 0)
+    f.text:SetWidth(WIDTH - 90)
     f.text:SetJustifyH("CENTER")
     f.text:SetSpacing(3)
+
+    -- always a way out, whatever the size
+    f.close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+    f.close:SetSize(26, 26)
+    f.close:SetPoint("TOPRIGHT", -18, -14)
+    f.close:SetFrameLevel((f:GetFrameLevel() or 1) + 10)
+    f.close:SetScript("OnClick", function() f:Hide() end)
 
     f.accept = ns.Widgets.Button(f, "OK", 150, function()
         local fn = f.onAccept
@@ -101,7 +113,19 @@ function Popup.Show(opts)
         f.accept:SetPoint("BOTTOM", f, "BOTTOM", 0, 34)
         f.cancel:Hide()
     end
-    f:SetHeight(30 + 34 + f.text:GetStringHeight() + 12 + 28 + 34 + 30)
+    -- the most the message may take: what fits on your screen with the
+    -- title, buttons and rollers (about 85% of the screen)
+    local chrome = 30 + 34 + 12 + 28 + 34 + 30 + 60
+    local maxText = math.max(80, T.ScreenHeight(0) * 0.85 - chrome)
+    local textH = f.text:GetStringHeight() + 4
+    local shown = math.min(textH, maxText)
+    f.holder:SetHeight(shown)
+    f.child:SetHeight(textH)
+    f.scroll:SetVerticalScroll(0)
+    if f.scroll.Update then f.scroll.Update() end
+    f:SetHeight(30 + 34 + shown + 12 + 28 + 34 + 30)
+    f:ClearAllPoints()
+    f:SetPoint("CENTER", 0, shown < maxText and 120 or 0)
     f:Show()
     PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPEN or 850)
 end

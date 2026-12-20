@@ -20,7 +20,7 @@ local WIDTH, HEIGHT = 560, 600
 local CONTENT_INSET_X = 40
 local TAB_WIDTH, TAB_HEIGHT, TAB_GAP = 112, 28, 4
 local SUB_WIDTH = 120
-Journal.contentWidth = WIDTH - CONTENT_INSET_X * 2
+Journal.contentWidth = WIDTH - CONTENT_INSET_X * 2 - 14 -- room for the scroll bar
 
 function Journal.RegisterPage(def)
     table.insert(Journal.pages, def)
@@ -205,7 +205,7 @@ function Journal.Create()
         local holder = CreateFrame("Frame", nil, content)
         holder:SetAllPoints()
         holder:Hide()
-        local _, child = T.ScrollArea(holder, Journal.contentWidth)
+        local _, child = T.ScrollArea(holder, Journal.contentWidth + 14)
         page.holder, page.content = holder, child
         if page.Build then page:Build(child, Journal.contentWidth) end
     end
@@ -332,6 +332,7 @@ end
 function Journal.Open(pageId)
     if not ns.db then return end
     local f = Journal.Create()
+    T.FitScale(f, WIDTH + 80, HEIGHT + 80) -- never taller than your screen
     f:Show()
     if pageId then Journal.ShowPage(pageId) end
 end

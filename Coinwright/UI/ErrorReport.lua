@@ -30,8 +30,9 @@ end
 
 local function Create()
     local f = CreateFrame("Frame", "CoinwrightErrors", UIParent, "BackdropTemplate")
-    f:SetSize(580, 440)
+    f:SetSize(580, math.min(440, T.ScreenHeight(60)))
     f:SetPoint("CENTER")
+    f:SetClampedToScreen(true)
     f:SetFrameStrata("DIALOG")
     f:EnableMouse(true)
     f:SetMovable(true)

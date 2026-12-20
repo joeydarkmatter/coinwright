@@ -9,8 +9,10 @@ local _, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
-WhatsNew.version = "1.1.0"
+WhatsNew.version = "1.1.1"
 WhatsNew.text = table.concat({
+    "|cff2a6b1aNew in 1.1.1:|r every Coinwright window fits on your screen. Long text scrolls (mouse wheel or the bar on the right), and every window has a close button (X, or Escape).",
+    "",
     "|cff2a6b1aNew in 1.1.0: trainer advice and your bars|r",
     "- Beside the class trainer: every skill marked Train, Later or Skip for your spec, with a one-line reason. Skip and Later are greyed, never hidden.",
     "- The trainer button now buys only the skills marked Train. Level-up cards and the Hearth count only those too.",

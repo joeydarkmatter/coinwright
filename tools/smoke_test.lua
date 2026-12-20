@@ -1070,3 +1070,11 @@ for _, pg in ipairs(NS.Journal.pages) do
 end
 assert(NS.ErrorReport.FeedbackText():find("Leveling route"), "report has the route")
 print("SMOKE TEST PASSED")
+-- windows never outgrow the screen and can always be closed
+NS.WhatsNew.Show()
+local pf = NS.Popup.frame
+assert(pf._shown and pf.close, "patch notes have a close button")
+assert(pf:GetHeight() <= UIParent:GetHeight(), "patch notes fit the screen")
+pf.close._scripts.OnClick(pf.close)
+assert(not pf._shown, "close button closes it")
+print("WINDOW CHECK PASSED")
