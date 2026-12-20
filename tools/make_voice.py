@@ -139,6 +139,21 @@ LINES = {
         "Ha ha! The coin's all there! Go on, treat yerself!",
     ],
     "goalDone": ["Another goal in the bag! Och, I'm proud of ye, lad."],
+    "travels": [
+        "Where are we off tae, then? I know every road in Azeroth.",
+        "Pick a place, lad, and I'll point the way.",
+    ],
+    "travelStart": [
+        "Follow the arrow, lad! I'll tell ye when we're there.",
+        "Right, this way! Mind yer feet.",
+    ],
+    "travelRoute": ["A wee tour of yer trainers! I'll take ye tae the nearest first."],
+    "travelArrived": [
+        "Here we are! That wasnae so hard, was it?",
+        "We've arrived! Have a look around, lad.",
+    ],
+    "travelFar": ["That's across the sea, lad. Find yerself a boat or a zeppelin."],
+    "travelStop": ["Fair enough. I'll put the map away."],
 }
 
 

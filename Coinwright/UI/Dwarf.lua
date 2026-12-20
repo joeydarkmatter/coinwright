@@ -36,7 +36,8 @@ Dwarf.GAME_CLIPS = {
     greeting = GREET, farewell = FAREWELL, merchant = VENDOR, ahOpen = GREET,
     marketReady = CHEER, marketNone = WAIT, auctionSold = CHEER, auctionExpired = NO,
     levelUp = CONGRATS, trainReady = CONGRATS, recipeLearned = YES,
-    goals = WAIT, goalAdded = YES, goalHalf = CHEER, goalReached = CONGRATS, goalDone = CHEER,
+    travels = YES, travelStart = CHARGE, travelRoute = CHARGE, travelArrived = CONGRATS, travelFar = WAIT,
+    travelStop = YES, goals = WAIT, goalAdded = YES, goalHalf = CHEER, goalReached = CONGRATS, goalDone = CHEER,
 }
 
 local function Settings()
@@ -198,6 +199,7 @@ ns.On("CHARACTER_UPDATED", function(key, rec)
         local id = prof.skillLine or prof.name
         if state == "ready" and readyBefore[id] == false then
             Dwarf.Print("trainReady")
+            ns.Print("Open the Travels page (/coinwright travel) and I'll guide you to your trainer.")
         end
         readyBefore[id] = state == "ready"
     end

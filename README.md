@@ -3,7 +3,7 @@
 *A Ledger of Coin & Craft* — a World of Warcraft: Forever addon that helps you
 make gold with your professions, shown as an old parchment scroll.
 
-## What it does today (Chapters I to III)
+## What it does today (Chapters I to IV)
 
 - **Knows your character by itself.** Name, level, race, class, faction, gold
   and the zone you're in. Nothing to set up.
@@ -72,8 +72,19 @@ make gold with your professions, shown as an old parchment scroll.
   when you're halfway and pops up when you can afford it.
 - **Scroll-style journal**, a **minimap button**, and the **/coinwright** command.
 
-Coming in later chapters: a travel arrow to trainers and farming spots (IV), and
-help posting auctions (V). The Travels tab already sits in the journal.
+- **Travel arrow.** The **Travels** tab lists your class trainer, each profession
+  trainer, the riding trainer (from level 38), a trade supplies vendor, and the
+  best farming zone for each gathering skill (Mining, Herbalism, Skinning,
+  Fishing). Press **Guide me** and a gilded arrow points the way, with yards
+  and a rough travel time. It also pins the spot on your world map. **Visit
+  all ready** walks you round every trainer that has something new for you,
+  nearest first. Drag the arrow wherever you like; the X stops it.
+- **Gets better as you play.** Every trainer and trade supplies vendor you talk
+  to is remembered for all your characters. If you have the free **QuestieDB**
+  addon installed, Coinwright reads exact NPC and herb or ore spots from it.
+  Otherwise he takes you to the right town or zone and you ask a guard.
+
+Coming in the last chapter (V): help posting auctions.
 
 ## Installing it (no GitHub knowledge needed)
 
@@ -118,6 +129,8 @@ help posting auctions (V). The Travels tab already sits in the journal.
 | `/coinwright market` | Open the Market page |
 | `/coinwright goals` | Open the Goals page |
 | `/coinwright goal 120 Name` | Add your own gold goal (for example `/coinwright goal 120 Robes of Arcana`) |
+| `/coinwright travel` | Open the Travels page |
+| `/coinwright stop` | Stop the travel arrow |
 | `/coinwright scan` | At the Auction House: scan all prices |
 | `/coinwright tooltip` | Turn tooltip prices on or off |
 | `/coinwright refresh` | Re-read your character and professions right now |
@@ -165,6 +178,14 @@ Selling rules:
     Try **Done**, **Hide** and **Remove**. Earn or mail gold past half of a goal and
     Coinwright should cheer in chat; past the full amount a pop-up appears.
 
+17. Open the **Travels** tab and press **Guide me** on a trainer. Check that the
+    arrow turns as you turn and the yards go down as you walk. It stops when
+    you arrive. Tell me if it points the wrong way, or if it shows a letter N
+    (that means the game hid which way you're facing, so it acts as a compass).
+
+18. Talk to a trainer, then reopen the Travels tab. That row should now say
+    "you've been here".
+
 If something looks wrong, type `/coinwright refresh` and see what it prints in chat.
 If you get a red Lua error, copy the text of the error and share it.
 
@@ -183,6 +204,10 @@ and not taken from the game. It was made with [Piper](https://github.com/rhasspy
 (CC BY-SA 4.0). Scottish pronunciation came from eSpeak NG, and SoX aged and
 roughened it into an old dwarf. To be safe, the sound files in `Coinwright/Sounds/`
 are shared under the same CC BY-SA 4.0 licence. `tools/make_voice.py` rebuilds every line.
+
+Coinwright doesn't include any QuestieDB data. When the QuestieDB addon is
+installed, Coinwright asks it for NPC and gathering spots while you play,
+through its public API.
 
 ## Rules we follow
 
@@ -208,6 +233,9 @@ Coinwright/                The addon folder (this goes into AddOns)
   Data/Disenchant.lua      Classic disenchanting odds by item level
   Data/Goals.lua           Built-in gold goals and their prices (edit after a patch)
   Goals/Goals.lua          Goal list, alts' gold, the fastest road, cheers and pop-ups
+  Data/Places.lua          Cities, riding trainers, farming zones by skill (hand-written)
+  Travel/Places.lua        Finds spots: places you've been, QuestieDB, or Data/Places.lua
+  Travel/Navigator.lua     The travel arrow, routes and the map pin
   UI/Theme.lua             Colours, fonts, scroll widgets
   UI/Widgets.lua           Leather button, item rows
   UI/Tooltip.lua           Item tooltip lines

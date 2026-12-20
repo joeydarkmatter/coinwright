@@ -36,7 +36,7 @@ end
 UIParent, Minimap, GameTooltip = NewWidget(), NewWidget(), NewWidget()
 UISpecialFrames, SlashCmdList = {}, {}
 C_Timer = { After = function(d, fn) if d < 60 then fn() end end }
-C_AddOns = { GetAddOnMetadata = function() return "0.6.0" end,
+C_AddOns = { GetAddOnMetadata = function() return "0.7.0" end,
     GetNumAddOns = function() return 2 end,
     GetAddOnInfo = function(i) return ({ "Coinwright", "Details" })[i], "x" end,
     IsAddOnLoaded = function() return true end }
@@ -122,7 +122,50 @@ geterrorhandler = function() return function(e) error(e, 2) end end
 time = os.time
 GetCursorPosition = function() return 50, 60 end
 function UnitFullName() return "Joey", nil end
-function UnitName() return "Joey" end
+function UnitName(u) return u == "npc" and NPC_NAME or "Joey" end
+NPC_NAME = "Makaru"
+-- maps: a flat test world, 1000 yards per map, Eastern Kingdoms maps on continent 0
+local EK = { [1416]=1,[1417]=1,[1418]=1,[1420]=1,[1421]=1,[1422]=1,[1423]=1,[1424]=1,[1425]=1,[1426]=1,[1427]=1,[1428]=1,[1429]=1,[1431]=1,[1432]=1,[1433]=1,[1434]=1,[1435]=1,[1436]=1,[1437]=1,[1453]=1,[1455]=1,[1458]=1 }
+PLAYER_MAP, PLAYER_X, PLAYER_Y, FACING = 1454, 0.5, 0.5, 0
+SECRET = setmetatable({}, { __tostring = function() return "secret" end })
+issecretvalue = function(v) return v == SECRET end
+CreateVector2D = function(x, y) return { x = x, y = y, GetXY = function(self) return self.x, self.y end } end
+C_Map = {
+    GetBestMapForUnit = function() return PLAYER_MAP end,
+    GetPlayerMapPosition = function() return PLAYER_MAP and CreateVector2D(PLAYER_X, PLAYER_Y) end,
+    GetWorldPosFromMapPos = function(map, v) return EK[map] and 0 or 1, CreateVector2D(-v.y * 1000, -v.x * 1000) end,
+    GetMapInfo = function(id) return { name = "Map" .. id } end,
+    CanSetUserWaypointOnMap = function() return true end,
+    SetUserWaypoint = function(p) PIN = p end, ClearUserWaypoint = function() PIN = nil end,
+}
+UiMapPoint = { CreateFromCoordinates = function(m, x, y) return { map = m, x = x, y = y } end }
+C_SuperTrack = { SetSuperTrackedUserWaypoint = function(v) TRACKED = v end }
+GetPlayerFacing = function() return FACING end
+IsMounted = function() return false end
+NPC_TITLE = "Mining Trainer"
+C_TooltipInfo = { GetUnit = function() return { lines = { { leftText = NPC_NAME }, { leftText = NPC_TITLE } } } end }
+-- a tiny QuestieDB
+local QNPC = {
+    [1] = { "Yelmak", "Alchemy Trainer", 16, "H", { [1637] = { { 56, 33 } } } },
+    [2] = { "Kaita", "Trade Supplies", 4, "H", { [1637] = { { 52, 60 } } } },
+    [3] = { "Bob", "Alchemy Trainer", 16, "A", { [1519] = { { 50, 50 } } } },
+    [4] = { "Grunt", nil, 0, "H", {} },
+}
+GetLibQuestieDB = function(contract, who)
+    assert(contract == 7 and who == "Coinwright")
+    local Npc = {
+        GetAllIds = function() return { 1, 2, 3, 4 } end,
+        subName = function(id) return QNPC[id][2] end,
+        npcFlags = function(id) return QNPC[id][3] end,
+        GetAll = function(id) local n = QNPC[id]; return { n[1], n[4], n[5], n = 3 } end,
+    }
+    local Object = {
+        IdsByName = function(name) return name == "Mageroyal" and { 77 } or nil end,
+        spawns = function() return { [17] = { { 40, 40 }, { 41, 41 }, { 42, 40 }, { 70, 70 } } } end,
+    }
+    return { Npc = Npc, Object = Object, Enum = { npcFlags = { TRAINER = 16, VENDOR = 4 } },
+        Support = { Get = function() return { private = { areaIdToUiMapId = "return { [1637] = 1454, [1519] = 1453, [17] = 1413 }" } } end } }
+end
 function GetNormalizedRealmName() return nil end
 function UnitClass() return "Warrior", "WARRIOR" end
 function UnitRace() return "Orc" end
@@ -349,6 +392,64 @@ assert(#Goals.GetAll() == 4 and #Goals.GetAll(true) == 5, "remove custom, hide b
 Goals.ShowHidden()
 assert(#Goals.GetAll() == 5, "hidden goal back")
 NS.Journal.ShowPage("goals")
+
+-- chapter IV: travels
+local Places, Nav = NS.Places, NS.Navigator
+assert(Places.KindFromTitle("Mining Trainer", true) == "prof:Mining")
+assert(Places.KindFromTitle("Warrior Trainer", true) == "class:WARRIOR")
+assert(Places.KindFromTitle("Wolf Riding Instructor", true) == "riding")
+assert(Places.KindFromTitle("Trade Supplies", false) == "supplies")
+assert(Places.KindFromTitle("Weaponsmith", false) == nil)
+local guess = Places.Find("class:WARRIOR")
+assert(guess.source == "guess" and guess.map == 1454, "orc warrior goes to Orgrimmar")
+-- learning a trainer by talking to it
+PLAYER_X, PLAYER_Y = 0.70, 0.30
+ev(frames[1], "TRAINER_SHOW")
+local mining = Places.Find("prof:Mining")
+assert(mining.source == "learned" and mining.name == "Makaru" and mining.x == 0.70, "learned the mining trainer")
+-- questie index
+assert(Places.questie.state == "ready", "questie read: " .. Places.questie.state)
+local alch = Places.Find("prof:Alchemy")
+assert(alch.source == "questie" and alch.name == "Yelmak" and alch.map == 1454, "horde alchemy trainer from questie")
+assert(Places.Find("supplies").name == "Kaita", "supplies from questie")
+-- farming
+local farm, tier = Places.FarmSpot("Herbalism", 120)
+assert(tier.min == 70 and farm.map == 1413, "herbalism 120 for horde: The Barrens, got " .. tostring(farm.map))
+local refined = Places.RefineFarmSpot(farm, tier)
+assert(refined.source == "questie" and refined.x < 0.5, "refined to the node patch")
+-- the arrow
+PLAYER_X, PLAYER_Y = 0.5, 0.5
+Nav.Start({ map = 1454, x = 0.5, y = 0.3, name = "North Spot" })
+local f = NS.Navigator.frame
+print("arrow:", f.info:GetText())
+assert(f.info:GetText():find("200 yards, straight ahead"), "200 yards ahead (north)")
+assert(PIN and PIN.map == 1454 and TRACKED, "map pin set")
+FACING = math.pi / 2 -- facing west, target north is to the right
+Nav.Update()
+assert(f.info:GetText():find("to your right"), "right: " .. f.info:GetText())
+FACING = SECRET
+Nav.Update()
+assert(f.info:GetText():find("to the north") and f.north:IsShown(), "compass mode when facing is hidden")
+FACING = 0
+PLAYER_MAP = nil
+Nav.Update()
+assert(f.info:GetText():find("can't see the map"), "no map indoors")
+PLAYER_MAP = 1454
+Nav.Start({ map = 1453, x = 0.5, y = 0.5, name = "Stormwind" })
+assert(f.info:GetText():find("Eastern Kingdoms"), "other continent")
+assert(CoinwrightDB.settings.travel.dest.name == "Stormwind", "destination saved")
+-- a route of two stops, arriving at each
+Nav.StartRoute({ { map = 1454, x = 0.5, y = 0.9, name = "Far" }, { map = 1454, x = 0.5, y = 0.6, name = "Near" } })
+assert(Nav.dest.name == "Near" and #Nav.route == 1, "nearest stop first")
+PLAYER_Y = 0.6; Nav.Update()
+assert(Nav.dest.name == "Far", "moved on to the next stop")
+PLAYER_Y = 0.9; Nav.Update()
+assert(not Nav.IsGuiding() and not f:IsShown() and PIN == nil, "route finished, pin cleared")
+NS.Journal.Open("travels")
+SlashCmdList.COINWRIGHT("travel")
+Nav.Start(alch)
+SlashCmdList.COINWRIGHT("stop")
+assert(not Nav.IsGuiding(), "stop command")
 SlashCmdList.COINWRIGHT("forget Kin")
 assert(not CoinwrightDB.goals["Kin-Forever"], "goals forgotten with character")
 print("SMOKE TEST PASSED")

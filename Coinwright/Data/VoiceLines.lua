@@ -127,4 +127,25 @@ ns.VoiceLines = {
     goalDone = {
         { "Another goal in the bag! Och, I'm proud of ye, lad.", "goalDone_1" },
     },
+    travels = {
+        { "Where are we off tae, then? I know every road in Azeroth.", "travels_1" },
+        { "Pick a place, lad, and I'll point the way.", "travels_2" },
+    },
+    travelStart = {
+        { "Follow the arrow, lad! I'll tell ye when we're there.", "travelStart_1" },
+        { "Right, this way! Mind yer feet.", "travelStart_2" },
+    },
+    travelRoute = {
+        { "A wee tour of yer trainers! I'll take ye tae the nearest first.", "travelRoute_1" },
+    },
+    travelArrived = {
+        { "Here we are! That wasnae so hard, was it?", "travelArrived_1" },
+        { "We've arrived! Have a look around, lad.", "travelArrived_2" },
+    },
+    travelFar = {
+        { "That's across the sea, lad. Find yerself a boat or a zeppelin.", "travelFar_1" },
+    },
+    travelStop = {
+        { "Fair enough. I'll put the map away.", "travelStop_1" },
+    },
 }

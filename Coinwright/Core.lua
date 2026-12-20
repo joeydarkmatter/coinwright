@@ -16,6 +16,8 @@
     "ITEMS_LOADED"        item names finished loading from the server
     "RULES_CHANGED"       a selling rule or option was changed
     "GOALS_CHANGED"       a gold goal was added, removed, starred or finished
+    "PLACES_UPDATED"      a trainer or vendor spot was learned
+    "TRAVEL_CHANGED"      the travel arrow started, moved on or stopped
 ]]
 
 local ADDON_NAME, ns = ...
@@ -153,12 +155,14 @@ local DEFAULTS = {
         rules = {},   -- overrides of ns.Rules.DEFAULTS
         fillPrice = true, -- suggest Coinwright's price in the sell screen
         dwarf = { text = true, voiceMode = "coinwright", rate = -2, volume = 100 }, -- persona and voice
+        travel = { pin = true }, -- travel arrow: map pin, saved position, current destination
     },
     characters = {},
     prices = {},  -- [scope][itemID] = { m, p, q, t }
     scans = {},   -- [scope] = { t, items, auctions }
     vendor = {},  -- [itemID] = copper
     sales = {},   -- [itemID] = { s = sold, e = expired }
+    places = {},  -- [kind] = { {name, title, map, x, y, side, t} }, spots you've visited
     goals = {},   -- ["Name-Realm"] = { custom, done, hidden, main, told }
 }
 

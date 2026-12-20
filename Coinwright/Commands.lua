@@ -12,6 +12,8 @@ local HELP = {
     "/coinwright market  -  prices and craft-or-sell advice",
     "/coinwright goals  -  your gold goals",
     "/coinwright goal 120 Name  -  add your own gold goal",
+    "/coinwright travel  -  trainers, supplies and farming spots",
+    "/coinwright stop  -  stop the travel arrow",
     "/coinwright scan  -  (at the Auction House) scan all prices",
     "/coinwright tooltip  -  turn the tooltip prices on or off",
     "/coinwright minimap  -  hide or show the minimap button",
@@ -40,6 +42,10 @@ local function Handle(input)
         ns.Journal.Open("roster")
     elseif command == "market" or command == "prices" then
         ns.Journal.Open("market")
+    elseif command == "travel" or command == "travels" or command == "gps" then
+        ns.Journal.Open("travels")
+    elseif command == "stop" then
+        ns.Navigator.Stop(true)
     elseif command == "goals" then
         ns.Journal.Open("goals")
     elseif command == "goal" then

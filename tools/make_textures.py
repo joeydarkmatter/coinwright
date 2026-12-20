@@ -328,7 +328,40 @@ def bezel(S=128):
     return np.dstack([rgb, a])
 
 
+def arrow(S=128):
+    """A gilded compass arrow pointing straight up, with an ink outline."""
+    yy, xx = np.mgrid[0:S, 0:S].astype(float)
+    c = (S - 1) / 2
+    x = (xx - c) / (S / 2) * 1.4    # room to spin without clipping the corners
+    y = (c - yy) / (S / 2) * 1.4
+    # arrowhead: a chevron with a notch at the back
+    tip, back, notch, half = 0.92, -0.80, -0.38, 0.70
+    edge = (tip - y) / (tip - back) * half          # half-width at this height
+    inside = (np.abs(x) < edge) & (y < tip) & (y > back)
+    notch_line = back + (notch - back) * (1 - np.abs(x) / half)
+    inside &= y > notch_line
+    # distance-ish field for a bevel: how far inside the side edges we are
+    side = (edge - np.abs(x)) * 6
+    bottom = (y - notch_line) * 6
+    d = np.clip(np.minimum(side, bottom), 0, 1)
+    ridge = 1 - np.abs(x) / np.maximum(edge, 1e-3)    # raised spine down the middle
+    shade = np.clip(0.35 + 0.65 * ridge * np.where(x < 0, 1.0, 0.7), 0, 1)
+    rgb = lerp((120, 78, 18), (250, 208, 110), shade * d + (1 - d) * 0.2)
+    ink = np.zeros_like(x)
+    # outline: grow the shape a little and paint ink where only the grown one is
+    grown_edge = edge + 0.07
+    grown = (np.abs(x) < grown_edge) & (y < tip + 0.08) & (y > back - 0.06) & (y > notch_line - 0.08)
+    ink = grown & ~inside
+    out = np.where(inside[..., None], rgb, np.where(ink[..., None], np.array([45, 26, 8]) / 255.0, 0))
+    a = np.where(inside | ink, 1.0, 0.0)
+    return np.dstack([out, a])
+
+
 if __name__ == "__main__":
+    import sys
+    if "--arrow" in sys.argv:
+        save(arrow(), "Arrow")
+        sys.exit(0)
     os.makedirs(OUT, exist_ok=True)
     save(parchment(), "Parchment")
     save(shadow(), "Shadow")
@@ -338,4 +371,5 @@ if __name__ == "__main__":
     save(divider(), "Divider")
     save(corner(), "Corner")
     save(bezel(), "Ring")
+    save(arrow(), "Arrow")
     print("textures written to", os.path.abspath(OUT))
