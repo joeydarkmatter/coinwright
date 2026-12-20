@@ -99,7 +99,7 @@ function Errands.Steps(rec)
     local here = Quests.Here()
     if inn and d and d < 250 and here and level >= 3 then
         local bindFar = not bind or (Quests.Distance(bind, here) or 99999) > 1500
-        local fit = ns.ZoneData.Fit(Places.MapName(here.map), level, rec.faction)
+        local fit = ns.ZoneData.Fit(Places.MapName(here.map), level, rec.faction, rec.raceFile)
         if bindFar and fit >= 0.9 then
             out[#out + 1] = Step({
                 id = "errand:hearth:" .. tostring(here.map), kind = "hearth", place = inn,

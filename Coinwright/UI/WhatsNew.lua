@@ -9,8 +9,15 @@ local _, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
-WhatsNew.version = "1.0.0"
+WhatsNew.version = "1.0.3"
 WhatsNew.text = table.concat({
+    "|cff2a6b1aNew in 1.0.3 (tested on Questie's real Forever quests, levels 1-11, every race):|r",
+    "- Your first quests count again (they were wrongly treated as grey below level 6).",
+    "- No more trips to another race's start zone or another continent this early.",
+    "- \"Talk to\" objectives (Camping 101, village elders) and items sold by merchants are now steps.",
+    "- Elite quests like Hogger wait until you can solo them or have a group.",
+    "- City hand-ins are saved up for one trip, and far hand-ins wait until they're on your way.",
+    "",
     "|cff2a6b1aBuilt in 1.0:|r",
     "- Leveling route from level 1 to 60: pick-ups, objectives nearest first, hand-ins, then the best next quest hub, using every quest Questie knows.",
     "- Three modes (Blended, Dungeons only, Solo questing) and your Speed / Gold / Gear sliders, equal by default.",

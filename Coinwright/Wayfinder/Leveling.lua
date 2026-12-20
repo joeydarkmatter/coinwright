@@ -55,8 +55,10 @@ function Lev.Worth(q, rec, prof)
     local level = rec.level or 1
     if Quests.IsGrey(q, level) then return false, "grey: almost no XP left at your level" end
     local limit = level + ns.Profile.DangerLevels(rec)
-    if (q.level or 0) > limit and not q.dungeon then
-        return false, string.format("a level %d quest (your limit is %d)", q.level, limit)
+    -- the monsters' level (checked below) is the real danger; the quest's
+    -- own level may run two above it (orange quests are normal leveling)
+    if (q.level or 0) > limit + 2 and not q.dungeon then
+        return false, string.format("a level %d quest (your limit is %d)", q.level, limit + 2)
     end
     if not Quests.Locatable(q, rec) then return false, "nowhere to go for it (Questie has no spot for an objective)" end
     if prof.mode == "solo" then
@@ -69,8 +71,13 @@ function Lev.Worth(q, rec, prof)
     if q.mobLevel and q.mobLevel > limit and not q.dungeon then
         return false, string.format("monsters up to level %d (your limit is %d)", q.mobLevel, limit)
     end
-    if q.elite and not q.dungeon and prof.mode ~= "solo" and not IsInGroup() and q.level >= level then
-        return true, "elite: easier with a friend"
+    if q.elite and not q.dungeon and not IsInGroup() then
+        -- an elite (Hogger, Mor'Ladim...) kills a lone player near its level
+        local top = q.mobLevel or q.level or level
+        if level < top + 3 then
+            return false, string.format("elite monsters (level %d): needs a group, or come back at level %d", top, top + 3)
+        end
+        return true, "elite, but you out-level it now"
     end
     return true
 end
@@ -146,9 +153,11 @@ end
 local function TravelMinutes(a, b)
     if not a or not b then return 5 end
     local d, same = Quests.Distance(a, b)
-    if same == false then return 15 end
+    if same == false then return 25 end -- boats, zeppelins and the walk to them
     if not d then return 6 end
-    return d / Speed() + (a.map ~= b.map and 2 or 0)
+    -- walking time counts extra (no XP on the way), and changing zones
+    -- costs a few minutes of finding your feet
+    return 1.5 * d / Speed() + (a.map ~= b.map and 5 or 0)
 end
 
 ---------------------------------------------------------------------------
@@ -241,6 +250,8 @@ local function ObjectiveText(o)
         return string.format("Collect %s%s", o.name or "the items", o.dropFrom and (" (dropped by " .. o.dropFrom .. ")") or "")
     end
     if o.kind == "use" then return string.format("Use %s", o.name or "the object") end
+    if o.kind == "talk" then return string.format("Talk to %s", o.name or "them") end
+    if o.kind == "buy" then return string.format("Buy %s from %s", o.name or "the items", o.buyFrom or "the merchant") end
     return o.text or o.name or "Explore the marked spot"
 end
 
@@ -270,6 +281,8 @@ local function ObjectiveStep(q, entry, index, o, centre, patch, rec)
         why = string.format("Part of %s, the nearest unfinished objective on your route.", q.name or "a quest"),
         how = o.kind == "collect" and o.dropFrom and "Kill them and loot the bodies until you have enough. Not every one drops it."
             or o.kind == "use" and "Right-click the objects in the marked area."
+            or o.kind == "talk" and "Right-click them and pick the chat option the quest names (it's a conversation, not a fight)."
+            or o.kind == "buy" and "Right-click the merchant and buy what the quest asks for (it's sold, not dropped)."
             or o.kind == "explore" and "Walk to the marked spot; the quest ticks off when you arrive."
             or "The marked area is where most of them stand. Pull one or two at a time.",
         look = (o.name or "the target") .. LevelText(o) .. (o.elite and ", ELITE: bring a friend" or ""),
@@ -308,6 +321,10 @@ end
 ---------------------------------------------------------------------------
 -- Choosing the next hub
 ---------------------------------------------------------------------------
+local function IsCity(map)
+    return map and Z.cities[Places.MapName(map) or ""] or false
+end
+
 local function ZoneOf(spot)
     return spot and Places.MapName(spot.map)
 end
@@ -348,7 +365,11 @@ function Lev.Hubs(rec, prof, here)
         local n = #h.quests
         h.minutes = TravelMinutes(here, h.spot) + n * 7 * Lev.PaceRatio(rec)
         h.zone = ZoneOf(h.spot)
-        h.fit = Z.Fit(h.zone, level, rec.faction)
+        h.fit = Z.Fit(h.zone, level, rec.faction, rec.raceFile)
+        -- another continent this early means walking through zones far above you
+        local far
+        if here then far = select(2, Quests.Distance(here, h.spot)) end
+        if far == false and level < 15 then h.fit = h.fit * 0.25 end
         h.score = Lev.Score(h.xp, h.gold, h.gear, h.minutes, rec, prof) * h.fit
     end
     table.sort(hubs, function(a, b) return a.score > b.score end)
@@ -579,11 +600,14 @@ function Lev.PlanNow(rec)
 
     local count, max = Quests.LogSize()
     local room = max - count
+    local hereCity = here and IsCity(here.map)
     local pickups = {}
     if room > 0 then
         for _, q in ipairs(Quests.Available(rec, log)) do
             local spot, d = Nearest(Quests.Givers(q, rec), here)
-            if spot and d and d < Lev.PICKUP_RADIUS and Lev.Worth(q, rec, prof) and (prof.mode ~= "dungeons" or q.dungeon or q.leadsToDungeon) then
+            -- in a city, take every quest in it at once (givers stand far apart)
+            local near = spot and d and (d < Lev.PICKUP_RADIUS or (hereCity and spot.map == here.map))
+            if near and Lev.Worth(q, rec, prof) and (prof.mode ~= "dungeons" or q.dungeon or q.leadsToDungeon) then
                 if not q.dungeon or prof.mode ~= "solo" then
                     pickups[#pickups + 1] = { step = PickupStep(q, spot, rec), spot = spot, q = q }
                 end
@@ -626,7 +650,38 @@ function Lev.PlanNow(rec)
     for _, it in ipairs(NNOrder(pickups, from)) do steps[#steps + 1] = it.step; from = it.spot end
     local objOrder = NNOrder(objectives, from)
     for _, it in ipairs(objOrder) do steps[#steps + 1] = it.step; from = it.spot end
-    for _, it in ipairs(NNOrder(turnins, from)) do steps[#steps + 1] = it.step end
+    -- hand-ins in another zone wait until the work here is done, so you
+    -- don't walk a zone over and back for one quest
+    local near, far = {}, {}
+    for _, it in ipairs(turnins) do
+        local d = here and Quests.Distance(here, it.spot)
+        -- a city hand-in waits too, so one trip there covers them all
+        local cityTrip = here and IsCity(it.spot.map) and it.spot.map ~= here.map
+        if here and (not d or d > Lev.LOCAL_RADIUS * 2 or cityTrip) then far[#far + 1] = it
+        else near[#near + 1] = it end
+    end
+    for _, it in ipairs(NNOrder(near, from)) do steps[#steps + 1] = it.step; from = it.spot end
+    if #steps > 0 then
+        for _, it in ipairs(NNOrder(far, from)) do steps[#steps + 1] = it.step end
+    elseif #far > 0 then
+        -- nothing left here: hand in on the way, unless a hub on this map beats it
+        hubs = hubs or Lev.Hubs(rec, prof, here)
+        local hub = hubs[1]
+        local farFirst = NNOrder(far, here)
+        -- go now only if it's on the way to the next hub (or there is none)
+        local onWay = not hub
+        if hub and here then
+            local toHub = Quests.Distance(here, hub.spot)
+            local toFar = Quests.Distance(here, farFirst[1].spot)
+            local farToHub = Quests.Distance(farFirst[1].spot, hub.spot)
+            onWay = toFar and farToHub and toHub and (toFar + farToHub <= toHub * 1.3 + 1500) or false
+            if not toHub and toFar then onWay = true end -- the hub is overseas: hand in first
+        end
+        if onWay then
+            for _, it in ipairs(farFirst) do steps[#steps + 1] = it.step end
+            Lev.why = "Handing in finished quests in the next zone, on the way to new work."
+        end
+    end
 
     -- 4. nothing left here: the best hub elsewhere
     if #steps == 0 then
@@ -673,7 +728,8 @@ function Lev.AbandonCandidates(rec)
                 local far = true
                 for _, o in ipairs(objs) do
                     local centre = Quests.Centre(o.spots, here)
-                    local _, same = centre and here and Quests.Distance(here, centre)
+                    local same
+                    if centre and here then same = select(2, Quests.Distance(here, centre)) end
                     if same ~= false then far = false end
                 end
                 if #objs > 0 and far and Quests.XP(q, rec.level) < XPToLevel(rec.level) * 0.04 then

@@ -283,7 +283,7 @@ end
 
 -- A quest goes grey (almost no XP) this many levels below you.
 function Quests.GreyBelow(level)
-    if level <= 5 then return level end
+    if level <= 5 then return 0 end -- nothing is grey this early
     if level <= 39 then return level - math.floor(level / 10) - 5 end
     return level - math.floor(level / 5) - 1
 end
@@ -365,11 +365,18 @@ end
 ---------------------------------------------------------------------------
 -- Objectives: where to kill, collect or use things
 ---------------------------------------------------------------------------
+-- Invisible helpers that give quest credit; their level means nothing.
+local function IsCredit(name)
+    name = (name or ""):lower()
+    return name:find("credit") or name:find("bunny") or name:find("trigger") or name:find("%[dnd%]")
+end
+
 local function NpcInfo(lib, id)
     local okN, name = pcall(lib.Npc.name, id)
     local okR, rank = pcall(lib.Npc.rank, id)
     local okL, minL = pcall(lib.Npc.minLevel, id)
     local okM, maxL = pcall(lib.Npc.maxLevel, id)
+    if IsCredit(okN and name) then okL, okM = false, false end
     local okS, spawns = pcall(lib.Npc.spawns, id)
     return okN and name or nil, okR and rank or 0, okL and minL or nil, okM and maxL or nil, Places.Spots(okS and spawns)
 end
@@ -383,8 +390,24 @@ function Quests.Objectives(q)
     if not lib then return list end
     local okO, objs = pcall(lib.Quest.objectives, q.id)
     objs = okO and objs or {}
+    -- the maps the quest belongs to: its zone and where its giver stands
+    local homeMaps = {}
+    if (q.sort or 0) > 0 then
+        local m = Places.AreaToMapID(q.sort)
+        if m then homeMaps[m] = true end
+    end
+    for _, sp in ipairs(Quests.Givers(q, ns.Character.GetCurrent()) or {}) do homeMaps[sp.map] = true end
+    local rec = ns.Character.GetCurrent()
+    local side = rec and (rec.faction == "Alliance" and "A" or rec.faction == "Horde" and "H")
+    -- Forever uses "kill" objectives for "talk to" too (Camping 101's
+    -- cooks, village elders). A friendly NPC is a chat, not a fight.
+    local function Friendly(id)
+        local ok, f = pcall(lib.Npc.friendlyToFaction, id)
+        return ok and type(f) == "string" and side and f:find(side) ~= nil
+    end
     local function AddNpc(kind, id, text, extra)
         local name, rank, minL, maxL, spots = NpcInfo(lib, id)
+        if kind == "kill" and Friendly(id) then kind, minL, maxL, rank = "talk", nil, nil, 0 end
         local o = { kind = kind, text = text, name = name, spots = spots, minLevel = minL, maxLevel = maxL,
             elite = rank == 1 or rank == 2 or rank == 3, npcs = { id } }
         for k, v in pairs(extra or {}) do o[k] = v end
@@ -402,18 +425,41 @@ function Quests.Objectives(q)
         local okN, itemName = pcall(lib.Item.name, itemId)
         local entry = { kind = "collect", text = it[2], name = okN and itemName or nil, spots = {}, item = itemId, npcs = {} }
         local okD, drops = pcall(lib.Item.npcDrops, itemId)
-        local elite, minL, maxL = false, nil, nil
-        -- dropped by a crowd of different monsters: a random world drop, not a quest target
-        if okD and type(drops) == "table" and #drops > 15 then entry.worldDrop = true end
-        for n, npcId in ipairs(okD and drops or {}) do
-            if n > 8 then break end
+        drops = okD and type(drops) == "table" and drops or {}
+        -- Many monsters can drop it (boar meat, spider ichor): keep the ones
+        -- in the quest's own zone. A crowd spread over the world with none
+        -- here is a random world drop, not a quest target.
+        local candidates, local_ = {}, {}
+        for n, npcId in ipairs(drops) do
+            if n > 40 then break end
             local name, rank, lo, hi, spots = NpcInfo(lib, npcId)
-            entry.npcs[#entry.npcs + 1] = npcId
-            entry.dropFrom = entry.dropFrom or name
-            if rank == 1 or rank == 2 or rank == 3 then elite = true end
-            minL = (lo and (not minL or lo < minL)) and lo or minL
-            maxL = (hi and (not maxL or hi > maxL)) and hi or maxL
-            for _, s in ipairs(spots) do entry.spots[#entry.spots + 1] = s end
+            local c = { id = npcId, name = name, rank = rank, lo = lo, hi = hi, spots = spots }
+            candidates[#candidates + 1] = c
+            for _, sp in ipairs(spots) do
+                if homeMaps[sp.map] then local_[#local_ + 1] = c break end
+            end
+        end
+        local use = #local_ > 0 and local_ or candidates
+        if #local_ == 0 and #drops > 15 then entry.worldDrop = true end
+        -- a merchant here sells it: buy it instead of farming far away
+        local okV, vendors = false, nil
+        if #local_ == 0 and lib.Item.vendors then okV, vendors = pcall(lib.Item.vendors, itemId) end
+        local sold = okV and type(vendors) == "table" and #vendors > 0
+        if sold then use = {} end
+        -- elite only if every source is (a rare elite among many drops
+        -- doesn't make a quest a group quest)
+        local elite, minL, maxL, easiest = #use > 0, nil, nil, nil
+        for n, c in ipairs(use) do
+            if n > 8 then break end
+            entry.npcs[#entry.npcs + 1] = c.id
+            entry.dropFrom = entry.dropFrom or c.name
+            if not (c.rank == 1 or c.rank == 2 or c.rank == 3) then elite = false end
+            if Friendly(c.id) then c.lo, c.hi = nil, nil end -- a friendly NPC hands it over
+            minL = (c.lo and (not minL or c.lo < minL)) and c.lo or minL
+            maxL = (c.hi and (not maxL or c.hi > maxL)) and c.hi or maxL
+            -- several monsters drop it: you'll farm the easiest ones
+            if c.hi and (not easiest or c.hi < easiest) then easiest = c.hi end
+            for _, sp in ipairs(c.spots) do entry.spots[#entry.spots + 1] = sp end
         end
         local okOD, objDrops = pcall(lib.Item.objectDrops, itemId)
         for n, objId in ipairs(okOD and objDrops or {}) do
@@ -423,17 +469,39 @@ function Quests.Objectives(q)
             local okS, spawns = pcall(lib.Object.spawns, objId)
             for _, s in ipairs(Places.Spots(okS and spawns)) do entry.spots[#entry.spots + 1] = s end
         end
-        entry.elite, entry.minLevel, entry.maxLevel = elite, minL, maxL
+        -- also lies around as an object: no fight needed
+        if okOD and type(objDrops) == "table" and #objDrops > 0 then elite, minL, maxL, easiest = false, nil, nil, nil end
+        -- sold by a merchant (malt, thread, bait): a shopping stop
+        if #entry.spots == 0 and lib.Item.vendors then
+            if not okV then okV, vendors = pcall(lib.Item.vendors, itemId) end
+            for n, npcId in ipairs(okV and type(vendors) == "table" and vendors or {}) do
+                if n > 30 then break end
+                local name, _, _, _, spots = NpcInfo(lib, npcId)
+                for _, sp in ipairs(spots) do
+                    if homeMaps[sp.map] then
+                        entry.buyFrom = entry.buyFrom or name
+                        sp.name = name
+                        entry.spots[#entry.spots + 1] = sp
+                    end
+                end
+            end
+            if entry.buyFrom then entry.kind = "buy" end
+        end
+        entry.elite, entry.minLevel, entry.maxLevel, entry.easiestLevel = elite, minL, maxL, easiest
         list[#list + 1] = entry
     end
     for _, kc in ipairs(objs[5] or {}) do
-        local o = { kind = "kill", text = kc[3], spots = {}, npcs = {} }
+        local o = { kind = "kill", text = kc[3], spots = {}, npcs = {}, elite = #(kc[1] or {}) > 0 }
         for n, npcId in ipairs(kc[1] or {}) do
             if n > 8 then break end
             local name, rank, lo, hi, spots = NpcInfo(lib, npcId)
+            if IsCredit(name) then
+                -- an invisible marker: you just go there (or do what the text says)
+                o.kind, lo, hi, rank, name = "explore", nil, nil, 0, kc[3]
+            elseif Friendly(npcId) then o.kind, lo, hi, rank = "talk", nil, nil, 0 end
             o.name = o.name or name
             o.npcs[#o.npcs + 1] = npcId
-            if rank == 1 or rank == 2 or rank == 3 then o.elite = true end
+            if not (rank == 1 or rank == 2 or rank == 3) then o.elite = false end
             o.minLevel, o.maxLevel = o.minLevel or lo, o.maxLevel or hi
             for _, s in ipairs(spots) do o.spots[#o.spots + 1] = s end
         end
@@ -445,7 +513,8 @@ function Quests.Objectives(q)
     end
     for _, o in ipairs(list) do
         if o.elite then q.elite = true end
-        if o.maxLevel then q.mobLevel = math.max(q.mobLevel or 0, o.maxLevel) end
+        local top = o.easiestLevel or o.maxLevel
+        if top then q.mobLevel = math.max(q.mobLevel or 0, top) end
     end
     return list
 end

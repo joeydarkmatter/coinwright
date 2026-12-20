@@ -94,8 +94,23 @@ Z.path = {
     },
 }
 
+-- Each race's starting zone. Below level 12 another race's starting zone
+-- is a long, risky trip for quests your own zone also has.
+Z.home = { Dwarf = "Dun Morogh", Gnome = "Dun Morogh", Human = "Elwynn Forest", NightElf = "Teldrassil",
+    Orc = "Durotar", Troll = "Durotar", Tauren = "Mulgore", Scourge = "Tirisfal Glades", Undead = "Tirisfal Glades",
+    Skyborne = "Zephras Isle" }
+Z.starters = { ["Dun Morogh"] = true, ["Elwynn Forest"] = true, ["Teldrassil"] = true, ["Durotar"] = true,
+    ["Mulgore"] = true, ["Tirisfal Glades"] = true, ["Zephras Isle"] = true }
+
 -- How well a zone fits you: 1 = perfect, 0.5 = so-so, 0.2 = wrong level.
-function Z.Fit(zoneName, level, faction)
+function Z.Fit(zoneName, level, faction, raceFile)
+    local fit = Z.FitZone(zoneName, level, faction)
+    local home = raceFile and Z.home[raceFile]
+    if home and level < 12 and Z.starters[zoneName or ""] and zoneName ~= home then fit = fit * 0.4 end
+    return fit
+end
+
+function Z.FitZone(zoneName, level, faction)
     local z = zoneName and Z.zones[zoneName]
     if Z.cities[zoneName or ""] then return 0.5 end -- cities hold class and profession quests, rarely a leveling hub
     if not z then return 0.6 end -- a zone we don't know: a small push away
