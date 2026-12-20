@@ -4,7 +4,8 @@
     spec      leveling spec (decides gear scores and talent advice)
     endSpec   end-game spec, and its role
     mode      "blended", "dungeons" or "solo"
-    weights   speed / gold / gear, always adding up to 1 (default equal)
+    weights   speed / gold / gear, always adding up to 1 (default 20% / 40% / 40%:
+              this is not a speedrun guide, it puts you in the best spot at each level)
     gather    detour for nearby nodes when you have a gathering profession
     danger    "careful" (+2), "normal" (+3) or "bold" (+4): the highest
               monster level above yours the route sends you to
@@ -32,7 +33,13 @@ local DEFAULTS = {
     mode = "blended", gather = true, danger = "normal", autoQuest = false, abandonPopup = true,
 }
 
-local function Third() return { speed = 1 / 3, gold = 1 / 3, gear = 1 / 3 } end
+local function Default() return { speed = 0.2, gold = 0.4, gear = 0.4 } end
+Profile.DefaultWeights = Default
+
+-- Sliders nobody moved (still the old equal thirds) take the new default.
+local function Untouched(w)
+    return w and math.abs((w.speed or 0) - 1 / 3) < 0.001 and math.abs((w.gold or 0) - 1 / 3) < 0.001
+end
 
 ---------------------------------------------------------------------------
 -- Reading your talents
@@ -80,7 +87,8 @@ function Profile.Get(rec)
         rec.profile = p
     end
     for k, v in pairs(DEFAULTS) do if p[k] == nil then p[k] = v end end
-    if not p.weights then p.weights = Third() end
+    if not p.weights or (Untouched(p.weights) and not p.weightsV2) then p.weights = Default() end
+    p.weightsV2 = true
     p.statWeights = p.statWeights or {}
     if not p.spec then
         local read = Profile.ReadSpec(rec.classFile)
@@ -123,7 +131,7 @@ end
 
 function Profile.ResetWeights(rec)
     local p = Profile.Get(rec)
-    if p then p.weights = Third(); ns.Fire("PROFILE_CHANGED", "weights") end
+    if p then p.weights = Default(); ns.Fire("PROFILE_CHANGED", "weights") end
 end
 
 function Profile.Role(rec, which)

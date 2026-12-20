@@ -9,8 +9,17 @@ local _, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
-WhatsNew.version = "1.3.3"
+WhatsNew.version = "1.4.0"
 WhatsNew.text = table.concat({
+    "|cff2a6b1aNew in 1.4.0: professions, gold and gathering in the main arrow|r",
+    "- From level 5, a pop-up suggests the best two professions for your class and race and says why. Accept and the arrow takes you to the nearest trainer first. Decline and you choose yourself. See it again any time: /cw professions, or Settings.",
+    "- A gold target for your level: the spells marked Train (now and at your next visit), Auction House gear upgrades for your level, 20 food, 20 drink and 5 potions, the next profession rank, and savings for riding at 40. Your gold plus junk counts. See it with /cw gold.",
+    "- Below 90% of the target, the arrow switches on the spot to the best gathering zone for your profession, and returns to the route at 100%. Without a gathering profession, the route favours quests that pay well instead.",
+    "- On the way to a step, the arrow bends through herb and ore spots up to about a minute away, only when they lie towards where you're going. A spot is where a node CAN grow (addons can't see nodes): if it's empty, walk on and it clears itself.",
+    "- The Speed / Gold / Gear sliders now start at 20% / 40% / 40%. Sliders you never moved change to the new default.",
+    "",
+    "|cffa02020Not built yet:|r crafted gear and dungeon boss gear as route steps (only quest rewards and Auction House finds count so far); the epic mount at 60 is in the Goals page, not the gold target; prices Coinwright has never seen are typical guesses until you scan; skinning has no detours (beasts move).",
+    "",
     "|cff2a6b1aNew in 1.3.3:|r the trainer list marks spells you already have as \"stronger rank; you have it\" (the game's trainer doesn't name ranks).",
     "",
     "|cff2a6b1aNew in 1.3.2:|r",

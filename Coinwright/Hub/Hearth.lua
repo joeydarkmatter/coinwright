@@ -168,11 +168,23 @@ function H.NextSteps(rec)
         for _, prof in ipairs(rec.professions or {}) do
             if prof.kind == "primary" then primaries = primaries + 1 end
         end
-        if primaries == 0 then
+        if primaries < 2 and ns.GoldPlan then
+            local sug = ns.GoldPlan.Suggest(rec)
             steps[#steps + 1] = { score = 50, icon = "Interface\\Icons\\INV_Pick_02",
-                text = "Pick up two gathering professions",
-                why = "Mining, Herbalism or Skinning earn gold from the first minute while you level. You can swap one for a crafting profession later.",
-                button = "Open Workshop", action = function() ns.Journal.Open("character") end }
+                text = primaries == 0 and ("Pick up two professions: " .. table.concat(sug.picks, " and "))
+                    or ("Pick up a second profession: " .. table.concat(sug.picks, " and ")),
+                why = "Gathering earns gold from the first minute while you level. Press the button to see why I suggest these; Accept and the arrow takes you to the trainer.",
+                button = "Why these?", action = function() ns.GoldPlan.ShowPick(rec, true) end }
+        end
+    end
+
+    if ns.GoldPlan and level >= 5 then
+        local st = ns.GoldPlan.Status(rec)
+        if st and st.farming then
+            steps[#steps + 1] = { score = 70, icon = "Interface\\Icons\\INV_Misc_Coin_02",
+                text = "Behind on gold: " .. ns.GoldPlan.Line(st),
+                why = "At your level you'll want this for: " .. table.concat(ns.GoldPlan.Breakdown(st), "; ") .. ". Start the guide: it farms with your gathering profession until you're back on target.",
+                button = "Start guide", action = function() ns.Guide.Start() end }
         end
     end
 

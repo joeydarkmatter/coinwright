@@ -999,7 +999,7 @@ assert(Q.byId[101] and Q.byId[104].dungeon == "Wailing Caverns", "dungeon quest 
 local me = NS.Character.GetCurrent()
 me.level = 23
 local prof = NS.Profile.Get(me)
-assert(prof.spec == "Arms" and prof.mode == "blended" and math.abs(prof.weights.speed - 1 / 3) < 1e-9, "profile defaults")
+assert(prof.spec == "Arms" and prof.mode == "blended" and math.abs(prof.weights.speed - 0.2) < 1e-9 and math.abs(prof.weights.gold - 0.4) < 1e-9, "profile defaults")
 assert(prof.autoQuest == false, "auto quests off by default")
 NS.Profile.SetWeight("speed", 0.5, me)
 assert(math.abs(prof.weights.gold - 0.25) < 1e-9 and math.abs(prof.weights.gear - 0.25) < 1e-9, "weights stay at 100%")
@@ -1184,4 +1184,91 @@ do
     local m = NS.Leveling.MatchLog(objs, entry)
     assert(m[1] == 2 and m[2] == 1 and objs[1].kind == "kill", "log matched by name, slain = kill")
     print("1.3 CHECK PASSED")
+end
+
+-- 1.4.0: profession advice, gold target, farming switch, detours
+do
+    local GP = NS.GoldPlan
+    local s = GP.Suggest({ classFile = "HUNTER", raceFile = "Orc", professions = {} })
+    assert(s.picks[1] == "Skinning" and s.picks[2] == "Mining", "hunter: skinning and mining")
+    s = GP.Suggest({ classFile = "DRUID", raceFile = "Tauren", professions = {} })
+    assert(s.picks[1] == "Herbalism" and s.picks[2] == "Skinning", "tauren druid: herbalism first")
+    s = GP.Suggest({ classFile = "MAGE", raceFile = "Human", professions = { { key = "Tailoring", kind = "primary" } } })
+    assert(#s.picks == 1 and s.picks[1] == "Herbalism", "one pick when you already have one profession")
+    s = GP.Suggest({ classFile = "WARRIOR", raceFile = "Orc", professions = { { key = "Blacksmithing", kind = "primary" } } })
+    assert(s.picks[1] == "Mining" and s.lines[1]:find("feeds your Blacksmithing"), "gathering that feeds your craft")
+
+    -- the pop-up, accepted, puts the trainer first
+    local fresh = { classFile = "PRIEST", raceFile = "Human", race = "Human", className = "Priest", level = 5, professions = {} }
+    GP.ShowPick(fresh)
+    assert(NS.Popup.frame._shown and NS.Popup.frame.title:GetText() == "Choose Your Professions", "profession pop-up")
+    NS.Popup.frame.onAccept()
+    assert(fresh.profPick.accepted and #GP.ToLearn(fresh) == 2, "accepted picks wait to be learned")
+    NS.Popup.frame:Hide()
+
+    -- gold target with hysteresis: in below 90%, out at 100%
+    local me = NS.Character.GetCurrent()
+    me.level = 23
+    me.goldFarm = nil
+    local target, parts = GP.Target(me)
+    assert(target > 0 and #parts >= 2, "a gold target with parts")
+    local labels = {}
+    for _, p in ipairs(parts) do labels[p.label] = true end
+    assert(labels["Food, drink and potions"], "consumables counted")
+    local oldMoney = MONEY
+    MONEY = 0
+    local st = GP.Status(me, true)
+    assert(st.farming and me.goldFarm, "behind on gold: farming")
+    MONEY = math.floor(st.target * 0.95)
+    assert(GP.Status(me, true).farming, "still farming at 95%")
+    local step = NS.Guide.GoldFarmStep(me)
+    assert(step and step.id == "goldfarm:Herbalism" and step.goldFarm and not step.done(), "farm step with your gathering profession")
+    local plan = NS.Guide.BuildPlanNow()
+    local farmAt
+    for i, p in ipairs(plan) do if p.id == "goldfarm:Herbalism" then farmAt = i end end
+    assert(farmAt, "farm step in the plan")
+    for i, p in ipairs(plan) do if p.kind == "route" or p.quest then assert(i > farmAt, "farming comes before the route") end end
+    MONEY = st.target * 2
+    assert(not GP.Status(me, true).farming and step.done(), "back on target: route again")
+    -- no gathering profession: no farm step, the route leans to gold
+    MONEY = 0
+    GP.Status(me, true)
+    local profs = me.professions
+    me.professions = {}
+    assert(NS.Guide.GoldFarmStep(me) == nil, "no farm step without gathering")
+    local w = NS.Leveling.Weights(me)
+    assert(w.gold > NS.Profile.Get(me).weights.gold and NS.Leveling.goldNudge, "route leans to gold")
+    me.professions = profs
+    MONEY = oldMoney
+    me.goldFarm = nil
+    GP.Invalidate()
+    local rep = table.concat(GP.Report(), "\n")
+    assert(rep:find("Gold target:") and rep:find("Farm with: Herbalism"), "report lines")
+
+    -- detours: only spots towards where you're going, at most a minute away
+    PLAYER_MAP, PLAYER_X, PLAYER_Y = 1454, 0.5, 0.5
+    CoinwrightDB.learn = CoinwrightDB.learn or {}
+    local L = NS.db.learn or CoinwrightDB.learn
+    L.nodes = L.nodes or {}
+    L.nodes.Herbalism = { [1454] = { { 0.5, 0.65, 2 }, { 0.5, 0.35, 2 }, { 0.9, 0.9, 2 } } }
+    local dest = { map = 1454, x = 0.5, y = 0.9, name = "Goal" }
+    NS.Detours.ClearCache()
+    local spot = NS.Detours.Find(me, dest)
+    assert(spot and math.abs(spot.y - 0.65) < 1e-6, "detour towards the goal, not behind you or far away")
+    L.nodes.Herbalism[1454] = { { 0.5, 0.35, 2 }, { 0.9, 0.9, 2 } }
+    NS.Detours.ClearCache()
+    assert(NS.Detours.Find(me, dest) == nil, "no detour behind you or too far")
+    -- a detour step: done once you walk past it
+    L.nodes.Herbalism[1454] = { { 0.5, 0.65, 2 } }
+    NS.Detours.ClearCache()
+    NS.Profile.Get(me).gather = true
+    local routeStep = { id = "q:1", kind = "route", title = "Hand in a quest", place = dest }
+    local d = NS.Detours.Step(me, routeStep)
+    assert(d and d.kind == "detour" and d.what:find("Hand in a quest"), "detour step names where you're going")
+    assert(not d.done(), "not there yet")
+    PLAYER_Y = 0.85
+    assert(d.done(), "walked past it: the detour clears")
+    PLAYER_Y = 0.5
+    assert(NS.Detours.Step(me, routeStep) == nil, "a pause before the next detour")
+    print("1.4 CHECK PASSED")
 end

@@ -835,12 +835,21 @@ function Guide.BuildPlanNow()
     -- crafting first when you can level it from your bags, gathering otherwise
     for _, g in ipairs(gathering) do GatherStep(rec, g[1], g[2], steps) end
     for _, c in ipairs(crafting) do CraftStep(rec, c[1], c[2], steps) end
+    -- professions you agreed to in the advice pop-up: their trainers come first
+    local learnSeen = {}
+    for _, prof in ipairs(ns.GoldPlan and ns.GoldPlan.ToLearn(rec) or {}) do
+        LearnStep(rec, prof, steps, learnSeen)
+        steps[#steps].profPick = true
+    end
     local s = State()
     local function Keep(step)
         local skippedAt = s.skipped[step.id]
         return not (skippedAt and time() - skippedAt < 3600) and not step.done()
     end
     local out = {}
+    -- behind on gold: farm first, the route waits until you're back on target
+    local farm = Guide.GoldFarmStep(rec)
+    if farm and not Keep(farm) then farm = nil end
     -- the leveling route leads; errands and profession steps fit around it
     local route = Guide.LevelingActive(rec) and ns.Leveling.Plan(rec) or {}
     if #route > 0 then
@@ -854,7 +863,8 @@ function Guide.BuildPlanNow()
                 local d = step.place and Places.Measure(step.place)
                 local close = d and d < 400
                 -- class training on an even level is worth a short trip
-                if close or (step.kind == "train" and step.id:find("class", 1, true) and d and d < 2500) then
+                if close or (step.kind == "train" and step.id:find("class", 1, true) and d and d < 2500)
+                    or (step.profPick and (not d or d < 4000)) then
                     near[#near + 1] = step
                 else
                     later[#later + 1] = step
@@ -862,14 +872,53 @@ function Guide.BuildPlanNow()
             end
         end
         for _, step in ipairs(near) do out[#out + 1] = step end
+        if farm then out[#out + 1] = farm end
         for _, step in ipairs(route) do if Keep(step) then out[#out + 1] = step end end
         for _, step in ipairs(later) do out[#out + 1] = step end
-        return out
+        return Guide.WithDetour(rec, out)
     end
+    if farm then out[#out + 1] = farm end
     for _, step in ipairs(steps) do
-        if Keep(step) then out[#out + 1] = step end
+        if Keep(step) and not (farm and step.id == "gather:" .. (farm.profKey or "")) then out[#out + 1] = step end
     end
+    return Guide.WithDetour(rec, out)
+end
+
+-- A herb or ore spot on the way to the first step goes in front of it.
+function Guide.WithDetour(rec, out)
+    if not ns.Detours or not out[1] or Guide.FarmingGold(rec) then return out end
+    local detour = ns.Detours.Step(rec, out[1])
+    if detour then table.insert(out, 1, detour) end
     return out
+end
+
+function Guide.FarmingGold(rec)
+    return ns.GoldPlan and ns.GoldPlan.Farming(rec) or false
+end
+
+-- When your gold is under 90% of the target for your level: farm with
+-- your best gathering profession until it's back to 100%.
+function Guide.GoldFarmStep(rec)
+    local GP = ns.GoldPlan
+    if not GP then return nil end
+    local st = GP.Status(rec)
+    if not st or not st.farming then return nil end
+    local prof, key = GP.FarmProf(rec)
+    if not prof then return nil end -- no gathering: the route leans to gold instead (Leveling weights)
+    local tmp = {}
+    GatherStep(rec, prof, key, tmp)
+    local step = tmp[1]
+    if not step then return nil end
+    step.id = "goldfarm:" .. key
+    step.goldFarm = true
+    step.title = "Farm gold: " .. step.title
+    step.what = string.format("Gather in %s and sell what you find, until your gold is back on target (%s).",
+        Places.MapName(step.map), Money(st.target))
+    step.why = string.format("You have %s, and at level %d you'll want %s for: %s. Coinwright isn't a speedrun guide: it keeps you able to buy your spells, gear and food at every level. The route carries on the moment you're on target.",
+        Money(st.worth), rec.level or 1, Money(st.target), table.concat(GP.Breakdown(st), "; "))
+    step.progress = function() return "Gold " .. GP.Line() end
+    step.done = function() return not GP.Farming() end
+    return step
 end
 
 -- The leveling route runs while you're under the level cap, the Wayfinder
@@ -1006,7 +1055,12 @@ function Guide.Check()
     if not Guide.IsRunning() then return end
     local step = Guide.step
     if step.done() then
-        Guide.Next()
+        Guide.Invalidate()
+        Guide.Next(step.kind == "detour")
+    elseif not step.goldFarm and Guide.FarmingGold() and Guide.GoldFarmStep(ns.Character.GetCurrent()) then
+        -- fell behind on gold: switch to farming on the spot
+        Guide.Invalidate()
+        Guide.Next(true)
     else
         ns.Fire("GUIDE_CHANGED")
     end
@@ -1020,6 +1074,7 @@ local function QueueCheck()
 end
 for _, m in ipairs({ "CHARACTER_UPDATED", "RECIPES_UPDATED", "PRICES_UPDATED", "LEARNED" }) do ns.On(m, QueueCheck) end
 ns.RegisterEvent("BAG_UPDATE_DELAYED", QueueCheck)
+ns.RegisterEvent("PLAYER_MONEY", QueueCheck)
 
 -- Time spent farming counts towards how good each zone is for you.
 local farmTicker
@@ -1095,6 +1150,8 @@ function Guide.Dump()
             end
         end
     end
+    Add("")
+    if ns.GoldPlan then for _, l in ipairs(ns.GoldPlan.Report()) do Add("%s", l) end end
     Add("")
     Add("Guide: %s; current step: %s", State().running and "running" or "stopped", Guide.step and Guide.step.id or "none")
     for i, step in ipairs(Guide.BuildPlanNow()) do

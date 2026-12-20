@@ -81,7 +81,7 @@ local function Rows(rec)
           right = function() P.Set("danger", Cycle(P.dangerOrder, P.Get(rec).danger, 1), rec) end },
         Toggle("autoQuest", "Accept and hand in quests for me", "When you talk to a quest giver. Hold Shift to skip it once. Reward choices are only made for you when one is a clear upgrade."),
         Toggle("abandonPopup", "Suggest dropping quests that aren't worth it", "A pop-up asks first; Coinwright never drops a quest by itself."),
-        Toggle("gather", "Gathering steps while leveling", "Mining, Herbalism and Skinning steps join the route after the current trip."),
+        Toggle("gather", "Gathering steps and detours", "Mining, Herbalism and Skinning steps join the route, and the arrow bends through herb and ore spots up to a minute away when they lie towards your goal."),
     }
 end
 
@@ -123,7 +123,7 @@ local function BuildRows(self, rec)
         end
         self.rows[#self.rows + 1] = r
     end
-    local reset = ns.Widgets.Button(content, "Equal priorities", 150, function() P.ResetWeights(rec); page:Refresh() end)
+    local reset = ns.Widgets.Button(content, "Default priorities", 150, function() P.ResetWeights(rec); page:Refresh() end)
     reset:SetPoint("TOPLEFT", 8, y - 6)
     y = y - 40
 

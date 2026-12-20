@@ -22,6 +22,8 @@ local HELP = {
     "/coinwright skip  -  skip the guide's current step",
     "/coinwright version  -  show Coinwright's and the game's version",
     "/coinwright plan  -  copy everything the guide is thinking (for your helper)",
+    "/coinwright gold  -  your gold target for this level, and what it's for",
+    "/coinwright professions  -  which professions I suggest, and why",
     "/coinwright bars  -  arrange your bars in the recommended layout (bars undo, bars reset)",
     "/coinwright replan  -  forget your buy/farm answers and plan afresh",
     "/coinwright stop  -  stop the travel arrow",
@@ -61,6 +63,12 @@ local function Handle(input)
         ns.Journal.Open("route")
     elseif command == "profile" then
         ns.Journal.Open("profile")
+    elseif command == "gold" then
+        local st = ns.GoldPlan.Status(nil, true)
+        ns.Print("Gold target: " .. ns.GoldPlan.Line(st) .. (st and st.farming and " (farming until 100%)" or ""))
+        for _, l in ipairs(ns.GoldPlan.Breakdown(st)) do ns.Print("  " .. l) end
+    elseif command == "professions" or command == "profs" then
+        ns.GoldPlan.ShowPick(nil, true)
     elseif command == "bars" then
         if rest == "undo" then ns.Bars.Undo() elseif rest == "reset" then ns.Bars.Reset() else ns.Bars.Setup() end
     elseif command == "armory" or command == "gear" then

@@ -94,23 +94,20 @@ local function RewardGear(q, rec)
     return math.min(best, 1)
 end
 
--- Your sliders, with a temporary nudge towards gold when you're behind
--- on the gold you'll need at level 40 (riding and dual spec).
+-- Your sliders, with a temporary nudge towards gold while you're behind
+-- on the gold target for your level (Wayfinder/Gold.lua).
 Lev.NEED_AT_40 = 150 * 10000
 function Lev.Weights(rec, prof)
     prof = prof or Profile(rec)
     local w = prof.weights
-    local level, money = rec.level or 1, rec.money or 0
-    if level >= 30 and level < 40 then
-        local need = Lev.NEED_AT_40 * (level - 29) / 11
-        if money < need then
-            Lev.goldNudge = string.format("You have %s; at this point you'd want about %s for riding and dual spec at 40, so gold counts a bit more for now.",
-                Money(money), Money(need))
-            local g = math.min(1, (w.gold or 0) + 0.15)
-            local rest = 1 - (w.gold or 0)
-            local scale = rest > 0 and (1 - g) / rest or 0
-            return { speed = (w.speed or 0) * scale, gold = g, gear = (w.gear or 0) * scale }
-        end
+    local st = ns.GoldPlan and ns.GoldPlan.Status(rec)
+    if st and st.farming then
+        Lev.goldNudge = string.format("You have %s of the %s you'll want at this level, so gold counts more until you're back on target.",
+            Money(st.worth), Money(st.target))
+        local g = math.min(1, (w.gold or 0) + 0.2)
+        local rest = 1 - (w.gold or 0)
+        local scale = rest > 0 and (1 - g) / rest or 0
+        return { speed = (w.speed or 0) * scale, gold = g, gear = (w.gear or 0) * scale }
     end
     Lev.goldNudge = nil
     return w
