@@ -1353,3 +1353,24 @@ do
     assert(report:find("== Gear ==", 1, true) and report:find("Head: empty", 1, true), "gear in the feedback report")
     print("1.5 CHECK PASSED")
 end
+
+-- 1.5.1: gear from the right places, a gold target that fits the level
+do
+    local me = NS.Character.GetCurrent()
+    local B = NS.BiS
+    local fake = { faction = "Horde", raceFile = "Orc" }
+    local realName = C_Map.GetMapInfo
+    C_Map.GetMapInfo = function(id) return { name = ({ [1429] = "Elwynn Forest", [1411] = "Durotar", [1453] = "Stormwind City", [1454] = "Orgrimmar", [1412] = "Mulgore", [1456] = "Thunder Bluff" })[id] or "Somewhere" } end
+    assert(B.PlaceLevel(fake, 1412, 5) == nil, "another race's starting zone: no trip")
+    assert(B.PlaceLevel(fake, 1411, 5) == 5, "your own starting zone is fine")
+    assert(B.PlaceLevel(fake, 1456, 5) == 12, "another race's capital waits until 12")
+    C_Map.GetMapInfo = realName
+    -- level 6: the target shows, but the arrow doesn't switch to farming
+    local level, money = me.level, MONEY
+    me.level, MONEY, me.goldFarm = 6, 0, nil
+    local st = NS.GoldPlan.Status(me, true)
+    assert(not st.farming and st.target > 0, "no farming switch in the starting zones")
+    me.level, MONEY = level, money
+    NS.GoldPlan.Invalidate()
+    print("1.5.1 CHECK PASSED")
+end

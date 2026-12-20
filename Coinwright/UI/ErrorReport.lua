@@ -19,12 +19,17 @@ local function ErrorsText()
     local list = (ns.db and ns.db.errors) or ns.errors
     if #list == 0 then return "No problems recorded. Lovely!" end
     local lines = { "Coinwright " .. tostring(ns.version) .. " error report", "" }
-    for i, e in ipairs(list) do
+    -- problems from older versions were fixed since: only count them
+    local old = 0
+    for _, e in ipairs(list) do if e.version ~= ns.version then old = old + 1 end end
+    if old > 0 then lines[#lines + 1] = string.format("(%d older problem%s from earlier versions hidden.)", old, old == 1 and "" or "s"); lines[#lines + 1] = "" end
+    if old == #list then lines[#lines + 1] = "No problems in this version. Lovely!" end
+    for i, e in ipairs(list) do if e.version == ns.version then
         lines[#lines + 1] = string.format("#%d  %s  (version %s, seen %d time%s, %s)", i, e.where, tostring(e.version),
             e.count or 1, (e.count or 1) == 1 and "" or "s", date and date("%Y-%m-%d %H:%M", e.t or 0) or "")
         lines[#lines + 1] = e.text
         lines[#lines + 1] = ""
-    end
+    end end
     return table.concat(lines, "\n")
 end
 

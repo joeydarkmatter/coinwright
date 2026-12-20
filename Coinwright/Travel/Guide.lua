@@ -864,7 +864,7 @@ function Guide.BuildPlanNow()
                 local close = d and d < 400
                 -- class training on an even level is worth a short trip
                 if close or (step.kind == "train" and step.id:find("class", 1, true) and d and d < 2500)
-                    or (step.profPick and (not d or d < 4000)) then
+                    or (step.profPick and d and (d < 600 or ((rec.level or 1) >= 10 and d < 4000))) then
                     near[#near + 1] = step
                 else
                     later[#later + 1] = step

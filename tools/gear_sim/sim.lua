@@ -4,16 +4,19 @@
 -- made up from QuestieDB's item level: this checks sources and timing, not scores.
 local CLASS = arg[1] or "WARRIOR"
 local LEVEL = tonumber(arg[2] or "20")
+local RACES = { Dwarf = { 3, "Alliance" }, Human = { 1, "Alliance" }, Orc = { 2, "Horde" }, Troll = { 8, "Horde" }, Gnome = { 7, "Alliance" } }
+local RACE = arg[3] or "Orc"
+local RID, FACTION = RACES[RACE][1], RACES[RACE][2]
 local client = dofile("emulator/client.lua")
 local emulator = dofile("emulator/metadata.lua")
 local config = dofile("src/config.lua")
 client.reset()
-client.install({ expansion = "Forever", gameType = "forever", faction = "Horde", classFile = CLASS, classId = 1,
-    className = CLASS, raceName = "Orc", raceFile = "Orc", raceId = 2, level = LEVEL })
+client.install({ expansion = "Forever", gameType = "forever", faction = FACTION, classFile = CLASS, classId = 1,
+    className = CLASS, raceName = RACE, raceFile = RACE, raceId = RID, level = LEVEL })
 emulator.loadAddon("QuestieDB.toc", config.addonName)
 local REAL_GET = GetLibQuestieDB
 local LIB = REAL_GET(6, "Coinwright")
-P = { race = "Orc", raceFile = "Orc", raceId = 2, faction = "Horde", className = CLASS, classFile = CLASS, classId = 1 }
+P = { race = RACE, raceFile = RACE, raceId = RID, faction = FACTION, className = CLASS, classFile = CLASS, classId = 1 }
 SIM_LEVEL = LEVEL
 dofile((os.getenv("COINWRIGHT_DIR") or "/home/user/coinwright") .. "/tools/route_sim/stubs.lua")
 GetLibQuestieDB = function(c, w) return REAL_GET(c, w) end
@@ -44,6 +47,12 @@ C_Item.GetItemStats = function(link)
     return { ITEM_MOD_STRENGTH_SHORT = math.floor(il / 3), ITEM_MOD_STAMINA_SHORT = math.floor(il / 4) }
 end
 C_TooltipInfo = nil
+local MAPNAMES = { [1426] = "Dun Morogh", [1429] = "Elwynn Forest", [1438] = "Teldrassil", [1411] = "Durotar", [1412] = "Mulgore",
+    [1420] = "Tirisfal Glades", [1455] = "Ironforge", [1453] = "Stormwind City", [1457] = "Darnassus", [1454] = "Orgrimmar",
+    [1456] = "Thunder Bluff", [1458] = "Undercity", [1432] = "Loch Modan", [1436] = "Westfall", [1439] = "Darkshore",
+    [1413] = "The Barrens", [1421] = "Silverpine Forest", [2521] = "Zephras Isle", [1437] = "Wetlands", [1433] = "Redridge Mountains",
+    [1431] = "Duskwood", [1440] = "Ashenvale", [1442] = "Stonetalon Mountains", [1424] = "Hillsbrad Foothills", [1434] = "Stranglethorn Vale" }
+C_Map.GetMapInfo = function(id) return { name = MAPNAMES[id] or ("Map" .. id) } end
 local ev = frames[1]._scripts.OnEvent
 ev(frames[1], "ADDON_LOADED", "Coinwright")
 ev(frames[1], "PLAYER_LOGIN")
@@ -52,6 +61,7 @@ local NS = NS
 local rec = NS.Character.GetCurrent()
 rec.level = LEVEL
 NS.Quests.Index(); Pump()
+NS.BiS.Reset()
 local t0 = os.clock()
 NS.BiS.Index(rec); Pump()
 print(string.format("indexed %d candidates in %.2fs (state %s)", NS.BiS.count or 0, os.clock() - t0, NS.BiS.state))
@@ -61,6 +71,11 @@ for k, v in pairs(kinds) do print("  " .. k, v) end
 t0 = os.clock()
 NS.BiS.Build(rec); Pump()
 print(string.format("built in %.2fs", os.clock() - t0))
+for id, q in pairs(NS.Quests.byId) do if q.name == "Rare Books" then
+    local g = NS.Quests.Givers(q, rec)[1]
+    print("Rare Books", id, NS.Quests.Locatable(q, rec), g and g.map, #NS.Quests.Objectives(q))
+    for _, o in ipairs(NS.Quests.Objectives(q)) do print("  obj", o.kind, o.name, o.spots and #o.spots, o.worldDrop) end
+end end
 for _, g in ipairs(NS.BiS.GROUPS) do
     print(NS.BiS.Describe(g.slots[1], rec), "[" .. tostring(rec.bis.slots[g.key].status) .. "]")
 end

@@ -9,8 +9,17 @@ local _, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
-WhatsNew.version = "1.5.0"
+WhatsNew.version = "1.5.1"
 WhatsNew.text = table.concat({
+    "|cff2a6b1aFixed in 1.5.1 (from your report)|r",
+    "- Gear no longer comes from other races' starting zones (no Northshire or Zephras Isle gear for a dwarf), from Forever's library book quests, or from holiday vendors. Other races' capitals count from level 12, and a zone counts from about its own level.",
+    "- Items the Auction House has never shown you are no longer called \"best\": they count once a scan sees them.",
+    "- Slots with nothing at your level say when the first item comes (\"The first comes at level 13: ...\").",
+    "- Off hand: when your best main hand is a two-hander, it names it and says to put the shield away when you switch.",
+    "- Gold target: Auction House gear counts only up to what's normal for your level. In the starting zones (below level 10) the target shows, but the arrow doesn't switch to farming: quests pay better there.",
+    "- The profession trainer trip joins the route when the trainer is close by, and from level 10 even when it's further.",
+    "- The feedback report hides old problems from earlier versions.",
+    "",
     "|cff2a6b1aNew in 1.5.0: the Gear page (part 1 of the gear module)|r",
     "- Armory > Gear: your character in 3D (drag to turn it) with your slots around it, like the game's character window. Green tick: the best Coinwright can find for your level. Gold arrow: something better is out there (hover it to see what and where). Red: an empty slot.",
     "- Your stats, with the ones your spec wants most starred.",

@@ -75,6 +75,28 @@ end
 
 local function NpcName(lib, id) return Safe(lib.Npc.name, id) or ("monster " .. tostring(id)) end
 
+-- When a place on the map makes sense for you: nil for the other faction's
+-- land, otherwise the level from which the trip is worth it (another race's
+-- starting zone only from 12; a zone from about its lowest level).
+local function PlaceLevel(rec, map, at)
+    if not map then return at end
+    local own = Side(rec.faction)
+    local info = ns.PlaceData.maps[map]
+    if info and info.side and own and info.side ~= own then return nil end
+    local name = ns.Places.MapName(map)
+    local Z = ns.ZoneData
+    local z = Z and Z.zones[name or ""]
+    if z and z.side and rec.faction and z.side ~= rec.faction then return nil end
+    -- another race's starting zone: not a trip you'd make for gear
+    if Z and Z.starters[name or ""] and Z.home[rec.raceFile or ""] ~= name then return nil end
+    -- another race's capital: worth the trip once you travel anyway
+    if Z and Z.cities[name or ""] and ns.PlaceData.homeCity[rec.raceFile or ""] ~= map then at = math.max(at, 12) end
+    local lv = ns.PlaceData.levels[map] or z
+    if lv and lv[1] then at = math.max(at, lv[1] - 2) end
+    return at
+end
+BiS.PlaceLevel = PlaceLevel
+
 -- Returns a source { kind, at, where, quest, dungeon, npc, map } or nil
 -- (nil: an item this character can't reach, like another faction's quest).
 function BiS.Source(lib, id, eff, rec)
@@ -83,8 +105,16 @@ function BiS.Source(lib, id, eff, rec)
     -- quest rewards
     for _, qid in ipairs(Safe(lib.Item.questRewards, id) or {}) do
         local q = ns.Quests and ns.Quests.byId and ns.Quests.byId[qid]
-        if q then
-            local at = math.max(eff, q.req or 0, (q.level or 0) - 3)
+        local at = q and math.max(eff, q.req or 0, (q.level or 0) - 3)
+        -- the route can't lead you through it (Forever's library book quests)
+        if q and ns.Quests.Locatable and not ns.Quests.Locatable(q, rec) then at = nil end
+        if at and not q.dungeon then
+            local giver = ns.Quests.Givers and (ns.Quests.Givers(q, rec) or {})[1]
+            at = PlaceLevel(rec, giver and giver.map, at)
+            -- by the time you'd go there, the reward is long outgrown
+            if at and at > eff + 6 then at = nil end
+        end
+        if at then
             return { kind = q.dungeon and "dungeon quest" or "quest", at = at, quest = qid, dungeon = q.dungeon,
                 where = string.format("reward of the quest %s (level %d)%s", q.name or "?", q.level or 0,
                     q.dungeon and (" in " .. q.dungeon) or "") }
@@ -101,17 +131,14 @@ function BiS.Source(lib, id, eff, rec)
                 if dn then
                     local d = DungeonInfo(dn)
                     local far = d and d.side and d.side ~= faction
-                    return { kind = "dungeon", at = math.max(eff, d and d.min or 0), dungeon = dn, npc = npc, far = far,
+                    return { kind = "dungeon", at = math.max(eff, d and d.min or ((Safe(lib.Npc.minLevel, npc) or 0) - 3)), dungeon = dn, npc = npc, far = far,
                         where = string.format("drops from %s in %s%s", NpcName(lib, npc), dn, far and " (in the other faction's land: a long trip)" or "") }
                 end
             end
             for _, spot in ipairs(ns.Places.Spots(spawns)) do
-                local info = ns.PlaceData.maps[spot.map]
-                local lv = ns.PlaceData.levels[spot.map]
-                local enemy = info and info.side and own and info.side ~= own
-                if not enemy then
-                    local at = math.max(eff, lv and lv[1] or 0)
-                    if not lv or lv[1] <= eff + 6 then
+                local at = PlaceLevel(rec, spot.map, math.max(eff, (Safe(lib.Npc.minLevel, npc) or 0) - 3))
+                if at then
+                    if at <= eff + 6 then
                         return { kind = "named", at = at, npc = npc, map = spot.map, x = spot.x, y = spot.y,
                             where = string.format("drops from %s in %s", NpcName(lib, npc), ns.Places.MapName(spot.map)) }
                     end
@@ -126,8 +153,10 @@ function BiS.Source(lib, id, eff, rec)
         local f = Safe(lib.Npc.friendlyToFaction, npc)
         if not f or not own or f == "AH" or f:find(own, 1, true) then
             local spot = ns.Places.Spots(Safe(lib.Npc.spawns, npc) or {})[1]
-            return { kind = "vendor", at = eff, npc = npc, map = spot and spot.map, x = spot and spot.x, y = spot and spot.y,
-                where = string.format("sold by %s%s", NpcName(lib, npc), spot and (" in " .. ns.Places.MapName(spot.map)) or "") }
+            -- a vendor with no place in the world is a holiday or event vendor
+            local at = spot and PlaceLevel(rec, spot.map, eff)
+            if at then return { kind = "vendor", at = at, npc = npc, map = spot and spot.map, x = spot and spot.x, y = spot and spot.y,
+                where = string.format("sold by %s%s", NpcName(lib, npc), spot and (" in " .. ns.Places.MapName(spot.map)) or "") } end
         end
     end
     -- crafted by someone on your roster
@@ -174,7 +203,7 @@ function BiS.Index(rec, onDone)
     local lib = ns.Places.QDB and ns.Places.QDB()
     if not lib or not lib.Item or not lib.Item.GetAllIds then BiS.state = "missing" return end
     if BiS.state == "reading" then return end
-    local key = (rec.classFile or "") .. (rec.faction or "")
+    local key = (rec.classFile or "") .. (rec.faction or "") .. (rec.raceFile or "")
     if candidates and indexedFor == key then if onDone then onDone() end return end
     BiS.state = "reading"
     local ids = Safe(lib.Item.GetAllIds) or {}
@@ -331,7 +360,8 @@ function BiS.Build(rec, onDone, tries)
     local level = rec.level or 1
     local byGroup, missing = {}, 0
     for _, c in ipairs(WithWanted(rec, candidates)) do
-        if c.at <= math.min(60, level + BiS.AHEAD) and c.at >= level - BiS.BEHIND then
+        local seen = c.src.kind ~= "auction" or (ns.Prices and ns.Prices.GetAuction and ns.Prices.GetAuction(c.id))
+        if seen and c.at <= math.min(60, level + BiS.AHEAD) and c.at >= level - BiS.BEHIND then
             local info = InfoOf(c.id)
             if info and (info.quality or 0) >= 5 then info = nil -- legendaries aren't leveling gear
             elseif info then
@@ -365,6 +395,13 @@ function BiS.Build(rec, onDone, tries)
             local plain = {}
             for k, v in pairs(b) do if k ~= "info" then plain[k] = v end end
             entry.best[n] = plain
+        end
+        -- nothing yet: the first level something comes along
+        if not best[1] then
+            for L = level + 1, math.min(60, level + BiS.AHEAD) do
+                local later = ahead[L][g.key]
+                if later and later[1] then entry.firstAt, entry.first = L, { id = later[1].id, name = later[1].name, where = later[1].where } break end
+            end
         end
         -- how long the first one lasts, and what comes next
         if best[1] then
@@ -448,10 +485,20 @@ BiS.KIND_TEXT = KIND_TEXT
 
 -- "Head: Tunic of X (reward of the quest Y), the best until level 27, then Z at 28."
 function BiS.Describe(slot, rec)
+    rec = rec or ns.Character.GetCurrent()
     local e, best, g = BiS.ForSlot(slot, rec)
     if not e then return nil end
-    if e.status == "twohand" and g == "Off hand" then return "Off hand: free, because your best main hand is a two-hander." end
-    if not best then return g .. ": nothing found for your level yet." end
+    if e.status == "twohand" and g == "Off hand" then
+        local main = rec.bis.slots["Main hand"] and rec.bis.slots["Main hand"].best[1]
+        return string.format("Off hand: nothing needed, because your best main hand%s is a two-hander. Put your off-hand item away when you switch.",
+            main and (" (" .. (main.name or "?") .. ")") or "")
+    end
+    if not best then
+        if e.firstAt then
+            return string.format("%s: nothing for this slot at your level yet. The first comes at level %d: %s (%s).", g, e.firstAt, e.first.name or "?", e.first.where or "?")
+        end
+        return g .. ": nothing for this slot at your level yet."
+    end
     local text = string.format("%s: %s (%s)", g, best.name or "?", best.where or "?")
     if e.untilLevel then
         text = text .. string.format(". The best until level %d, then %s at %d (%s).", e.untilLevel, e.next.name or "?", e.next.at, e.next.where or "?")

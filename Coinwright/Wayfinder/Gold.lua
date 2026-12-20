@@ -53,6 +53,9 @@ GoldPlan.TYPICAL = { { 1, 0 }, { 10, 1 * G }, { 20, 8 * G }, { 30, 30 * G }, { 4
 -- One trainer visit's cost when the class trainer list hasn't been read yet.
 GoldPlan.VISIT = { { 2, 10 * C }, { 10, 15 * S }, { 20, 1 * G }, { 30, 3 * G }, { 40, 6 * G }, { 50, 10 * G }, { 60, 15 * G } }
 GoldPlan.ENTER, GoldPlan.LEAVE = 0.9, 1.0
+-- In the starting zones quests pay better than nodes: the target shows,
+-- but the arrow only switches to farming from this level.
+GoldPlan.FARM_FROM = 10
 
 ---------------------------------------------------------------------------
 -- 1. Which professions?
@@ -150,6 +153,7 @@ function GoldPlan.ShowPick(rec, again)
         accept = "Take me there", cancel = "I'll choose myself",
         onAccept = function()
             rec.profPick = { list = s.picks, accepted = true, at = time() }
+            ns.Print("The trainer trip joins the route when a trainer is close by, and from level 10 even when it's further (in the starting zone the quests come first).")
             ns.Guide.Invalidate()
             if ns.Guide.IsRunning() then ns.Guide.Next(true) else ns.Guide.Start() end
             ns.Fire("GUIDE_CHANGED")
@@ -261,10 +265,10 @@ function GoldPlan.Target(rec)
         local sum, n = 0, 0
         for _, w in ipairs(ns.Gear.Wanted(rec)) do
             if w.price and w.price > 0 then
-                sum, n = sum + math.min(w.price, math.max(typical * 0.25, 20 * S)), n + 1
+                sum, n = sum + math.min(w.price, typical * 0.25), n + 1
             end
         end
-        sum = math.min(sum, math.max(typical * 0.6, 1 * G))
+        sum = math.min(sum, typical * 0.5)
         Part("Gear upgrades", sum, n > 0 and string.format("%d upgrade%s the Auction House has for you", n, n == 1 and "" or "s") or nil)
     end
 
@@ -316,7 +320,7 @@ function GoldPlan.Status(rec, fresh)
     local st = { rec = rec, target = target, parts = parts, worth = worth, money = money, junk = junk }
     st.ratio = target > 0 and worth / target or 1
     -- 90% in, 100% out, so the arrow doesn't flip back and forth
-    if ns.db.settings.goldFarm == false or (rec.level or 1) < 5 then
+    if ns.db.settings.goldFarm == false or (rec.level or 1) < GoldPlan.FARM_FROM then
         rec.goldFarm = nil
     elseif rec.goldFarm then
         if st.ratio >= GoldPlan.LEAVE then
