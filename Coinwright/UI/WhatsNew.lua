@@ -9,8 +9,15 @@ local _, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
-WhatsNew.version = "1.0.3"
+WhatsNew.version = "1.1.0"
 WhatsNew.text = table.concat({
+    "|cff2a6b1aNew in 1.1.0: trainer advice and your bars|r",
+    "- Beside the class trainer: every skill marked Train, Later or Skip for your spec, with a one-line reason. Skip and Later are greyed, never hidden.",
+    "- The trainer button now buys only the skills marked Train. Level-up cards and the Hearth count only those too.",
+    "- \"Set up my bars\" (Mentor page, trainer panel, /coinwright bars). Out of combat only, it puts core spells on keys 1-4, cooldowns on 5-8, utility on 9 and up, and buffs on the bottom-left bar. It only fills empty slots and never moves a button you placed.",
+    "- No advice on what to press in combat. That stays your call.",
+    "- Advice is written for Classic-style class kits and checked against Forever leveling guides. A spell it doesn't know is marked Train with \"no advice yet\", so new Forever spells are never hidden.",
+    "",
     "|cff2a6b1aNew in 1.0.3 (tested on Questie's real Forever quests, levels 1-11, every race):|r",
     "- Your first quests count again (they were wrongly treated as grey below level 6).",
     "- No more trips to another race's start zone or another continent this early.",

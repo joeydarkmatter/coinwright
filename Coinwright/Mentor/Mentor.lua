@@ -118,14 +118,15 @@ function Mentor.Learn()
 end
 
 -- What you can learn now ({ list, totalCost }) and what's coming.
-function Mentor.Available(rec)
+-- worthOnly: only the ones advised "Train" for your spec
+function Mentor.Available(rec, worthOnly)
     local t = Record(rec)
     rec = rec or ns.Character.GetCurrent() or {}
     local out, total = {}, 0
     if not t then return out, 0 end
     local level, readAt = rec.level or 1, t.level or 0
     for _, s in ipairs(t.services) do
-        if Mentor.CanLearnNow(s, level, readAt) then
+        if Mentor.CanLearnNow(s, level, readAt) and (not worthOnly or Mentor.Advice(s.n, rec) == "train") then
             out[#out + 1] = s
             total = total + (s.cost or 0)
         end
@@ -217,6 +218,29 @@ function Mentor.GoToTrainer(rec)
 end
 
 ---------------------------------------------------------------------------
+-- Advice: Train / Later / Skip for your spec
+---------------------------------------------------------------------------
+local VERDICT_TEXT = { train = "Train", later = "Later", skip = "Skip" }
+Mentor.VERDICT_TEXT = VERDICT_TEXT
+
+-- verdict ("train"/"later"/"skip"), reason, bar slot kind
+function Mentor.Advice(name, rec)
+    rec = rec or ns.Character.GetCurrent() or {}
+    local class = ns.TrainingData and ns.TrainingData.spells[rec.classFile or ""]
+    local e = class and name and class[name]
+    if not e then return "train", "Coinwright has no advice for this one yet, so it's safest to learn it", "utility", true end
+    local spec = ns.Profile and ns.Profile.Get(rec).spec
+    local o = spec and e[spec]
+    if o then return o[1], o[2], e[1] end
+    return e[2], e[3], e[1]
+end
+
+function Mentor.AdviceLine(name, rec)
+    local v, why = Mentor.Advice(name, rec)
+    return VERDICT_TEXT[v] .. ": " .. why, v
+end
+
+---------------------------------------------------------------------------
 -- The "Train all" button on the trainer window
 ---------------------------------------------------------------------------
 local button
@@ -227,14 +251,18 @@ local function TrainAll()
     -- position of the ones still to buy
     table.sort(list, function(a, b) return a.index > b.index end)
     local money, bought, spent = GetMoney(), 0, 0
+    local left = 0
     for _, s in ipairs(list) do
-        if s.ok and (s.cost or 0) <= money - spent then
+        if s.ok and Mentor.Advice(s.n) ~= "train" then
+            left = left + 1
+        elseif s.ok and (s.cost or 0) <= money - spent then
             Safe(_G.BuyTrainerService, s.index)
             bought, spent = bought + 1, spent + (s.cost or 0)
         end
     end
     if bought > 0 then
-        ns.Print(string.format("Trained %d skill%s for %s.", bought, bought == 1 and "" or "s", ns.FormatMoney(spent)))
+        ns.Print(string.format("Trained %d skill%s for %s.%s", bought, bought == 1 and "" or "s", ns.FormatMoney(spent),
+            left > 0 and string.format(" Left %d marked Later or Skip (see the list beside the trainer).", left) or ""))
         ns.Dwarf.Say("trainReady", true)
     else
         ns.Print("Nothing new you can afford here right now.")
@@ -247,9 +275,9 @@ function Mentor.UpdateButton()
     local list = Mentor.ReadTrainer() or {}
     local n, cost = 0, 0
     for _, s in ipairs(list) do
-        if s.ok then n, cost = n + 1, cost + (s.cost or 0) end
+        if s.ok and Mentor.Advice(s.n) == "train" then n, cost = n + 1, cost + (s.cost or 0) end
     end
-    button.label:SetText(n > 0 and string.format("Train all %d  (%s)", n, ns.FormatMoney(cost)) or "Nothing new to train")
+    button.label:SetText(n > 0 and string.format("Train the %d worth it  (%s)", n, ns.FormatMoney(cost)) or "Nothing worth training now")
     button:SetDimmed(n == 0)
 end
 
@@ -280,10 +308,17 @@ ns.RegisterEvent("TRAINER_SHOW", function()
         if not IsClassTrainer() then return end
         Mentor.Learn()
         ShowButton()
+        if ns.TrainerAdvice then ns.TrainerAdvice.Show() end
     end)
 end)
-ns.RegisterEvent("TRAINER_UPDATE", function() if button and button:IsShown() then Mentor.UpdateButton() end end)
-ns.RegisterEvent("TRAINER_CLOSED", function() if button then button:Hide() end end)
+ns.RegisterEvent("TRAINER_UPDATE", function()
+    if button and button:IsShown() then Mentor.UpdateButton() end
+    if ns.TrainerAdvice then ns.TrainerAdvice.Refresh() end
+end)
+ns.RegisterEvent("TRAINER_CLOSED", function()
+    if button then button:Hide() end
+    if ns.TrainerAdvice then ns.TrainerAdvice.Hide() end
+end)
 for _, event in ipairs({ "LEARNED_SPELL_IN_SKILL_LINE", "LEARNED_SPELL_IN_TAB" }) do
     ns.RegisterEvent(event, function(_, spellID) MarkLearned(spellID) end)
 end
@@ -294,7 +329,7 @@ end
 function Mentor.LevelUpLines(rec, level)
     local lines = {}
     local new, cost = {}, 0
-    for _, s in ipairs((Mentor.Available(rec))) do
+    for _, s in ipairs((Mentor.Available(rec, true))) do
         new[#new + 1] = Mentor.Describe(s)
         cost = cost + (s.cost or 0)
     end
@@ -333,7 +368,7 @@ local function ShowCard()
     local lines = Mentor.LevelUpLines(rec, level)
     if #lines == 0 then return end
     local place = ns.Places.Find("class:" .. (rec.classFile or ""), rec)
-    local wantsTrainer = #(Mentor.Available(rec)) > 0 or not Mentor.HasTrainerList(rec)
+    local wantsTrainer = #(Mentor.Available(rec, true)) > 0 or not Mentor.HasTrainerList(rec)
     ns.Popup.Show({
         title = "Level " .. level .. "!",
         text = table.concat(lines, "\n\n"),
@@ -372,7 +407,7 @@ function M.NextSteps(rec)
                 or "Pick talents that help you kill faster while leveling.",
             button = "Open talents", action = Mentor.OpenTalents }
     end
-    local new, cost = Mentor.Available(rec)
+    local new, cost = Mentor.Available(rec, true)
     if #new > 0 then
         local short = (rec.money or 0) < cost
         steps[#steps + 1] = { score = short and 55 or 90, icon = "Interface\\Icons\\INV_Misc_Book_09",

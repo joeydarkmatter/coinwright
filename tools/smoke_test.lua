@@ -778,6 +778,7 @@ NS.Journal.ShowPage("settings")
 local SERVICES = {
     { "Heroic Strike", "Rank 2", "available", 8, 100 }, { "Charge", "", "used", 4, 0 },
     { "Rend", "Rank 2", "unavailable", 30, 2000 }, { "Battle Shout", "Rank 3", "unavailable", 28, 1800 },
+    { "Shield Bash", "", "available", 8, 50 },
 }
 GetNumTrainerServices = function() return #SERVICES end
 GetTrainerServiceInfo = function(i) return SERVICES[i][1], SERVICES[i][2], SERVICES[i][3] end
@@ -789,19 +790,56 @@ BuyTrainerService = function(i) bought[#bought + 1] = i end
 NPC_TITLE = "Warrior Trainer"; NPC_NAME = "Sorek"
 ev(frames[1], "TRAINER_SHOW")
 local meNow = NS.Character.GetCurrent()
-assert(meNow.training and #meNow.training.services == 4, "trainer list saved")
-local avail, cost = NS.Mentor.Available()
-assert(#avail == 1 and cost == 100 and avail[1].n == "Heroic Strike", "one skill to learn now")
+assert(meNow.training and #meNow.training.services == 5, "trainer list saved")
+assert(#(NS.Mentor.Available()) == 2, "two skills learnable")
+local avail, cost = NS.Mentor.Available(nil, true)
+assert(#avail == 1 and cost == 100 and avail[1].n == "Heroic Strike", "one skill worth learning now")
+local v, why = NS.Mentor.Advice("Shield Bash", meNow)
+print("advice:", NS.Profile.Get(meNow).spec, v, why)
+assert(v == "skip" and why:find("two%-hander"), "shield skill skipped for a two-hand spec")
+assert(NS.Mentor.Advice("Brand New Forever Spell", meNow) == "train", "unknown spells default to train")
+NS.Profile.Set("spec", "Protection", meNow)
+assert(NS.Mentor.Advice("Shield Bash", meNow) == "train", "protection trains shield bash")
+NS.Profile.Set("spec", "Arms", meNow)
+local adv = NS.TrainerAdvice.frame
+assert(adv and adv._shown, "advice panel beside the trainer")
+local advText = {}
+for _, fs in ipairs(adv.lines) do if fs._shown then advText[#advText + 1] = fs:GetText() end end
+print("advice panel:", table.concat(advText, " | "))
+assert(table.concat(advText, "|"):find("Skip.-Shield Bash"), "skip shown greyed, not hidden")
 assert(#NS.Mentor.Upcoming(meNow, 7) == 2, "two coming soon")
 local tb = NS.Mentor.Button()
-assert(tb and tb._shown and tb.label:GetText():find("Train all 1"), "train all button: " .. tostring(tb and tb.label:GetText()))
+assert(tb and tb._shown and tb.label:GetText():find("Train the 1 worth it"), "train all button: " .. tostring(tb and tb.label:GetText()))
 tb._scripts.OnClick(tb)
-assert(bought[1] == 1, "train all buys the available skill")
+assert(bought[1] == 1 and #bought == 1, "train all buys only the skill marked Train")
 ev(frames[1], "TRAINER_CLOSED")
 assert(not tb._shown, "button hides with the trainer")
 C_Spell = { GetSpellName = function(id) return id == 285 and "Heroic Strike" or nil end }
 ev(frames[1], "LEARNED_SPELL_IN_TAB", 285)
-assert(#(NS.Mentor.Available()) == 0, "learned skill crossed off")
+assert(#(NS.Mentor.Available(nil, true)) == 0, "learned skill crossed off")
+-- set up my bars: fills empty slots only, skips Skip spells, keeps your buttons
+local BOOK = { { name = "Heroic Strike", spellID = 285 }, { name = "Charge", spellID = 100 }, { name = "Battle Shout", spellID = 6673 },
+    { name = "Shield Bash", spellID = 72 }, { name = "Retaliation", spellID = 20230 }, { name = "Parry", spellID = 3127, isPassive = true } }
+Enum.SpellBookSpellBank = { Player = 0 }; Enum.SpellBookItemType = { Spell = 1 }
+C_SpellBook = { GetNumSpellBookSkillLines = function() return 1 end,
+    GetSpellBookSkillLineInfo = function() return { itemIndexOffset = 0, numSpellBookItems = #BOOK } end,
+    GetSpellBookItemInfo = function(i) local b = BOOK[i]; return { name = b.name, spellID = b.spellID, itemType = 1, isPassive = b.isPassive } end }
+local ACTIONS = { [1] = { "spell", 100 } } -- Charge already on key 1
+local cursor
+HasAction = function(slot) return ACTIONS[slot] ~= nil end
+GetActionInfo = function(slot) local a = ACTIONS[slot]; if a then return a[1], a[2] end end
+C_Spell.PickupSpell = function(id) cursor = id end
+GetCursorInfo = function() return cursor and "spell" or nil end
+ClearCursor = function() cursor = nil end
+PlaceAction = function(slot) ACTIONS[slot] = { "spell", cursor }; cursor = nil end
+assert(NS.Bars.Setup() == 3, "three spells placed")
+assert(ACTIONS[1][2] == 100 and ACTIONS[2][2] == 285, "core fills the next empty key, yours stays")
+assert(ACTIONS[5][2] == 20230 and ACTIONS[61][2] == 6673, "cooldown on 5, buff on the bottom-left bar")
+for slot, a in pairs(ACTIONS) do assert(a[2] ~= 72 and a[2] ~= 3127, "skip and passive spells not placed") end
+assert(NS.Bars.Setup() == 0, "second click changes nothing")
+InCombatLockdown = function() return true end
+assert(NS.Bars.Setup() == 0, "never in combat")
+InCombatLockdown = function() return false end
 -- WoW: Forever's trainer gives name, category (no rank): known spells must not count
 local fakeRec = { level = 35, training = { level = 35, services = {
     { n = "Smite", r = "used", lvl = 0, cost = 90 }, { n = "Holy Nova", r = "unavailable", lvl = 28, cost = 4770 },

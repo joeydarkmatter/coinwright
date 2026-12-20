@@ -49,6 +49,8 @@ function page:Build(content, width)
     self.lines, self.headings = {}, {}
     self.trainerButton = ns.Widgets.Button(content, "Guide me to my trainer", 200, function() ns.Mentor.GoToTrainer() end)
     self.trainerButton:SetHeight(24)
+    self.barsButton = ns.Widgets.Button(content, "Set up my bars", 150, function() ns.Bars.Setup() end)
+    self.barsButton:SetHeight(24)
     self.talentButton = ns.Widgets.Button(content, "Open talents", 140, function() ns.Mentor.OpenTalents() end)
     self.talentButton:SetHeight(24)
 end
@@ -64,11 +66,15 @@ function page:Refresh(content)
     if not M.HasTrainerList(rec) then
         Line(self, content, "I haven't met your class trainer yet. Talk to them once and I'll copy their whole list: from then on I'll tell you what's new on every level and what it costs.")
     else
-        local new, cost = M.Available(rec)
+        local new = M.Available(rec)
+        local _, cost = M.Available(rec, true)
         if #new > 0 then
-            Line(self, content, string.format("Ready to learn now (%s in all):", ns.FormatMoney(cost)), 13, C.green)
+            Line(self, content, string.format("Ready to learn now (%s for the ones worth it, marked Train):", ns.FormatMoney(cost)), 13, C.green)
             for _, s in ipairs(new) do
-                Line(self, content, string.format("%s  ·  level %d  ·  %s", M.Describe(s), s.lvl, ns.FormatMoney(s.cost)), 12, C.ink, 10)
+                local advice, verdict = M.AdviceLine(s.n, rec)
+                Line(self, content, string.format("%s  ·  level %d  ·  %s", M.Describe(s), s.lvl, ns.FormatMoney(s.cost)), 12,
+                    verdict == "train" and C.ink or C.inkSoft, 10)
+                Line(self, content, advice, 10, verdict == "train" and C.green or C.inkSoft, 20)
             end
         else
             Line(self, content, "Nothing new to learn right now.", 13, C.inkSoft)
@@ -77,7 +83,8 @@ function page:Refresh(content)
         if #soon > 0 then
             Line(self, content, "Coming soon:", 13, C.ink)
             for _, s in ipairs(soon) do
-                Line(self, content, string.format("Level %d: %s  ·  %s", s.lvl, M.Describe(s), ns.FormatMoney(s.cost)), 12, C.inkSoft, 10)
+                local advice = M.AdviceLine(s.n, rec)
+                Line(self, content, string.format("Level %d: %s  ·  %s  ·  %s", s.lvl, M.Describe(s), ns.FormatMoney(s.cost), advice), 12, C.inkSoft, 10)
             end
         end
         local t = rec.training
@@ -85,7 +92,10 @@ function page:Refresh(content)
     end
     self.trainerButton:ClearAllPoints()
     self.trainerButton:SetPoint("TOPLEFT", 4, self.y - 4)
+    self.barsButton:ClearAllPoints()
+    self.barsButton:SetPoint("LEFT", self.trainerButton, "RIGHT", 8, 0)
     self.y = self.y - 36
+    Line(self, content, "Set up my bars (out of combat): core spells on keys 1-4, cooldowns on 5-8, utility on 9 and up, buffs on the bottom-left bar. It only fills empty slots and never moves a button you placed.", 10, C.inkSoft)
 
     Heading(self, "talents", "Talents")
     local level = rec.level or 1

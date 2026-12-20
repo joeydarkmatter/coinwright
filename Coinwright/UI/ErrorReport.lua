@@ -196,7 +196,7 @@ function Report.FeedbackText()
         local t = rec.training
         if not t then Add("Not visited yet.") return end
         Add("Read from %s, %d skills known to the list", tostring(t.trainer), #t.services)
-        for _, s in ipairs(ns.Mentor.Available(rec)) do Add("  can learn: %s (level %d, %s)", ns.Mentor.Describe(s), s.lvl, ns.FormatMoney(s.cost)) end
+        for _, s in ipairs(ns.Mentor.Available(rec)) do Add("  can learn: %s (level %d, %s) - %s", ns.Mentor.Describe(s), s.lvl, ns.FormatMoney(s.cost), (ns.Mentor.AdviceLine(s.n, rec))) end
         for _, s in ipairs(ns.Mentor.Upcoming(rec, 4)) do Add("  coming: %s (level %d)", ns.Mentor.Describe(s), s.lvl) end
     end)
 
