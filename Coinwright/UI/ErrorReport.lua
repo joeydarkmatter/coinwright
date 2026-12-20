@@ -211,7 +211,7 @@ function Report.FeedbackText()
     Try("live", function() ns.Live.FullReport(Add) end)
 
     Section("Nodes you've gathered")
-    Try("nodes", function() ns.Learn.Report(Add) end)
+    Try("nodes", function() ns.Learn.Report(Add); ns.GatherMate.Report(Add) end)
 
     Section("Getting gear")
     Try("acquire", function() ns.Acquire.Report(Add) end)

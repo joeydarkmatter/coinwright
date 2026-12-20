@@ -2,12 +2,12 @@
 ## Title: |cffd4a017Coinwright|r
 ## Notes: Your dwarf companion from level 1 to raid night: next steps, training, leveling guide, professions and gold.
 ## Author: Joey Dark Matter
-## Version: 1.7.2
+## Version: 1.7.3
 ## X-Date: 2026-12-20
 ## X-Interface: 16001
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## SavedVariables: CoinwrightDB
-## OptionalDeps: QuestieDB, Questie
+## OptionalDeps: QuestieDB, Questie, GatherMate2, GatherMate2_Data
 ## AddonCompartmentFunc: Coinwright_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: Coinwright_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: Coinwright_OnAddonCompartmentLeave
@@ -45,6 +45,7 @@ Market\Selling.lua
 Goals\Goals.lua
 Travel\Places.lua
 Travel\Learn.lua
+Travel\GatherMate.lua
 Travel\Live.lua
 Travel\Roads.lua
 Travel\Route.lua

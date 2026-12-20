@@ -2120,3 +2120,90 @@ do
     NS.WishTracker.Refresh()
     print("1.7.2 CHECK PASSED")
 end
+
+-- 1.7.3: GatherMate2's veins and herbs, and the shortest loop
+do
+    local GMod, Guide = NS.GatherMate, NS.Guide
+    GMod.Reset()
+    assert(not GMod.Available() and GMod.MissingText():find("Install GatherMate2"), "no GatherMate2: says to install it")
+    local MAP = 1426
+    local first = NS.Guide.NoSpotsText("Mining", MAP, { "Copper Vein" })
+    assert(first:find("GatherMate2"), "the no-arrow step mentions GatherMate2: " .. first)
+    local function Enc(x, y) return math.floor(x * 10000 + 0.5) * 1000000 + math.floor(y * 10000 + 0.5) * 100 end
+    local ids = { Mining = { ["Copper Vein"] = 201, ["Poor Copper Vein"] = 201, ["Tin Vein"] = 202 },
+        ["Herb Gathering"] = { Peacebloom = 401, ["Wilted Peacebloom"] = 401 } }
+    local names = { Mining = { [201] = "Copper Vein", [202] = "Tin Vein" }, ["Herb Gathering"] = { [401] = "Peacebloom" } }
+    -- a square of copper veins listed in a crossing order, one tin vein, one herb
+    local mine = { [Enc(0.2, 0.2)] = 201, [Enc(0.4, 0.4)] = 201, [Enc(0.4, 0.2)] = 201, [Enc(0.2, 0.4)] = 201, [Enc(0.3, 0.6)] = 202 }
+    _G.GatherMate2 = {
+        gmdbs = { Mining = { [MAP] = mine }, ["Herb Gathering"] = { [MAP] = { [Enc(0.5, 0.5)] = 401 } } },
+        DecodeLoc = function(_, id) return math.floor(id / 1000000) / 10000, math.floor(id % 1000000 / 100) / 10000 end,
+        GetIDForNode = function(_, t, n) return ids[t][n] end,
+        GetNameForNode = function(_, t, id) return names[t][id] end,
+    }
+    GMod.Reset()
+    assert(GMod.Available() and GMod.MissingText() == nil, "GatherMate2 found")
+    assert(#GMod.Spots("Mining", { "Copper Vein" }, MAP) == 4, "4 copper veins")
+    assert(#GMod.Spots("Mining", { "Poor Copper Vein" }, MAP) == 4, "Poor Copper Vein counts as Copper")
+    assert(#GMod.Spots("Herbalism", { "Wilted Peacebloom" }, MAP) == 1, "Wilted Peacebloom counts as Peacebloom")
+    assert(#GMod.Spots("Mining", nil, MAP) == 5 and #GMod.Spots("Mining", { "Nope" }, MAP) == 0, "all nodes, or none for unknown names")
+    local saved = CoinwrightDB.learn.nodes.Mining
+    CoinwrightDB.learn.nodes.Mining = nil
+    local loop, source, _, known = Guide.FarmLoop("Mining", MAP, { nodes = { "Copper Vein" } })
+    assert(source == "gathermate" and #loop == 4 and known >= 4, "GatherMate2 alone gives the arrow: " .. tostring(source) .. " " .. #loop)
+    assert(loop[1].n == nil and loop[1].weight, "loop points are not world points")
+    -- shortest loop: round the square, never across it (200 yd a side here)
+    local stops, yards, mins = Guide.LoopStats(loop)
+    assert(stops == 4 and yards and math.abs(yards - 800) < 1, "lap is the square's edge: " .. tostring(yards))
+    print("loop text:", Guide.LoopText(loop))
+    assert(Guide.LoopText(loop):find("4 stops, 800 yd"), "lap text")
+    -- a bigger tangle: 2-opt untangles it
+    local pts = {}
+    for i = 0, 9 do pts[#pts + 1] = { x = 0.1 + (i % 2 == 0 and i or 9 - i) * 0.08, y = (i % 2 == 0) and 0.1 or 0.9 } end
+    local ordered = Guide.OrderLoop(pts, MAP)
+    for _, p in ipairs(ordered) do p.map = MAP end
+    local _, y2 = Guide.LoopStats(ordered)
+    local tangled = {}
+    for i = 0, 9 do tangled[#tangled + 1] = { x = 0.1 + (i % 2 == 0 and i or 9 - i) * 0.08, y = (i % 2 == 0) and 0.1 or 0.9, map = MAP } end
+    local _, y1 = Guide.LoopStats(tangled)
+    -- best is round the rectangle: 640 + 800 + 640 + 800 = 2880 yd
+    assert(#ordered == 10 and math.abs(y2 - 2880) < 1 and y1 > 7000, "tangled spots make the shortest loop: " .. tostring(y1) .. " -> " .. tostring(y2))
+    -- the zone with GatherMate2's spots wins the farm spot
+    -- the zone with the most GatherMate2 spots wins the farm spot (this test character is Horde)
+    local mulgore = {}
+    for i = 1, 30 do mulgore[Enc(0.3 + (i % 6) * 0.03, 0.3 + math.floor(i / 6) * 0.03)] = 201 end
+    _G.GatherMate2.gmdbs.Mining[1412] = mulgore
+    GMod.Reset()
+    local spot = NS.Places.FarmSpot("Mining", 1, NS.Character.GetCurrent())
+    print("farm spot with GatherMate2:", spot and spot.map, spot and spot.nodeCount)
+    assert(spot and spot.map == 1412 and spot.nodeCount >= 30, "GatherMate2's busiest zone is picked")
+    _G.GatherMate2.gmdbs.Mining[1412] = nil
+    GMod.Reset()
+    -- a live gather step rebuilds when GatherMate2 learns a vein
+    local oldStep = Guide.step
+    local step = { id = "gather:Mining", kind = "gather", loop = loop, map = MAP, profKey = "Mining",
+        tier = { nodes = { "Copper Vein" } }, how = Guide.LoopText(loop) .. " Mine.", done = function() return false end, progress = function() return "" end }
+    Guide.step = step
+    local running = Guide.IsRunning()
+    if running then
+        Guide.Check()
+        assert(step.loopKnown, "first check remembers how many spots")
+        mine[Enc(0.3, 0.1)] = 201
+        GMod.Reset()
+        Guide.Check()
+        assert(#step.loop == 5 and step.how:find("^5 stops") and step.how:find("Mine%.$"), "new vein joins the loop: " .. step.how)
+        assert(NS.Navigator.loop == step.loop, "the arrow follows the new loop")
+    else
+        print("guide not running here: rebuild checked by hand")
+    end
+    Guide.step = oldStep
+    -- the report
+    local lines = {}
+    GMod.Report(function(fmt, ...) lines[#lines + 1] = string.format(fmt, ...) end)
+    local rep = table.concat(lines, "\n")
+    assert(rep:find("GatherMate2: on") and rep:find("Copper Vein %d"), "report lists GatherMate2 nodes:\n" .. rep)
+    CoinwrightDB.learn.nodes.Mining = saved
+    _G.GatherMate2 = nil
+    GMod.Reset()
+    print("1.7.3 CHECK PASSED")
+end

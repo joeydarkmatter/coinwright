@@ -410,6 +410,10 @@ function Lev.SkillStep(q, entry, index, profName, target, rec)
             return lo and lo.done or false
         end,
     }
+    if gather and loop and loop[2] and (profName == "Mining" or profName == "Herbalism") then
+        step.map, step.tier = farmMap, farmTier
+        step.how = ns.Guide.LoopText(loop) .. " " .. step.how
+    end
     if gather and farmMap and not place and (profName == "Mining" or profName == "Herbalism") then
         step.map, step.tier = farmMap, farmTier
         ns.Guide.NoArrow(step, profName, farmMap, farmTier and farmTier.nodes)

@@ -867,10 +867,13 @@ function Places.FarmSpot(prof, rank, rec)
     end
     -- QuestieDB knows where the nodes grow: the zone with the most of them,
     -- counting a long trip against it
-    if not best and Places.HasQuestie() and prof ~= "Skinning" and prof ~= "Fishing" then
+    -- GatherMate2 counts too, so the zone with the most known spots wins
+    local GMod = ns.GatherMate
+    local gmOn = GMod and GMod.Available() and (prof == "Mining" or prof == "Herbalism")
+    if not best and (Places.HasQuestie() or gmOn) and prof ~= "Skinning" and prof ~= "Fishing" then
         local bestScore
         for _, p in ipairs(pool) do
-            local n = #Places.NodeSpots(tier.nodes, p.map)
+            local n = #Places.NodeSpots(tier.nodes, p.map) + (gmOn and #GMod.Spots(prof, tier.nodes, p.map) or 0)
             local d, same = Places.Measure(p)
             local score = n / (1 + (d or 3000) / 1500) * (same == false and 0.3 or 1)
             p.nodeCount = n

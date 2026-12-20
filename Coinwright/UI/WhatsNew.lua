@@ -9,8 +9,16 @@ local _, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
-WhatsNew.version = "1.7.2"
+WhatsNew.version = "1.7.3"
 WhatsNew.text = table.concat({
+    "|cff2a6b1aNew in 1.7.3: GatherMate2 veins and herbs, and the shortest loop|r",
+    "- With GatherMate2 and GatherMate2_Data on, Coinwright reads their veins and herbs while you play. Arrows, gathering loops and material farming use them, along with the ones you've mined and Questie's. Nothing is copied into Coinwright.",
+    "- Forever's new nodes count as the normal one: Poor Copper Vein is Copper Vein, Wilted Peacebloom is Peacebloom.",
+    "- Every Mining or Herbalism step builds its loop by itself. It picks the zone with the most known spots for your skill, takes the busiest part of it, and walks the shortest way round, with no crossing back. The step shows the lap: stops, yards and minutes.",
+    "- A vein you mine, or one GatherMate2 learns, rebuilds the loop within a few seconds.",
+    "- If GatherMate2 is off or missing, the step says so in one line. Zones nobody knows still get no guessed arrow.",
+    "- The report's \"Nodes you've gathered\" section now also lists GatherMate2's nodes per zone.",
+    "",
     "|cff2a6b1aFixed in 1.7.2: no more guessed mining and herb spots|r",
     "- In game, Questie has no Copper Vein, Peacebloom or Silverleaf spots on Forever yet. Coinwright used to guess a ring of spots instead. Now, when it doesn't know where the nodes are, there's no arrow and the step says so plainly. Nothing is guessed.",
     "- The step has a Find Minerals or Find Herbs button, so the nodes show as dots on your minimap.",

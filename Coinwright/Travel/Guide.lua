@@ -41,14 +41,16 @@ end
 ---------------------------------------------------------------------------
 -- Farming loops: the patches the arrow visits, round and round
 ---------------------------------------------------------------------------
+local LOOP_STOPS = 16
+
 local function Cluster(points, maxPoints)
-    -- merge nearby spots into patches, then keep the busiest
+    -- merge nearby spots into patches (3% of the map)
     local patches = {}
     for _, p in ipairs(points) do
         local hit
         for _, c in ipairs(patches) do
             local dx, dy = c.x - p.x, c.y - p.y
-            if dx * dx + dy * dy < 0.0025 then hit = c break end -- 5% of the map
+            if dx * dx + dy * dy < 0.0009 then hit = c break end
         end
         if hit then
             hit.n = hit.n + (p.n or 1)
@@ -56,19 +58,99 @@ local function Cluster(points, maxPoints)
             patches[#patches + 1] = { x = p.x, y = p.y, n = p.n or 1 }
         end
     end
-    table.sort(patches, function(a, b) return a.n > b.n end)
+    if #patches <= maxPoints then return patches end
+    -- too many: keep the ones around the busiest part of the zone, so the
+    -- loop stays one tight area instead of crossing the whole map
+    local best, bestSum
+    for _, a in ipairs(patches) do
+        local sum = 0
+        for _, b in ipairs(patches) do
+            local dx, dy = a.x - b.x, a.y - b.y
+            if dx * dx + dy * dy < 0.0225 then sum = sum + b.n end -- within 15% of the map
+        end
+        if not bestSum or sum > bestSum then best, bestSum = a, sum end
+    end
+    table.sort(patches, function(a, b)
+        local da = (a.x - best.x) ^ 2 + (a.y - best.y) ^ 2
+        local db = (b.x - best.x) ^ 2 + (b.y - best.y) ^ 2
+        return da < db
+    end)
     while #patches > maxPoints do table.remove(patches) end
     return patches
 end
 
-local function OrderLoop(points)
-    if #points < 3 then return points end
-    -- walk round the middle so the loop doesn't zig-zag
-    local cx, cy = 0, 0
-    for _, p in ipairs(points) do cx, cy = cx + p.x, cy + p.y end
-    cx, cy = cx / #points, cy / #points
-    table.sort(points, function(a, b) return math.atan2(a.y - cy, a.x - cx) < math.atan2(b.y - cy, b.x - cx) end)
-    return points
+-- Yards between two spots on one map (map units when the game can't say).
+local function Gap(a, b, map)
+    local ca, ax, ay = Places.World(map, a.x, a.y)
+    local cb, bx, by = Places.World(map, b.x, b.y)
+    if ca and cb and ca == cb then return math.sqrt((ax - bx) ^ 2 + (ay - by) ^ 2), true end
+    return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) * 4000, false
+end
+
+-- The shortest walk through every stop and back to the start: nearest
+-- stop first, then untangle any two legs that cross (2-opt).
+local function OrderLoop(points, map)
+    local n = #points
+    if n < 3 then return points end
+    local d = {}
+    for i = 1, n do
+        d[i] = {}
+        for j = 1, n do d[i][j] = i == j and 0 or (d[j] and d[j][i]) or Gap(points[i], points[j], map) end
+    end
+    local order, used = { 1 }, { [1] = true }
+    for _ = 2, n do
+        local last, pick, pd = order[#order], nil, math.huge
+        for j = 1, n do if not used[j] and d[last][j] < pd then pick, pd = j, d[last][j] end end
+        order[#order + 1], used[pick] = pick, true
+    end
+    local improved, rounds = true, 0
+    while improved and rounds < 50 do
+        improved, rounds = false, rounds + 1
+        for i = 1, n - 2 do
+            for k = i + 1, n - 1 do
+                local a, b, c, e = order[i], order[i + 1], order[k], order[k + 1]
+                if d[a][c] + d[b][e] < d[a][b] + d[c][e] - 0.01 then
+                    local lo, hi = i + 1, k
+                    while lo < hi do order[lo], order[hi] = order[hi], order[lo]; lo, hi = lo + 1, hi - 1 end
+                    improved = true
+                end
+            end
+            -- the closing leg back to the start
+            local a, b, c, e = order[i], order[i + 1], order[n], order[1]
+            if i > 1 and d[a][c] + d[b][e] < d[a][b] + d[c][e] - 0.01 then
+                local lo, hi = i + 1, n
+                while lo < hi do order[lo], order[hi] = order[hi], order[lo]; lo, hi = lo + 1, hi - 1 end
+                improved = true
+            end
+        end
+    end
+    local out = {}
+    for i, k in ipairs(order) do out[i] = points[k] end
+    return out
+end
+Guide.OrderLoop = OrderLoop
+
+-- One lap: yards and minutes on foot (7 yd/s, plus about 4 s a stop to gather).
+function Guide.LoopStats(loop)
+    if not loop or #loop < 2 then return nil end
+    local yards, real = 0, true
+    for i = 1, #loop do
+        local a, b = loop[i], loop[i % #loop + 1]
+        local g, ok = Gap(a, b, a.map or b.map)
+        yards, real = yards + g, real and ok
+    end
+    local mins = math.max(1, math.floor((yards / 7 + #loop * 4) / 60 + 0.5))
+    return #loop, real and yards or nil, mins
+end
+
+function Guide.LoopText(loop)
+    local stops, yards, mins = Guide.LoopStats(loop)
+    if not stops then return "" end
+    if yards then
+        local y = yards >= 1000 and string.format("%d,%03d", math.floor(yards / 1000), math.floor(yards % 1000)) or tostring(math.floor(yards + 0.5))
+        return string.format("%d stops, %s yd, about %d min a lap.", stops, y, mins)
+    end
+    return string.format("%d stops in one loop.", stops)
 end
 
 Guide.LEARN_BEFORE_ARROW = 3
@@ -114,7 +196,9 @@ function Guide.NoSpotsText(prof, map, nodes)
     local zone = Places.MapName(map) or "this zone"
     local what = (nodes and nodes[1]) or (prof == "Mining" and "ore" or "herbs")
     local verb = prof == "Mining" and "mine" or "pick"
-    return string.format("Coinwright doesn't know where the %s is in %s yet, so there's no arrow. Nothing is guessed.", what, zone),
+    local gmNote = ns.GatherMate and ns.GatherMate.MissingText()
+    return string.format("Coinwright doesn't know where the %s is in %s yet, so there's no arrow. Nothing is guessed.", what, zone)
+            .. (gmNote and (" " .. gmNote) or ""),
         string.format("1. Turn on %s (button below). 2. Look for yellow dots on the minimap and walk to the nearest. 3. Every node you %s is remembered, on all your characters. %d remembered here: the arrow starts once you've gathered %d.",
             TRACKING[prof] or "tracking", verb, gathered, Guide.LEARN_BEFORE_ARROW)
 end
@@ -152,14 +236,21 @@ function Guide.FarmLoop(prof, map, tier)
             for _, s in ipairs(Places.NodeSpots(tier.nodes, map)) do points[#points + 1] = { x = s.x, y = s.y, n = 1 } end
         end
     end
-    local loop = OrderLoop(Cluster(points, 8))
-    local source = learned > 0 and "learned" or (#loop > 0 and "questie" or "unknown")
-    -- Joey (1.7.2): never point at a guess. Questie's spots count at once;
-    -- with only your own, the arrow waits until you've gathered three times here.
+    -- GatherMate2's veins and herbs, read live (Joey installs it himself)
+    local gm = 0
+    for _, s in ipairs(ns.GatherMate and ns.GatherMate.Spots(prof, tier and tier.nodes, map) or {}) do
+        points[#points + 1] = { x = s.x, y = s.y, n = 1 }
+        gm = gm + 1
+    end
+    local known = #points
+    local loop = OrderLoop(Cluster(points, LOOP_STOPS), map)
+    local source = learned > 0 and "learned" or gm > 0 and "gathermate" or (#loop > 0 and "questie" or "unknown")
+    -- Joey (1.7.2): never point at a guess. Questie's and GatherMate2's spots
+    -- count at once; with only your own, the arrow waits until you've gathered three times here.
     local questiePoints = #points - learned
     local gathered = Guide.Gathered(prof, map)
     if #loop == 0 or (questiePoints == 0 and gathered < Guide.LEARN_BEFORE_ARROW) then
-        return {}, "unknown", gathered
+        return {}, "unknown", gathered, known
     end
     local name = Places.MapName(map)
     for i, p in ipairs(loop) do
@@ -168,7 +259,7 @@ function Guide.FarmLoop(prof, map, tier)
         -- "n" marks a world point for the arrow: keep the patch weight under another name
         p.weight, p.n = p.n, nil
     end
-    return loop, source
+    return loop, source, gathered, known
 end
 
 ---------------------------------------------------------------------------
@@ -320,7 +411,7 @@ local function GatherStep(rec, prof, key, steps)
     local target = math.min(prof.maxRank or 75, tier.max)
     if (prof.rank or 0) >= target then target = prof.maxRank end
     local capped = (prof.rank or 0) >= (prof.maxRank or 0)
-    local loop, source = Guide.FarmLoop(key, tierPlace.map, tier)
+    local loop, source, _, known = Guide.FarmLoop(key, tierPlace.map, tier)
     local levels = tierPlace.levels
     local why
     if capped then
@@ -356,7 +447,12 @@ local function GatherStep(rec, prof, key, steps)
             return p and (p.rank or 0) >= target
         end,
     }
-    if source == "unknown" then NoArrow(step, key, tierPlace.map, tier.nodes) end
+    if source == "unknown" then
+        NoArrow(step, key, tierPlace.map, tier.nodes)
+    elseif loop and loop[2] then
+        step.how = Guide.LoopText(loop) .. " " .. step.how
+        step.loopKnown = known
+    end
     steps[#steps + 1] = step
 end
 
@@ -586,13 +682,18 @@ end
 
 -- Turns a source's spots into a farming loop the arrow walks round.
 local function LoopFromSource(src, profForLearning, nodeName)
+    local GMod = ns.GatherMate
+    if profForLearning and GMod and #GMod.Spots(profForLearning, { nodeName }, src.map) > 0 then
+        local loop = Guide.FarmLoop(profForLearning, src.map, { nodes = { nodeName } })
+        if loop[2] then return loop end
+    end
     if src.spots and #src.spots >= 3 then
         local points = {}
         for _, s in ipairs(src.spots) do points[#points + 1] = { x = s.x, y = s.y, n = 1 } end
         for _, s in ipairs(profForLearning and ns.Learn.Spots(profForLearning, src.map) or {}) do
             points[#points + 1] = { x = s[1], y = s[2], n = (s[3] or 1) * 3 }
         end
-        local loop = OrderLoop(Cluster(points, 8))
+        local loop = OrderLoop(Cluster(points, LOOP_STOPS), src.map)
         local name = Places.MapName(src.map)
         for i, p in ipairs(loop) do
             p.map, p.name, p.title, p.source = src.map, name, string.format("Spot %d of %d", i, #loop), "questie"
@@ -766,7 +867,11 @@ local function FarmSteps(rec, key, info, steps)
             progress = BagProgress({ target }),
             done = function() return HaveAll({ target }) end,
         }
-        if not loop then NoArrow(farmStep, prof or "Loot", src.map, { gatherName }) end
+        if not loop then
+            NoArrow(farmStep, prof or "Loot", src.map, { gatherName })
+        elseif loop[2] and TRACKING[prof or ""] then
+            farmStep.how = Guide.LoopText(loop) .. " " .. farmStep.how
+        end
         steps[#steps + 1] = farmStep
         if d.smeltInto and not smelted[d.smeltInto.name] then
             smelted[d.smeltInto.name] = true
@@ -1221,14 +1326,27 @@ end
 function Guide.Check()
     if not Guide.IsRunning() then return end
     local step = Guide.step
-    -- a loop made before QuestieDB was ready: ask again for the real patches
     -- no arrow yet: once three nodes are gathered here (or QuestieDB is ready), the loop starts
+    if not step.noArrow and step.loop and step.map and step.profKey and TRACKING[step.profKey] then
+        -- a vein you found, or GatherMate2 learned one: rebuild the shortest loop
+        local loop, source, _, known = Guide.FarmLoop(step.profKey, step.map, step.tier or { nodes = {} })
+        if source ~= "unknown" and loop[2] and step.loopKnown and known ~= step.loopKnown then
+            step.loop, step.loopKnown = loop, known
+            local text = Guide.LoopText(loop)
+            step.how = text .. " " .. (step.how or ""):gsub("^%d+ stops[^.]*%. ", "")
+            ns.Navigator.StartLoop(loop, true)
+            ns.Fire("GUIDE_CHANGED")
+        elseif not step.loopKnown then
+            step.loopKnown = known
+        end
+    end
     if step.noArrow and step.map and step.profKey then
-        local loop, source = Guide.FarmLoop(step.profKey, step.map, step.tier or { nodes = {} })
+        local loop, source, _, known = Guide.FarmLoop(step.profKey, step.map, step.tier or { nodes = {} })
         if source ~= "unknown" and loop[1] then
             step.noArrow, step.loop, step.action, step.onAction = nil, loop, nil, nil
+            step.loopKnown = known
             if step.kind ~= "gather" then step.place = loop[1] end
-            step.how = string.format("The arrow leads you around the %d spots you know here. New ones join the loop as you find them.", #loop)
+            step.how = Guide.LoopText(loop) .. " The arrow leads you around the spots known here. New ones join the loop as you find them."
             ns.Navigator.StartLoop(loop, true)
             ns.Fire("GUIDE_CHANGED")
         else
