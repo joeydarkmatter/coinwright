@@ -102,6 +102,43 @@ S.weapons = {
     DRUID = { 4, 5, 10, 13, 15 },
 }
 
+-- Weapon skills (WoW: Forever, from Wowhead's Forever weapon trainer guide,
+-- 2026-12-20). Skills are trained at a weapon master from level 10
+-- (Polearms from 20). Subclass -> { name, skill spell id }.
+S.weaponSkill = {
+    [0] = { "One-Handed Axes", 196 }, [1] = { "Two-Handed Axes", 197 }, [2] = { "Bows", 264 }, [3] = { "Guns", 266 },
+    [4] = { "One-Handed Maces", 198 }, [5] = { "Two-Handed Maces", 199 }, [6] = { "Polearms", 200 },
+    [7] = { "One-Handed Swords", 201 }, [8] = { "Two-Handed Swords", 202 }, [10] = { "Staves", 227 },
+    [13] = { "Fist Weapons", 15590 }, [15] = { "Daggers", 1180 }, [16] = { "Thrown", 2567 },
+    [18] = { "Crossbows", 5011 }, [19] = { "Wands", 5009 },
+}
+S.weaponTrainLevel = { [6] = 20 } -- everything else: 10
+-- What each class and race knows from the start (the rest it can use is trained).
+S.weaponStart = {
+    WARRIOR = { Human = { 0, 4, 7 }, Dwarf = { 0, 4, 1 }, NightElf = { 15, 4, 7 }, Gnome = { 15, 4, 7 }, Orc = { 0, 7, 1 },
+        Scourge = { 0, 7, 8 }, Tauren = { 0, 4, 5 }, Troll = { 16, 15, 0 } },
+    PALADIN = { any = { 4, 5 } },
+    HUNTER = { Dwarf = { 3, 0 }, NightElf = { 2, 15 }, Orc = { 2, 0 }, Tauren = { 3, 0 }, Troll = { 2, 0 } },
+    ROGUE = { any = { 16, 15 } },
+    PRIEST = { any = { 19, 4 } },
+    SHAMAN = { any = { 4, 10 } },
+    MAGE = { any = { 19, 10 } },
+    WARLOCK = { any = { 19, 15 } },
+    DRUID = { NightElf = { 15, 10 }, Tauren = { 4, 10 }, any = { 10 } },
+}
+-- Weapon masters and what they teach (Wowhead Forever). Their places come
+-- from Questie; what they really teach is read when you open their window.
+S.weaponMasters = {
+    { "Ilyenia Moonfire", "Alliance", { 2, 15, 13, 10, 16 } },
+    { "Bixi Wobblebonk", "Alliance", { 18, 15, 16 } },
+    { "Buliwyf Stonehand", "Alliance", { 13, 3, 0, 1, 4, 5 } },
+    { "Woo Ping", "Alliance", { 18, 15, 7, 6, 10, 8 } },
+    { "Hanashi", "Horde", { 2, 0, 10, 16, 1 } },
+    { "Sayoc", "Horde", { 2, 15, 13, 0, 10, 16, 1 } },
+    { "Ansekhwa", "Horde", { 3, 4, 10, 5 } },
+    { "Archibald", "Horde", { 18, 15, 7, 6, 8 } },
+}
+
 function S.Specs(classFile) return S.classes[classFile or ""] or {} end
 
 function S.Find(classFile, specName)

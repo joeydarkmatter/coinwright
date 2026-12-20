@@ -99,9 +99,15 @@ BiS.PlaceLevel = PlaceLevel
 
 -- Returns a source { kind, at, where, quest, dungeon, npc, map } or nil
 -- (nil: an item this character can't reach, like another faction's quest).
-function BiS.Source(lib, id, eff, rec)
+-- With `all` (a table), every source found goes in it instead (1.6.1: the
+-- "Gear You Can Get" list shows every way, not just the first).
+function BiS.Source(lib, id, eff, rec, all)
     local faction = rec.faction
     local own = Side(faction)
+    local function Got(src)
+        if all then all[#all + 1] = src return nil end
+        return src
+    end
     -- quest rewards
     for _, qid in ipairs(Safe(lib.Item.questRewards, id) or {}) do
         local q = ns.Quests and ns.Quests.byId and ns.Quests.byId[qid]
@@ -115,41 +121,52 @@ function BiS.Source(lib, id, eff, rec)
             if at and at > eff + 6 then at = nil end
         end
         if at then
-            return { kind = q.dungeon and "dungeon quest" or "quest", at = at, quest = qid, dungeon = q.dungeon,
+            local r = Got({ kind = q.dungeon and "dungeon quest" or "quest", at = at, quest = qid, dungeon = q.dungeon,
                 where = string.format("reward of the quest %s (level %d)%s", q.name or "?", q.level or 0,
-                    q.dungeon and (" in " .. q.dungeon) or "") }
+                    q.dungeon and (" in " .. q.dungeon) or "") })
+            if r then return r end
+            break
         end
     end
-    -- drops from a few monsters: a dungeon boss or a named monster
+    -- drops: a dungeon boss, a named monster, or (with `all`) ordinary monsters
     local drops = Safe(lib.Item.npcDrops, id) or {}
-    if #drops > 0 and #drops <= 4 then
+    if #drops > 0 and (#drops <= 4 or all) then
         local dungeons = ns.Quests and ns.Quests.dungeonAreas or {}
+        local found = false
         for _, npc in ipairs(drops) do
+            if found then break end
             local spawns = Safe(lib.Npc.spawns, npc) or {}
             for area in pairs(spawns) do
                 local dn = dungeons[area]
-                if dn then
+                if dn and not found then
                     local d = DungeonInfo(dn)
                     local far = d and d.side and d.side ~= faction
-                    return { kind = "dungeon", at = math.max(eff, d and d.min or ((Safe(lib.Npc.minLevel, npc) or 0) - 3)), dungeon = dn, npc = npc, far = far,
-                        where = string.format("drops from %s in %s%s", NpcName(lib, npc), dn, far and " (in the other faction's land: a long trip)" or "") }
+                    local r = Got({ kind = "dungeon", at = math.max(eff, d and d.min or ((Safe(lib.Npc.minLevel, npc) or 0) - 3)), dungeon = dn, npc = npc, far = far,
+                        where = string.format("drops from %s in %s%s", NpcName(lib, npc), dn, far and " (in the other faction's land: a long trip)" or "") })
+                    if r then return r end
+                    found = true
                 end
             end
-            for _, spot in ipairs(ns.Places.Spots(spawns)) do
-                local at = PlaceLevel(rec, spot.map, math.max(eff, (Safe(lib.Npc.minLevel, npc) or 0) - 3))
-                if at then
-                    if at <= eff + 6 then
+            if not found then
+                for _, spot in ipairs(ns.Places.Spots(spawns)) do
+                    local at = PlaceLevel(rec, spot.map, math.max(eff, (Safe(lib.Npc.minLevel, npc) or 0) - 3))
+                    if at and at <= eff + 6 then
                         local points = 0
                         for _, list in pairs(spawns) do points = points + #list end
-                        return { kind = "named", at = at, npc = npc, map = spot.map, x = spot.x, y = spot.y,
+                        local r = Got({ kind = "named", at = at, npc = npc, map = spot.map, x = spot.x, y = spot.y,
                             rank = Safe(lib.Npc.rank, npc) or 0, spawnCount = points, droppers = #drops,
-                            where = string.format("drops from %s in %s", NpcName(lib, npc), ns.Places.MapName(spot.map)) }
+                            where = string.format("drops from %s in %s", NpcName(lib, npc), ns.Places.MapName(spot.map)) })
+                        if r then return r end
+                        found = true
+                        break
                     end
                 end
             end
         end
         -- the monster lives somewhere off your level or in the other faction's land
-        return { kind = "auction", at = eff, where = "a drop in a zone off your path: look on the Auction House" }
+        if #drops <= 4 and not all then
+            return { kind = "auction", at = eff, where = "a drop in a zone off your path: look on the Auction House" }
+        end
     end
     -- vendors
     for _, npc in ipairs(Safe(lib.Item.vendors, id) or {}) do
@@ -158,10 +175,15 @@ function BiS.Source(lib, id, eff, rec)
             local spot = ns.Places.Spots(Safe(lib.Npc.spawns, npc) or {})[1]
             -- a vendor with no place in the world is a holiday or event vendor
             local at = spot and PlaceLevel(rec, spot.map, eff)
-            if at then return { kind = "vendor", at = at, npc = npc, map = spot and spot.map, x = spot and spot.x, y = spot and spot.y,
-                where = string.format("sold by %s%s", NpcName(lib, npc), spot and (" in " .. ns.Places.MapName(spot.map)) or "") } end
+            if at then
+                local r = Got({ kind = "vendor", at = at, npc = npc, map = spot and spot.map, x = spot and spot.x, y = spot and spot.y,
+                    where = string.format("sold by %s%s", NpcName(lib, npc), spot and (" in " .. ns.Places.MapName(spot.map)) or "") })
+                if r then return r end
+                break
+            end
         end
     end
+    if all then return nil end
     -- crafted by someone on your roster
     local who = ns.Recipes and ns.Recipes.WhoMakes and ns.Recipes.WhoMakes(id) or {}
     if who[1] then
@@ -171,6 +193,19 @@ function BiS.Source(lib, id, eff, rec)
         return { kind = "auction", at = eff, where = "a world drop: look on the Auction House" }
     end
     return nil -- no source we know: left out until a scan or a recipe shows it
+end
+
+-- Every source QuestieDB knows for one item (quests, drops, vendors).
+function BiS.AllSources(id, rec)
+    local lib = ns.Places.QDB and ns.Places.QDB()
+    if not lib or not lib.Item then return {} end
+    rec = rec or ns.Character.GetCurrent()
+    local req = Safe(lib.Item.requiredLevel, id) or 0
+    local ilvl = Safe(lib.Item.itemLevel, id) or 0
+    local eff = req > 0 and req or math.max(1, ilvl - 5)
+    local all = {}
+    BiS.Source(lib, id, eff, rec, all)
+    return all
 end
 
 ---------------------------------------------------------------------------
@@ -279,7 +314,7 @@ local function BestAt(byGroup, rec, level)
     local out = {}
     local function First(group, skip)
         for _, e in ipairs(byGroup[group] or {}) do
-            if e.at <= level and e.id ~= skip and ns.Gear.CanUse(e.info, rec, level) then
+            if e.at <= level and e.id ~= skip and ns.Gear.CanUse(e.info, rec, level, true) then
                 if not (group == "Off hand" and e.loc == "INVTYPE_WEAPON" and not (ns.Gear.CanDualWield({ classFile = rec.classFile, level = level }))) then
                     return e
                 end
@@ -295,7 +330,7 @@ local function BestAt(byGroup, rec, level)
     if ns.Gear.CanDualWield({ classFile = rec.classFile, level = level }) then
         local off = out["Off hand"][1]
         for _, e in ipairs(byGroup["Main hand"] or {}) do
-            if e.loc == "INVTYPE_WEAPON" and e.at <= level and ns.Gear.CanUse(e.info, rec, level)
+            if e.loc == "INVTYPE_WEAPON" and e.at <= level and ns.Gear.CanUse(e.info, rec, level, true)
                 and (not out["Main hand"][1] or e.id ~= out["Main hand"][1].id) then
                 if not off or e.score > off.score then out["Off hand"] = { e } end
                 break
@@ -307,7 +342,7 @@ local function BestAt(byGroup, rec, level)
     if main and main.loc == "INVTYPE_2HWEAPON" then
         local one
         for _, e in ipairs(byGroup["Main hand"] or {}) do
-            if e.loc ~= "INVTYPE_2HWEAPON" and e.at <= level and ns.Gear.CanUse(e.info, rec, level) then one = e break end
+            if e.loc ~= "INVTYPE_2HWEAPON" and e.at <= level and ns.Gear.CanUse(e.info, rec, level, true) then one = e break end
         end
         local off = out["Off hand"][1]
         if off and one and off.id == one.id then
@@ -316,7 +351,7 @@ local function BestAt(byGroup, rec, level)
             local dual = ns.Gear.CanDualWield({ classFile = rec.classFile, level = level })
             local function Try(list, oneHandOnly)
                 for _, e in ipairs(list or {}) do
-                    if e.id ~= one.id and e.at <= level and ns.Gear.CanUse(e.info, rec, level)
+                    if e.id ~= one.id and e.at <= level and ns.Gear.CanUse(e.info, rec, level, true)
                         and (not oneHandOnly or e.loc == "INVTYPE_WEAPON")
                         and not (e.loc == "INVTYPE_WEAPON" and not dual) then
                         if not off or e.score > off.score then off = e end

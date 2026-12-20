@@ -90,8 +90,69 @@ function Gear.Blocked(link)
     return blocked
 end
 
+---------------------------------------------------------------------------
+-- Weapon skills: known, can be trained (where, from what level), or never
+---------------------------------------------------------------------------
+local function ClassCan(class, sub)
+    for _, s in ipairs(S.weapons[class] or {}) do if s == sub then return true end end
+    return false
+end
+
+-- Returns "known", "train" (plus trainLevel and the skill name) or "never".
+function Gear.WeaponSkill(sub, rec)
+    rec = rec or ns.Character.GetCurrent() or {}
+    local skill = S.weaponSkill[sub or -1]
+    if not skill then return "known" end -- not a weapon type with a skill (fishing poles...)
+    local class = rec.classFile or ""
+    if not ClassCan(class, sub) then return "never", nil, skill[1] end
+    local start = S.weaponStart[class] or {}
+    local race = rec.raceFile or (rec.race and rec.race:gsub(" ", "")) or ""
+    if race == "Undead" then race = "Scourge" end
+    for _, s in ipairs(start[race] or start.any or {}) do if s == sub then return "known", nil, skill[1] end end
+    if rec.weaponSkills and rec.weaponSkills[sub] then return "known", nil, skill[1] end
+    if rec.key == nil or rec.key == ns.currentKey or rec == ns.Character.GetCurrent() then
+        local ok, known = pcall(IsPlayerSpell or function() return false end, skill[2])
+        if ok and known then return "known", nil, skill[1] end
+    end
+    return "train", S.weaponTrainLevel[sub] or 10, skill[1]
+end
+
+-- The nearest weapon master who teaches it: a place for the arrow.
+function Gear.WeaponMaster(sub, rec)
+    rec = rec or ns.Character.GetCurrent() or {}
+    local names = {}
+    for _, m in ipairs(S.weaponMasters) do
+        local teaches = false
+        for _, s in ipairs(m[3]) do if s == sub then teaches = true end end
+        -- what you saw in their window beats the guide's list
+        local seen = ns.db and ns.db.live and ns.db.live.weaponMasters and ns.db.live.weaponMasters[m[1]]
+        if seen then teaches = seen[S.weaponSkill[sub][1]] ~= nil end
+        if teaches and (not rec.faction or m[2] == rec.faction) then names[m[1]] = true end
+    end
+    return ns.Places.FindNamed and ns.Places.FindNamed(names, rec, "Weapon Master") or nil
+end
+
+-- Remembers what a weapon master teaches, and what you already know there.
+function Gear.ReadWeaponMaster(npcName, services)
+    ns.db.live = ns.db.live or {}
+    ns.db.live.weaponMasters = ns.db.live.weaponMasters or {}
+    local list = {}
+    local rec = ns.Character.GetCurrent()
+    for _, sv in ipairs(services) do
+        list[sv.name] = sv.category
+        if sv.category == "used" and rec then
+            for sub, skill in pairs(S.weaponSkill) do
+                if skill[1] == sv.name then rec.weaponSkills = rec.weaponSkills or {}; rec.weaponSkills[sub] = true end
+            end
+        end
+    end
+    ns.db.live.weaponMasters[npcName] = list
+end
+
 -- Can this class wear or wield it (now, or at `level`)?
-function Gear.CanUse(info, rec, level)
+-- A weapon whose skill can still be trained: false, "train" (allowTrain:
+-- true, "train" once you're old enough to train it).
+function Gear.CanUse(info, rec, level, allowTrain)
     if not info then return false end
     if info.link and Gear.Blocked(info.link) then return false, "requirement" end
     rec = rec or ns.Character.GetCurrent() or {}
@@ -104,10 +165,13 @@ function Gear.CanUse(info, rec, level)
         if from > level then return false, "level" end
         return true
     elseif info.classID == 2 then
-        for _, sub in ipairs(S.weapons[class] or {}) do
-            if sub == info.subclassID then return true end
+        local status, from = Gear.WeaponSkill(info.subclassID, rec)
+        if status == "never" then return false, "type" end
+        if status == "train" then
+            if allowTrain and level >= from then return true, "train" end
+            return false, "train"
         end
-        return false, "type"
+        return true
     end
     return true
 end
@@ -367,3 +431,31 @@ function Gear.AddTooltip(tooltip, itemID)
     if craft then tooltip:AddLine("  " .. craft, 0.6, 0.8, 1) end
     if tooltip.Show then tooltip:Show() end
 end
+
+-- At a weapon master: read what they teach, and which skills you know.
+ns.RegisterEvent("TRAINER_SHOW", function()
+    C_Timer.After(0.3, function()
+        ns.Try("weapon master", function()
+            local name = UnitName and UnitName("npc")
+            local isMaster = false
+            for _, m in ipairs(S.weaponMasters) do if m[1] == name then isMaster = true end end
+            if not isMaster or not GetNumTrainerServices then return end
+            local services = {}
+            for i = 1, GetNumTrainerServices() or 0 do
+                local sname, category = GetTrainerServiceInfo(i)
+                if sname then services[#services + 1] = { name = sname, category = category } end
+            end
+            Gear.ReadWeaponMaster(name, services)
+            ns.Fire("GEAR_PLAN_CHANGED")
+            if ns.Guide and ns.Guide.Invalidate then ns.Guide.Invalidate() end
+        end)
+    end)
+end)
+-- Learning a weapon skill anywhere ticks it off.
+for _, ev in ipairs({ "LEARNED_SPELL_IN_SKILL_LINE", "LEARNED_SPELL_IN_TAB" }) do ns.RegisterEvent(ev, function(_, spellID)
+    local rec = ns.Character.GetCurrent()
+    if not rec then return end
+    for sub, skill in pairs(S.weaponSkill) do
+        if skill[2] == spellID then rec.weaponSkills = rec.weaponSkills or {}; rec.weaponSkills[sub] = true end
+    end
+end) end

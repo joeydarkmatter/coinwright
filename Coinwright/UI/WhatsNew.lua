@@ -9,8 +9,16 @@ local _, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
-WhatsNew.version = "1.6.0"
+WhatsNew.version = "1.6.1"
 WhatsNew.text = table.concat({
+    "|cff2a6b1aFixed in 1.6.1 (from your report)|r",
+    "- No more gear you can't use. A weapon whose skill you haven't learned (like a gun) is only suggested once you can train it (level 10, Polearms 20). The arrow then takes you to the right weapon master first: for guns, Buliwyf Stonehand in Ironforge. The item's own steps wait until you've learned it. Weapons your class can never use are left out.",
+    "- Every way to get an item now shows, not just the Auction House: quests, dungeon and named drops, vendors, crafting (yours or an alt's), and farming rare drops from ordinary monsters (marked as a long farm).",
+    "- \"Find my gear\" at the Auction House now opens a window. Each item shows its cheapest buyout and says plainly whether you can afford it (and what you'd have left) or how much you're short. Items you can afford have a one-click \"Buy now\" button. Bought items wait in your mailbox.",
+    "- Gold for gear is now one step: the cheapest item you're saving for, with the rest queued behind it, instead of one step per item.",
+    "- Ledger: a profession tool (Mining Pick, Skinning Knife and so on) is never offered for sale if it's your only one. If you carry two, only the worse one can be offered, and only if it passes the other selling rules.",
+    "- Ore and herb loops: when Questie's library has no spots for a node in your zone, Coinwright now also asks the Questie addon's own copy. The report says, for each node, what each one answered.",
+    "",
     "|cff2a6b1aNew in 1.6.0: getting your gear|r",
     "- When an item would be better than what you wear, the \"Gear You Can Get\" list shows every way to get it side by side, with its cost and time. Each way has its own \"This way\" button. Nothing is picked for you. \"Later\" asks again next level, and \"Never\" stops asking. The Gear page has a \"Get my gear\" button for it.",
     "- The arrow then leads you: pick up the quest (the first one of the chain), hunt the named monster, run the dungeon, buy from the vendor, or craft it. If you're short of gold for it, you first farm the gold, and the step ends when you have enough.",

@@ -1609,7 +1609,7 @@ do
     local money = MONEY
     MONEY = 500
     local funds = Find(A.Steps(me), "gearfunds")
-    assert(funds and not funds.done() and funds.title:find("Gold for Copper Boots", 1, true), "too poor: farm the gold first")
+    assert(funds and not funds.done() and funds.title:find("Gold for your gear: Copper Boots next", 1, true), "too poor: farm the gold first: " .. tostring(funds and funds.title))
     MONEY = 2500
     assert(funds.done(), "funds step ends when you have the gold")
     MONEY = money
@@ -1639,16 +1639,21 @@ do
     NS.Popup.frame:Hide()
     UI.FindMyGear()
     assert(searched == 9101, "searched for the cloak")
+    local res = _G.CoinwrightAHResults
+    assert(res and res._shown and res.rows[1].price:GetText() == "Searching...", "results window while searching")
     ev(frames[1], "ITEM_SEARCH_RESULTS_UPDATED", { itemID = 9101 })
-    assert(NS.Popup.frame._shown and NS.Popup.frame.title:GetText() == "Buy Your Gear?", "asks before buying")
+    local rrow = res.rows[1]
+    assert(rrow.price:GetText():find("You can afford it", 1, true) and rrow.buy._shown, "says you can afford it: " .. rrow.price:GetText())
     assert(not bid, "nothing bought before the click")
-    NS.Popup.frame.accept._scripts.OnClick()
-    assert(bid and bid[1] == 2 and bid[2] == 4500, "bought the cheapest buyout")
-    NS.Popup.frame:Hide()
+    rrow.buy._scripts.OnClick(rrow.buy)
+    assert(bid and bid[1] == 2 and bid[2] == 4500, "one click bought the cheapest buyout")
+    assert(rrow.price:GetText():find("Bought", 1, true) and not rrow.buy._shown, "row says bought")
     MONEY, searched = 100, nil
     UI.FindMyGear()
     ev(frames[1], "ITEM_SEARCH_RESULTS_UPDATED", { itemID = 9101 })
-    assert(not NS.Popup.frame._shown and me.gearPlan[9101].option.cost == 4500, "too dear: no pop-up, the plan learns the price")
+    assert(res.rows[1].price:GetText():find("short", 1, true) and not res.rows[1].buy._shown, "too dear: says how much short, no buy button")
+    assert(me.gearPlan[9101].option.cost == 4500, "the plan learns the price")
+    res:Hide()
     MONEY = money
     A.Drop(me, 9101)
 
@@ -1725,4 +1730,75 @@ do
     me.gearPlan, me.gearNever, me.gearLater = nil, nil, nil
     NS.Places.Find = realFind
     print("1.6 CHECK PASSED")
+end
+
+-- 1.6.1: training first, tools kept, Questie addon spawns
+do
+    local Gear, A = NS.Gear, NS.Acquire
+    local me = NS.Character.GetCurrent() -- an Orc warrior
+    local level = me.level
+    me.level = 8
+    assert(Gear.WeaponSkill(1, me) == "known", "orc warriors start with two-hand axes: " .. tostring(me.classFile) .. " " .. tostring(me.raceFile) .. " " .. tostring(Gear.WeaponSkill(1, me)))
+    local st, from, skill = Gear.WeaponSkill(3, me)
+    assert(st == "train" and from == 10 and skill == "Guns", "guns: trained from level 10")
+    assert(Gear.WeaponSkill(19, me) == "never", "warriors never use wands")
+    local gun = { classID = 2, subclassID = 3, reqLevel = 5 }
+    assert(not Gear.CanUse(gun, me, 8) and select(2, Gear.CanUse(gun, me, 8)) == "train", "can't use a gun untrained")
+    assert(not Gear.CanUse(gun, me, 8, true), "not even as a goal before level 10")
+    assert(Gear.CanUse(gun, me, 10, true), "a goal from level 10, with training")
+    NS.db.live = NS.db.live or {}
+    NS.db.live.npcs = NS.db.live.npcs or {}
+    NS.db.live.npcs["Ansekhwa"] = { map = 1456, x = 0.40, y = 0.63, t = time() }
+    NS.db.live.npcs["Buliwyf Stonehand"] = { map = 1455, x = 0.61, y = 0.89, t = time() }
+    local master = Gear.WeaponMaster(3, me)
+    assert(master and master.name == "Ansekhwa", "Horde guns: Ansekhwa, not the Alliance master")
+    local realInfo = Gear.Info
+    Gear.Info = function(id) if id == 9300 then return gun end return realInfo(id) end
+    ITEMS[9300] = { "Test Gun", 2, 100, 2, 10 }
+    me.level = 10
+    local t = A.Training(9300, me)
+    assert(t and t.skill == "Guns" and t.place.name == "Ansekhwa", "training needed, and where")
+    me.gearPlan = { [9300] = { kind = "vendor", name = "Test Gun", option = { kind = "vendor", cost = 10, place = { map = 1412, x = 0.5, y = 0.5 } } } }
+    local steps = A.Steps(me)
+    assert(#steps >= 1 and steps[1].kind == "geartrain" and steps[1].title == "Train Guns at Ansekhwa", "train first: " .. tostring(steps[1] and steps[1].title))
+    for _, s in ipairs(steps) do assert(s.kind ~= "gearbuy", "no buying before training") end
+    me.weaponSkills = { [3] = true }
+    assert(steps[1].done(), "training step done once learned")
+    local after = A.Steps(me)
+    assert(after[1] and after[1].kind == "gearbuy", "then the buy step")
+    me.weaponSkills, me.gearPlan = nil, nil
+    me.level = 8
+    me.gearPlan = { [9300] = { kind = "vendor", name = "Test Gun", option = { kind = "vendor", cost = 10, place = { map = 1412, x = 0.5, y = 0.5 } } } }
+    for _, s in ipairs(A.Steps(me)) do assert(s.gear ~= 9300, "below level 10: no steps for a gun yet: " .. tostring(s.title)) end
+    me.gearPlan = nil
+    Gear.Info = realInfo
+    me.level = level
+
+    -- profession tools: never your only one, and only the worse one
+    ITEMS[2901] = { "Mining Pick", 2, 20, 1, 4 }
+    ITEMS[40772] = { "Gnomish Army Knife", 2, 500, 1, 40 }
+    table.insert(me.professions, { name = "Mining", rank = 30, max = 75 })
+    local realCount = C_Item.GetItemCount
+    local carried = { [2901] = 1 }
+    C_Item.GetItemCount = function(id) return carried[id] or 0 end
+    NS.Advisor.ClearCache()
+    local a = NS.Advisor.ClassifyItem(2901)
+    assert(a.label == "keep" and a.reason:find("only Mining Pick", 1, true), "only pick: keep it")
+    carried[40772] = 1
+    NS.Advisor.ClearCache()
+    assert(NS.Advisor.ClassifyItem(40772).label == "keep", "the better tool is kept")
+    assert(not NS.Advisor.ToolKeep(2901), "the worse one may be sold (if the rules agree)")
+    C_Item.GetItemCount = realCount
+    table.remove(me.professions)
+    NS.Advisor.ClearCache()
+
+    -- gather nodes: the Questie addon's own copy when the library has none
+    QuestieLoader = { ImportModule = function(_, name)
+        return name == "QuestieDB" and { QueryObjectSingle = function(id, key) return id == 1731 and key == "spawns" and { [1] = { { 40, 40 }, { 41, 41 } } } or nil end } or nil
+    end }
+    local sp = NS.Places.QuestieAddonSpawns(1731)
+    assert(sp and #sp[1] == 2, "Questie addon spawns read")
+    assert(NS.Places.QuestieAddonSpawns(9) == nil, "none for an unknown object")
+    QuestieLoader = nil
+    print("1.6.1 CHECK PASSED")
 end

@@ -185,6 +185,7 @@ end
 local AH = C_AuctionHouse
 local searching = {}  -- itemID -> true while we wait for results
 local queue = {}
+local results = {} -- the "Find my gear" window rows
 
 local function Wanted(rec)
     local out = {}
@@ -204,7 +205,12 @@ local function NextSearch()
     searching[it.id] = it
     local key = AH.MakeItemKey(it.id)
     local ok, err = pcall(AH.SendSearchQuery, key, { { sortOrder = 0, reverseSort = false } }, false)
-    if not ok then ns.Print("Coinwright: search failed: " .. tostring(err)) searching[it.id] = nil NextSearch() end
+    if not ok then
+        ns.Print("Coinwright: search failed: " .. tostring(err))
+        searching[it.id] = nil
+        if it.res then it.res.searching = nil end
+        NextSearch()
+    end
 end
 
 function UI.FindMyGear()
@@ -215,11 +221,122 @@ function UI.FindMyGear()
         ns.Print("Coinwright: no Auction House gear on your list. Choose \"Get it\" on the Gear page's list first.")
         return
     end
-    ns.Print(string.format("Coinwright: looking for %d item%s...", #queue, #queue == 1 and "" or "s"))
+    results = {}
+    for _, it in ipairs(queue) do
+        it.res = { id = it.id, name = it.name, searching = true }
+        results[#results + 1] = it.res
+    end
+    UI.ShowResults()
     NextSearch()
 end
 
--- Results for one item: offer the cheapest buyout you can pay, one click.
+---------------------------------------------------------------------------
+-- The results window: each item, its cheapest buyout, whether you can
+-- afford it, and a one-click "Buy now" (Joey, 1.6.0 report)
+---------------------------------------------------------------------------
+local resFrame
+local RES_W, RES_ROW = 560, 74
+
+local function ResFrame()
+    if resFrame then return resFrame end
+    local f = CreateFrame("Frame", "CoinwrightAHResults", UIParent, "BackdropTemplate")
+    f:SetWidth(RES_W)
+    f:SetPoint("LEFT", AuctionHouseFrame or UIParent, AuctionHouseFrame and "RIGHT" or "CENTER", 8, 0)
+    f:SetFrameStrata("DIALOG")
+    f:SetToplevel(true)
+    f:EnableMouse(true)
+    f:SetMovable(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    f:SetClampedToScreen(true)
+    table.insert(UISpecialFrames, "CoinwrightAHResults")
+    T.Skin(f, "parchment")
+    f.title = T.Text(f, 20, "title", C.gold)
+    f.title:SetPoint("TOP", 0, -22)
+    f.title:SetText("Your Gear on the Auction House")
+    f.money = T.Text(f, 15, "body", C.ink)
+    f.money:SetPoint("TOPLEFT", 26, -54)
+    f.money:SetWidth(RES_W - 52)
+    f.close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+    f.close:SetSize(26, 26)
+    f.close:SetPoint("TOPRIGHT", -14, -12)
+    f.close:SetScript("OnClick", function() f:Hide() end)
+    f.holder = CreateFrame("Frame", nil, f)
+    f.holder:SetPoint("TOPLEFT", 22, -84)
+    f.holder:SetPoint("BOTTOMRIGHT", -22, 20)
+    f.scroll, f.child = T.ScrollArea(f.holder, RES_W - 44)
+    f.rows = {}
+    resFrame = f
+    return f
+end
+
+local function ResRow(f, i)
+    local r = f.rows[i]
+    if r then return r end
+    r = CreateFrame("Frame", nil, f.child)
+    r:SetSize(RES_W - 60, RES_ROW)
+    r:SetPoint("TOPLEFT", 0, -(i - 1) * RES_ROW)
+    r.name = T.Text(r, 16, "bold", C.gold)
+    r.name:SetPoint("TOPLEFT", 0, -4)
+    r.name:SetWidth(RES_W - 200)
+    r.price = T.Text(r, 15, "body", C.ink)
+    r.price:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -4)
+    r.price:SetWidth(RES_W - 200)
+    r.price:SetSpacing(2)
+    r.buy = ns.Widgets.Button(r, "Buy now", 120, function() UI.Buy(r.res) end)
+    r.buy:SetPoint("RIGHT", 0, 6)
+    f.rows[i] = r
+    return r
+end
+
+function UI.ShowResults()
+    local f = ResFrame()
+    local money = GetMoney and GetMoney() or 0
+    f.money:SetText(string.format("You have %s. Each \"Buy now\" is one click, and it arrives in your mailbox.", Money(money)))
+    for i, res in ipairs(results) do
+        local r = ResRow(f, i)
+        r.res = res
+        r.name:SetText(res.name or "?")
+        if res.bought then
+            r.price:SetText("|cff2a6b1aBought! Collect it from a mailbox.|r")
+            r.buy:Hide()
+        elseif res.searching then
+            r.price:SetText("Searching...")
+            r.buy:Hide()
+        elseif not res.best then
+            r.price:SetText("Nobody is selling it right now. Coinwright keeps watching your scans.")
+            r.buy:Hide()
+        elseif res.best.buyoutAmount <= money then
+            r.price:SetText(string.format("%s. |cff2a6b1aYou can afford it|r (you'd have %s left).", Money(res.best.buyoutAmount), Money(money - res.best.buyoutAmount)))
+            r.buy:Show()
+        else
+            r.price:SetText(string.format("%s. |cff8c1f14You're %s short.|r The arrow helps you farm it.", Money(res.best.buyoutAmount), Money(res.best.buyoutAmount - money)))
+            r.buy:Hide()
+        end
+        r:Show()
+    end
+    for i = #results + 1, #f.rows do f.rows[i]:Hide() end
+    f.child:SetHeight(#results * RES_ROW)
+    f:SetHeight(math.max(220, math.min(T.ScreenHeight(80), 110 + #results * RES_ROW)))
+    f:Show()
+end
+
+function UI.Buy(res)
+    if not res or not res.best or res.bought then return end
+    local money = GetMoney and GetMoney() or 0
+    if res.best.buyoutAmount > money then UI.ShowResults() return end
+    local ok, err = pcall(AH.PlaceBid, res.best.auctionID, res.best.buyoutAmount)
+    if ok then
+        res.bought = true
+        ns.Print(string.format("Bought %s for %s. It's waiting in your mailbox.", res.name or "it", Money(res.best.buyoutAmount)))
+    else
+        ns.Print("Coinwright: couldn't buy it: " .. tostring(err))
+    end
+    UI.ShowResults()
+end
+
+-- Results for one item: the cheapest buyout goes in the window.
 ns.RegisterEvent("ITEM_SEARCH_RESULTS_UPDATED", function(_, itemKey)
     local id = type(itemKey) == "table" and itemKey.itemID
     local it = id and searching[id]
@@ -230,25 +347,15 @@ ns.RegisterEvent("ITEM_SEARCH_RESULTS_UPDATED", function(_, itemKey)
         local r = AH.GetItemSearchResultInfo(itemKey, i)
         if r and r.buyoutAmount and r.auctionID and (not best or r.buyoutAmount < best.buyoutAmount) then best = r end
     end
-    local money = GetMoney and GetMoney() or 0
-    if not best then
-        ns.Print(string.format("Coinwright: nobody is selling %s right now.", it.name or "it"))
-        NextSearch()
-    elseif best.buyoutAmount > money then
-        ns.Print(string.format("Coinwright: %s costs %s; you have %s. The arrow will farm the difference first.", it.name or "it", Money(best.buyoutAmount), Money(money)))
-        local rec = ns.Character.GetCurrent()
-        if rec and rec.gearPlan and rec.gearPlan[id] then rec.gearPlan[id].option.cost = best.buyoutAmount; rec.gearPlan[id].option.watch = nil end
-        NextSearch()
-    else
-        ns.Popup.Show({ title = "Buy Your Gear?", dwarf = "guideBuy",
-            text = string.format("%s for %s.\n\nYou have %s.", it.name or "?", Money(best.buyoutAmount), Money(money)),
-            accept = "Buy it", onAccept = function()
-                local ok, err = pcall(AH.PlaceBid, best.auctionID, best.buyoutAmount)
-                if not ok then ns.Print("Coinwright: couldn't buy it: " .. tostring(err)) end
-                NextSearch()
-            end,
-            cancel = "Skip", onCancel = NextSearch })
+    local res = it.res
+    if res then res.searching, res.best = nil, best end
+    local rec = ns.Character.GetCurrent()
+    if best and rec and rec.gearPlan and rec.gearPlan[id] then
+        rec.gearPlan[id].option.cost = best.buyoutAmount
+        rec.gearPlan[id].option.watch = nil
     end
+    UI.ShowResults()
+    NextSearch()
 end)
 
 local findButton

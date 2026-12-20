@@ -357,6 +357,16 @@ function Places.IndexQuestie()
                     end
                 end
             end
+            if okTitle and type(title) == "string" and title:find("Weapon Master", 1, true) then
+                local v = lib.Npc.GetAll(id, { "name", "friendlyToFaction", "spawns" })
+                if v then
+                    questie.kinds.weapon = questie.kinds.weapon or {}
+                    for _, s in ipairs(Spots(v[3])) do
+                        s.name, s.title, s.side = v[1], title, v[2]
+                        table.insert(questie.kinds.weapon, s)
+                    end
+                end
+            end
             if okTitle and title then
                 local isTrainer = band(npcFlags, TRAINER) ~= 0
                 local kind = Places.KindFromTitle(title, isTrainer)
@@ -435,6 +445,22 @@ end
 -- Where QuestieDB says these herbs or ores grow on one map. An empty answer
 -- is never kept, so a call made while QuestieDB is still starting up is
 -- simply asked again later.
+-- The Questie addon keeps its own copy of the database. In 1.6.0's report,
+-- QuestieDB (the library) gave no spawns at all for the big node objects
+-- (Copper Vein 1731 has 90 in Dun Morogh offline), so Questie's own copy
+-- is asked too, as a second opinion.
+local function QuestieAddonSpawns(id)
+    local QL = _G.QuestieLoader
+    if type(QL) ~= "table" or not QL.ImportModule then return nil, "no QuestieLoader" end
+    local ok, db = pcall(QL.ImportModule, QL, "QuestieDB")
+    if not ok or type(db) ~= "table" or not db.QueryObjectSingle then return nil, "no QuestieDB module" end
+    local ok2, spawns = pcall(db.QueryObjectSingle, id, "spawns")
+    if not ok2 then return nil, "error: " .. tostring(spawns) end
+    if type(spawns) ~= "table" then return nil, "no spawns" end
+    return spawns
+end
+Places.QuestieAddonSpawns = QuestieAddonSpawns
+
 function Places.NodeSpots(nodes, map)
     local lib = QDB()
     local key = table.concat(nodes, "|") .. ":" .. tostring(map)
@@ -446,10 +472,23 @@ function Places.NodeSpots(nodes, map)
     local areaMap = AreaToMap()
     local raw, unmapped = {}, 0
     local want = Places.MapName(map)
+    local perId, fromAddon = {}, 0
     for _, node in ipairs(nodes) do
         for _, id in ipairs(ObjectIds(lib, node)) do
             ids = ids + 1
             local okS, spawns = pcall(lib.Object.spawns, id)
+            local n = 0
+            if okS and type(spawns) == "table" then for _, l in pairs(spawns) do if type(l) == "table" then n = n + #l end end end
+            -- nothing from the library: ask the Questie addon's own copy
+            local note = okS and (type(spawns) == "table" and tostring(n) or "none") or ("error " .. tostring(spawns))
+            if n == 0 then
+                local alt, why = QuestieAddonSpawns(id)
+                local m = 0
+                if alt then for _, l in pairs(alt) do if type(l) == "table" then m = m + #l end end end
+                if m > 0 then okS, spawns, fromAddon = true, alt, fromAddon + m end
+                note = note .. string.format(", Questie addon %s", alt and tostring(m) or tostring(why))
+            end
+            if #perId < 8 then perId[#perId + 1] = string.format("%s=%s", tostring(id), note) end
             if okS and type(spawns) == "table" then
                 for area, list in pairs(spawns) do
                     if type(list) == "table" then
@@ -479,8 +518,8 @@ function Places.NodeSpots(nodes, map)
         local a = areas[i]
         parts[#parts + 1] = string.format("area %s->map %s: %d", tostring(a.area), tostring(areaMap[a.area] or (Data.maps[a.area] and a.area) or "none"), a.n)
     end
-    nodeWhy[key] = string.format("%s on map %s: %d objects, %d spawns (%d in areas with no map), %d here%s. Biggest: %s",
-        table.concat(nodes, "/"), tostring(map), ids, total + unmapped, unmapped, #out, how, table.concat(parts, "; "))
+    nodeWhy[key] = string.format("%s on map %s: %d objects, %d spawns (%d in areas with no map, %d from the Questie addon's copy), %d here%s. Biggest: %s. Per object: %s",
+        table.concat(nodes, "/"), tostring(map), ids, total + unmapped, unmapped, fromAddon, #out, how, table.concat(parts, "; "), table.concat(perId, ", "))
     if #out > 0 then nodeCache[key] = out else emptyAt[key] = now end
     return out
 end
@@ -625,6 +664,23 @@ function Places.VendorFor(itemIDs, rec)
     end
     local best = Nearest(list, rec.faction)
     if best then return setmetatable({ source = "questie" }, { __index = best }) end
+end
+
+-- The nearest of some named NPCs (names = { [name] = true }) from Questie's
+-- list of this kind, or where you met them. Nil when none is known.
+function Places.FindNamed(names, rec, title)
+    rec = rec or ns.Character.GetCurrent() or {}
+    local list = {}
+    for _, p in ipairs(questie.kinds.weapon or {}) do
+        if names[p.name] then list[#list + 1] = p end
+    end
+    for name in pairs(names) do
+        local seen = ns.Live and ns.Live.Npc and ns.Live.Npc(name)
+        if seen then list[#list + 1] = { map = seen.map, x = seen.x, y = seen.y, name = name, title = title, source = "seen" } end
+    end
+    local best = Nearest(list, rec.faction)
+    if not best then return nil end
+    return { map = best.map, x = best.x, y = best.y, name = best.name, title = best.title or title, source = best.source or "questie" }
 end
 
 -- Returns a place { map, x, y, name, title, source, note } for a kind.

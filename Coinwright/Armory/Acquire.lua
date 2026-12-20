@@ -134,6 +134,29 @@ function Acquire.CommonDrop(entry)
     return (entry.rank or 0) == 0 and (entry.spawnCount or 0) > 2
 end
 
+---------------------------------------------------------------------------
+-- Training first: a weapon you can't use yet (Joey: the gun)
+---------------------------------------------------------------------------
+-- nil when you can use it; else { skill, from (level), place (weapon
+-- master), never = true when your class can never use it }.
+function Acquire.Training(id, rec)
+    rec = rec or ns.Character.GetCurrent()
+    local info = ns.Gear and ns.Gear.Info and ns.Gear.Info(id)
+    if not info or info.classID ~= 2 then return nil end
+    local status, from, skill = ns.Gear.WeaponSkill(info.subclassID, rec)
+    if status == "known" then return nil end
+    if status == "never" then return { skill = skill or "that weapon type", never = true } end
+    return { skill = skill, sub = info.subclassID, from = from, place = ns.Gear.WeaponMaster(info.subclassID, rec) }
+end
+
+function Acquire.TrainingText(t)
+    if not t then return "" end
+    if t.never then return string.format("Your class can't learn %s.", t.skill) end
+    local who = t.place and string.format("%s in %s", t.place.name or "a weapon master", ns.Places.MapName(t.place.map) or "?")
+        or "a weapon master (Coinwright doesn't know where yet)"
+    return string.format("First train %s at %s%s.", t.skill, who, t.from and t.from > 1 and string.format(", from level %d", t.from) or "")
+end
+
 -- { { kind, text, cost (copper), minutes, total, place, ... }, ... } cheapest first.
 function Acquire.Options(id, rec, entry)
     rec = rec or ns.Character.GetCurrent()
@@ -143,9 +166,10 @@ function Acquire.Options(id, rec, entry)
         o.total = (o.cost or 0) + (o.minutes or 0) * gpm
         out[#out + 1] = o
     end
-    local kind = entry and entry.kind
     local name = entry and entry.name or ns.Items.GetName(id)
-    -- the source the gear engine found
+    local watched = false
+    local function AddSource(entry)
+    local kind = entry and entry.kind
     if kind == "quest" or kind == "dungeon quest" then
         local q = QuestById(entry.quest)
         local first, before, why = Acquire.ChainStart(q, rec)
@@ -169,12 +193,17 @@ function Acquire.Options(id, rec, entry)
             minutes = 50 + TravelMinutes(place), group = true,
             text = string.format("Run %s: %s (needs a group; it doesn't always drop)", entry.dungeon or "the dungeon", entry.where or "") })
     elseif kind == "named" and Acquire.CommonDrop(entry) then
-        -- drops from ordinary monsters all over: a world drop. Joey's rule:
-        -- world drops go to the Auction House, not a grind.
-        if not ns.Prices.GetAuction(id) then
+        -- drops from ordinary monsters all over: a world drop. The Auction
+        -- House comes first; farming them is there too, as an honest option.
+        local who = entry.where and entry.where:match("drops from (.-) in ") or "monsters"
+        if not ns.Prices.GetAuction(id) and not watched then
+            watched = true
             Add({ kind = "auction", watch = true, cost = 0, priceUnknown = true, minutes = 3,
-                text = string.format("World drop (from %s and other monsters, rarely). Coinwright watches the Auction House for it", entry.where and entry.where:match("drops from (.-) in ") or "it drops") })
+                text = string.format("World drop (from %s and other monsters, rarely). Coinwright watches the Auction House for it", who) })
         end
+        local place = entry.map and { map = entry.map, x = entry.x, y = entry.y, name = who }
+        Add({ kind = "named", npc = entry.npc, place = place, cost = 0, farm = true, minutes = 120 + TravelMinutes(place),
+            text = string.format("Farm it: %s. It's a rare drop from ordinary monsters, so this can take hours", entry.where or "") })
     elseif kind == "named" then
         local place = entry.map and { map = entry.map, x = entry.x, y = entry.y, name = name }
         Add({ kind = "named", npc = entry.npc, place = place, cost = 0, minutes = 12 + TravelMinutes(place),
@@ -188,6 +217,18 @@ function Acquire.Options(id, rec, entry)
         end
         Add({ kind = "vendor", npc = entry.npc, place = place, cost = price or 0, priceGuess = not ns.Prices.GetVendorBuy(id), priceUnknown = not price,
             minutes = 2 + TravelMinutes(place), text = entry.where or "a vendor" })
+    end
+    end
+    -- the source the gear engine found, then every other one QuestieDB knows
+    local seen = {}
+    local function Key(e) return tostring(e.kind) .. ":" .. tostring(e.quest or e.npc or e.dungeon or "") end
+    if entry and entry.kind and entry.kind ~= "auction" then seen[Key(entry)] = true; AddSource(entry) end
+    for _, src in ipairs(ns.BiS and ns.BiS.AllSources and ns.BiS.AllSources(id, rec) or {}) do
+        if not seen[Key(src)] then
+            seen[Key(src)] = true
+            src.name = name
+            AddSource(src)
+        end
     end
     -- the Auction House, when a scan has seen it
     local ah = ns.Prices.GetAuction(id)
@@ -215,6 +256,18 @@ function Acquire.Options(id, rec, entry)
             break
         end
     end
+    -- a weapon you must train first: say so on every way, and count the trip
+    local train = Acquire.Training(id, rec)
+    if train and train.never then return {} end
+    if train then
+        local extra = 8 + TravelMinutes(train.place)
+        for _, o in ipairs(out) do
+            o.train = train
+            o.minutes = (o.minutes or 0) + extra
+            o.total = (o.cost or 0) + o.minutes * gpm
+            o.text = (o.text or o.kind) .. ". " .. Acquire.TrainingText(train)
+        end
+    end
     table.sort(out, function(a, b) return a.total < b.total end)
     return out
 end
@@ -226,7 +279,7 @@ function Acquire.Compare(opts)
         local o = opts[i]
         local cost = o.priceUnknown and "price not seen yet" or (o.cost or 0) > 0 and Money(o.cost) or "free"
         local time = (o.minutes or 0) < 4 and "now" or string.format("about %d min", math.floor(o.minutes + 0.5))
-        local label = ({ quest = "quest", dungeon = "dungeon", named = "hunt", vendor = "vendor", auction = "buy",
+        local label = o.farm and "farm" or ({ quest = "quest", dungeon = "dungeon", named = "hunt", vendor = "vendor", auction = "buy",
             craft = "craft", alt = "alt crafts it" })[o.kind] or o.kind
         parts[#parts + 1] = string.format("%s (%s, %s)", label, cost, time)
     end
@@ -248,7 +301,7 @@ function Acquire.Get(rec, id, slot, option, name)
     if not rec or not option then return end
     Plan(rec)[id] = { kind = option.kind, slot = slot, name = name or ns.Items.GetName(id), at = time(), option = {
         kind = option.kind, quest = option.quest, first = option.first, dungeon = option.dungeon, npc = option.npc,
-        recipe = option.recipe, crafter = option.crafter, crafterName = option.crafterName, cost = option.cost, watch = option.watch,
+        recipe = option.recipe, crafter = option.crafter, crafterName = option.crafterName, cost = option.cost, watch = option.watch, farm = option.farm,
         place = option.place and { map = option.place.map, x = option.place.x, y = option.place.y, name = option.place.name } or nil,
         text = option.text } }
     rec.gearLater[id], rec.gearNever[id] = nil, nil
@@ -333,10 +386,29 @@ function Acquire.Steps(rec)
     rec = rec or ns.Character.GetCurrent()
     local steps = {}
     if not rec then return steps end
+    local short = {} -- chosen buys you can't afford yet
     for id, p in pairs(Plan(rec)) do
         local o = p.option or {}
         local done = Done(id, rec, p)
-        if not done() then
+        local train = Acquire.Training(id, rec)
+        if train and not done() then
+            -- training comes first; the item's own steps wait for it
+            if not train.never and (rec.level or 1) >= (train.from or 1) then
+                local sub = train.sub
+                steps[#steps + 1] = {
+                    id = "geartrain:" .. tostring(sub), kind = "geartrain", gear = id,
+                    place = train.place and { map = train.place.map, x = train.place.x, y = train.place.y, name = train.place.name,
+                        title = "Weapon Master", source = train.place.source } or nil,
+                    title = string.format("Train %s at %s", train.skill, train.place and train.place.name or "a weapon master"),
+                    what = string.format("Talk to %s and learn %s, so you can use %s.", train.place and train.place.name or "the weapon master", train.skill, p.name or "your new weapon"),
+                    why = string.format("You chose to get %s. You can't use it until you know %s.", p.name or "it", train.skill),
+                    how = "Right-click the weapon master, choose the skill and press Train. It costs a little silver.",
+                    look = train.place and train.place.name or "",
+                    progress = function() return "" end,
+                    done = function() return ns.Gear.WeaponSkill(sub, ns.Character.GetCurrent()) == "known" or done() end,
+                }
+            end
+        elseif not done() then
             local base = { id = "gear:" .. id, gear = id, title = "", what = "", why = string.format("The best %s for you right now. You chose to get it.", p.slot and ("item for slot " .. tostring(p.slot)) or "item"),
                 how = "", look = p.name or "", progress = function() return "" end, done = done }
             if o.kind == "quest" then
@@ -368,13 +440,14 @@ function Acquire.Steps(rec)
                     base.how = "Find a group (the Group Finder or a city's chat), go in and kill the boss. It doesn't drop every time."
                 elseif o.kind == "named" then
                     base.kind = "gearhunt"
-                    base.title = "Hunt for " .. (p.name or "?")
+                    base.title = (o.farm and "Farm for " or "Hunt for ") .. (p.name or "?")
                     base.what = o.text or ""
                     base.how = "Kill it and loot it. It doesn't drop every time, and named monsters take a while to come back."
                 else
                     local price = o.cost or 0
                     if price > GetMoneyNow() then
-                        base = FundsStep(rec, id, p, price)
+                        short[#short + 1] = { id = id, p = p, price = price }
+                        base = {}
                     else
                         base.kind = "gearbuy"
                         base.title = "Buy " .. (p.name or "?")
@@ -382,13 +455,13 @@ function Acquire.Steps(rec)
                         base.how = "Right-click the vendor and buy it."
                     end
                 end
-                if base.place or base.loop or base.kind == "gearfunds" then steps[#steps + 1] = base end
+                if base.place or base.loop then steps[#steps + 1] = base end
             elseif o.kind == "auction" then
                 local price = ns.Prices.GetAuction(id) or (not o.watch and o.cost) or nil
                 if not price then
                     -- watching: no trip until a scan sees one ("Find my gear" still searches)
                 elseif price > GetMoneyNow() then
-                    steps[#steps + 1] = FundsStep(rec, id, p, price)
+                    short[#short + 1] = { id = id, p = p, price = price }
                 else
                     local place = ns.Places.Find("auction", rec)
                     if place then
@@ -405,6 +478,19 @@ function Acquire.Steps(rec)
             end
             -- "alt": the wish list waits for that character (see below)
         end
+    end
+    -- one gold step for all of them: the cheapest first, the rest queued
+    if #short > 0 then
+        table.sort(short, function(a, b) return a.price < b.price end)
+        local first = short[1]
+        local step = FundsStep(rec, first.id, first.p, first.price)
+        if #short > 1 then
+            local rest = {}
+            for i = 2, math.min(4, #short) do rest[#rest + 1] = string.format("%s (%s)", short[i].p.name or "?", Money(short[i].price)) end
+            step.what = step.what .. string.format(" After it: %s%s.", table.concat(rest, ", "), #short > 4 and string.format(" and %d more", #short - 4) or "")
+        end
+        step.title = string.format("Gold for your gear: %s next (%s more)", first.p.name or "?", Money(first.price - GetMoneyNow()))
+        steps[#steps + 1] = step
     end
     for _, s in ipairs(Acquire.WishSteps(rec)) do steps[#steps + 1] = s end
     return steps
@@ -799,6 +885,8 @@ function Acquire.Report(add, rec)
     for id, p in pairs(rec.gearPlan) do
         n = n + 1
         add("  getting: %s by %s (%s)%s", p.name or tostring(id), p.kind or "?", p.option and p.option.text or "", Acquire.Have(id) and " - HAVE IT" or "")
+        local t = Acquire.Training(id, rec)
+        if t then add("    needs training: %s", Acquire.TrainingText(t)) end
     end
     for id in pairs(rec.gearNever) do add("  never: %s", ns.Items.GetName(id)) end
     for _, w in ipairs(Wishes()) do
@@ -813,4 +901,14 @@ function Acquire.Report(add, rec)
         add("  to ask: %s: %s", a.name or "?", Acquire.Compare(a.options))
     end
     if n == 0 then add("  nothing chosen yet") end
+    -- weapon skills, so a report shows what the game says you know
+    local S = ns.SpecData
+    local parts = {}
+    for _, sub in ipairs(S.weapons[rec.classFile or ""] or {}) do
+        local status, from, skill = ns.Gear.WeaponSkill(sub, rec)
+        local ok, spell = pcall(IsPlayerSpell or function() return nil end, S.weaponSkill[sub] and S.weaponSkill[sub][2])
+        parts[#parts + 1] = string.format("%s %s%s (spell %s)", skill or tostring(sub), status, status == "train" and (" from " .. tostring(from)) or "",
+            ok and tostring(spell) or "?")
+    end
+    add("  weapon skills: %s", table.concat(parts, "; "))
 end
