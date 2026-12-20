@@ -16,6 +16,7 @@ local HELP = {
     "/coinwright errors  -  copy the details of any problem Coinwright hit",
     "/coinwright guide  -  start (or stop) Coinwright's step-by-step guide",
     "/coinwright skip  -  skip the guide's current step",
+    "/coinwright version  -  show Coinwright's and the game's version",
     "/coinwright plan  -  copy everything the guide is thinking (for your helper)",
     "/coinwright replan  -  forget your buy/farm answers and plan afresh",
     "/coinwright stop  -  stop the travel arrow",
@@ -51,6 +52,8 @@ local function Handle(input)
         ns.Journal.Open("travels")
     elseif command == "errors" or command == "error" or command == "bugs" then
         if rest == "clear" then ns.ErrorReport.Clear() else ns.ErrorReport.Show() end
+    elseif command == "version" then
+        ns.Print(ns.UpdateReminder.Describe())
     elseif command == "plan" then
         ns.ErrorReport.ShowText("Coinwright's plan: press Ctrl+C to copy, then paste it to your helper", ns.Guide.Dump())
     elseif command == "guide" then

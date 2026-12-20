@@ -122,6 +122,11 @@ make gold with your professions, shown as an old parchment scroll.
   end of the current leg (gold along known roads), a marker for where you're
   heading, a dotted path round the farming loop, and a golden glow over each
   farming patch.
+- **Update reminders.** Addons can't go online, so Coinwright can't see a new
+  version of itself. But he notices when the game has been patched since your
+  last login (patches are what break addons), and then reminds you to get the
+  newest Coinwright zip. After you update, he confirms it in chat. Turn it off
+  in Settings. `/coinwright version` shows both versions.
 - **Scan reminders.** Walk into a town with an Auction House when your prices
   are over 15 minutes old and Coinwright reminds you to scan. While you stay
   there, he reminds you every 15 minutes. Out in the wild he stays quiet. You
@@ -184,6 +189,7 @@ Coming in the last chapter (V): help posting auctions.
 | `/coinwright errors` | Show any problems Coinwright hit, ready to copy (Ctrl+C) |
 | `/coinwright guide` | Start or stop the step-by-step guide |
 | `/coinwright skip` | Skip the guide's current step |
+| `/coinwright version` | Show Coinwright's version and the game's |
 | `/coinwright plan` | Show everything the guide is thinking, ready to copy (Ctrl+C) |
 | `/coinwright replan` | Forget your buy-or-farm answers and plan afresh |
 | `/coinwright stop` | Stop the travel arrow |
@@ -326,6 +332,7 @@ Coinwright/                The addon folder (this goes into AddOns)
   Market/ScanReminder.lua  Scan reminders in Auction House towns
   Travel/Sources.lua       Where to farm any material (our list, or QuestieDB drops and nodes)
   UI/ErrorReport.lua       /coinwright errors: copyable problem report
+  UI/UpdateReminder.lua    Reminds you to update after a game patch
   UI/Theme.lua             Colours, fonts, scroll widgets
   UI/Widgets.lua           Leather button, item rows
   UI/Tooltip.lua           Item tooltip lines

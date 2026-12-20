@@ -39,7 +39,7 @@ Dwarf.GAME_CLIPS = {
     travels = YES, travelStart = CHARGE, travelRoute = CHARGE, travelArrived = CONGRATS, travelFar = WAIT,
     travelStop = YES, guideStart = CHARGE, guideStepDone = CONGRATS, guideNothing = WAIT,
     guideAsk = WAIT, guideBuy = YES, guideFarm = CHARGE, scanRemind = WAIT, goals = WAIT, goalAdded = YES, goalHalf = CHEER, goalReached = CONGRATS, goalDone = CHEER,
-    craftPoint = CHEER, craftNoPoint = NO, legNext = YES, legFly = CHARGE, legBoat = CHARGE, legHearth = YES, learnProf = WAIT,
+    craftPoint = CHEER, craftNoPoint = NO, legNext = YES, legFly = CHARGE, legBoat = CHARGE, legHearth = YES, learnProf = WAIT, updateRemind = WAIT,
 }
 
 local function Settings()

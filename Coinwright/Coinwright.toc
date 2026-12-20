@@ -2,7 +2,8 @@
 ## Title: |cffd4a017Coinwright|r
 ## Notes: A medieval ledger for profession gold-making. Knows your professions, scans the Auction House and tells you whether to craft or sell raw.
 ## Author: Joey Dark Matter
-## Version: 0.8.0
+## Version: 0.8.1
+## X-Date: 2026-12-20
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## SavedVariables: CoinwrightDB
 ## AddonCompartmentFunc: Coinwright_OnAddonCompartmentClick
@@ -23,6 +24,7 @@ UI\Popup.lua
 UI\ErrorReport.lua
 Data\VoiceLines.lua
 UI\Dwarf.lua
+UI\UpdateReminder.lua
 Market\Items.lua
 Market\Prices.lua
 Market\Scanner.lua

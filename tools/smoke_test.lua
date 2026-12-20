@@ -36,7 +36,7 @@ end
 UIParent, Minimap, GameTooltip = NewWidget(), NewWidget(), NewWidget()
 UISpecialFrames, SlashCmdList = {}, {}
 C_Timer = { After = function(d, fn) if d < 60 then fn() end end }
-C_AddOns = { GetAddOnMetadata = function() return "0.8.0" end,
+C_AddOns = { GetAddOnMetadata = function(_, f) return ({ Interface = "16001", ["X-Date"] = "2026-12-20" })[f] or "0.8.1" end,
     GetNumAddOns = function() return 2 end,
     GetAddOnInfo = function(i) return ({ "Coinwright", "Details" })[i], "x" end,
     IsAddOnLoaded = function() return true end }
@@ -691,4 +691,15 @@ SlashCmdList.COINWRIGHT("plan")
 local dump = NS.ErrorReport.frame.box:GetText()
 print(dump)
 assert(dump:find("plan report") and dump:find("Profession: Alchemy") and dump:find("farm Silverleaf"), "plan report")
+-- update reminders: a game patch since last login
+CoinwrightDB.update = { game = "1.60.1 (100)", addon = "0.7.3" }
+GetBuildInfo = function() return "1.60.2", 101, "Dec 20 2026", 16002 end
+local reasons = NS.UpdateReminder.Check()
+print("update reasons:", table.concat(reasons, " | "))
+assert(#reasons == 2 and reasons[1]:find("1.60.1") and reasons[2]:find("16002"), "patch and interface noticed")
+assert(NS.UpdateReminder.updatedFrom == "0.7.3", "noticed Coinwright itself was updated")
+assert(#NS.UpdateReminder.Check() == 0, "said once, not every login")
+NS.UpdateReminder.Show(reasons)
+assert(NS.Popup.frame.title:GetText():find("Update"), "update pop-up")
+SlashCmdList.COINWRIGHT("version")
 print("SMOKE TEST PASSED")

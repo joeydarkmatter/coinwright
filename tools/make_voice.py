@@ -176,6 +176,7 @@ LINES = {
     "legBoat": ["We're takin' the boat. Hold on tae yer beard!"],
     "legHearth": ["Use yer hearthstone, lad. Quickest way home."],
     "learnProf": ["Ye'll need tae learn the trade first. It's cheap, I promise."],
+    "updateRemind": ["The game's been patched, lad! Best check for a new Coinwright before somethin' creaks."],
     "scanRemind": [
         "There's an auction house here, lad! Let's count the board before we do anythin' daft.",
         "Me prices are gettin' stale. Pop intae the auction house and press scan, would ye?",

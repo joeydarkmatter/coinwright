@@ -190,6 +190,9 @@ ns.VoiceLines = {
     learnProf = {
         { "Ye'll need tae learn the trade first. It's cheap, I promise.", "learnProf_1" },
     },
+    updateRemind = {
+        { "The game's been patched, lad! Best check for a new Coinwright before somethin' creaks.", "updateRemind_1" },
+    },
     scanRemind = {
         { "There's an auction house here, lad! Let's count the board before we do anythin' daft.", "scanRemind_1" },
         { "Me prices are gettin' stale. Pop intae the auction house and press scan, would ye?", "scanRemind_2" },

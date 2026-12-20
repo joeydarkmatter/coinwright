@@ -211,6 +211,7 @@ local DEFAULTS = {
         rules = {},   -- overrides of ns.Rules.DEFAULTS
         fillPrice = true, -- suggest Coinwright's price in the sell screen
         dwarf = { text = true, voiceMode = "coinwright", rate = -2, volume = 100 }, -- persona and voice
+        updateReminders = true, -- remind to check for a new Coinwright after a game patch
         scanReminders = true, -- remind to scan in Auction House towns every 15 minutes
         travel = { pin = true }, -- travel arrow: map pin, saved position, current destination
     },
