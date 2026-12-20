@@ -29,7 +29,9 @@ function Merchant.FindJunk()
                     quality = Safe(C_Item.GetItemQualityByID, info.itemID)
                 end
                 if quality == 0 and not info.hasNoValue and not info.isLocked then
-                    local price = select(11, Safe(C_Item.GetItemInfo, info.itemID)) or 0
+                    -- Safe() keeps only two results, so ask for the sell price directly
+                    local ok, p = pcall(function() return (select(11, C_Item.GetItemInfo(info.itemID))) end)
+                    local price = ok and tonumber(p) or 0
                     local count = info.stackCount or 1
                     list[#list + 1] = { bag = bag, slot = slot, count = count, price = price * count }
                     total = total + price * count

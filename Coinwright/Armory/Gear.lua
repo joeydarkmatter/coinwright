@@ -146,14 +146,16 @@ function Gear.Upgrade(item, rec, level)
     local score = Gear.Score(info, rec)
     local slots = SLOTS[info.equipLoc]
     if info.equipLoc == "INVTYPE_WEAPON" and not Gear.CanDualWield(rec) then slots = { 16 } end
-    local bestSlot, bestOld
+    local bestSlot, bestOld, empty
     if info.equipLoc == "INVTYPE_2HWEAPON" then
         local main, off = Worn(16), Worn(17)
         bestSlot, bestOld = 16, Gear.Score(main, rec) + Gear.Score(off, rec)
+        empty = not main and not off
     else
         for _, slot in ipairs(slots) do
-            local old = Gear.Score(Worn(slot), rec)
-            if not bestOld or old < bestOld then bestSlot, bestOld = slot, old end
+            local worn = Worn(slot)
+            local old = Gear.Score(worn, rec)
+            if not bestOld or old < bestOld or (old == bestOld and not worn) then bestSlot, bestOld, empty = slot, old, worn == nil end
         end
         -- a one-hander against a two-hander you hold: compare with half of it
         if bestSlot == 16 or bestSlot == 17 then
@@ -163,13 +165,15 @@ function Gear.Upgrade(item, rec, level)
     end
     bestOld = bestOld or 0
     local pct
-    if bestOld <= 0 then pct = score > 0 and 1 or 0 else pct = (score - bestOld) / bestOld end
+    -- 2 = the slot is empty; 1 = what you wear there has nothing for your spec
+    if bestOld <= 0 then pct = score > 0 and (empty and 2 or 1) or 0 else pct = (score - bestOld) / bestOld end
     return pct, bestSlot, score, bestOld, info
 end
 
 function Gear.UpgradeText(pct)
     if not pct then return nil end
-    if pct >= 1 then return "fills an empty slot" end
+    if pct >= 2 then return "fills an empty slot" end
+    if pct >= 1 then return "a big upgrade (what you wear there has no stats for you)" end
     return string.format("%+d%%", math.floor(pct * 100 + 0.5))
 end
 

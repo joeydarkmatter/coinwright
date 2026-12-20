@@ -9,8 +9,13 @@ local _, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
-WhatsNew.version = "1.2.2"
+WhatsNew.version = "1.2.3"
 WhatsNew.text = table.concat({
+    "|cff2a6b1aNew in 1.2.3 (from your report):|r",
+    "- Ctrl+G is now saved properly (1.2.0 set it but the game refused to save it).",
+    "- Gear advice no longer says \"fills an empty slot\" when you wear something there that has no stats for you. It says \"a big upgrade\" instead.",
+    "- Selling grey junk now says how much it earned (it always said 0).",
+    "",
     "|cff2a6b1aNew in 1.2.2:|r the dark shadow over the journal and pop-ups is gone: the page is plain and even. Small grey text is now dark, nothing is smaller than 12 points, and the Roster's help line no longer runs into the first character.",
     "",
     "|cff2a6b1aNew in 1.2.1: easy-to-read text|r",

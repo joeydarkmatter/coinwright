@@ -95,13 +95,19 @@ end
 -- Ctrl+G: set once, only if nothing else uses it, out of combat.
 local function BindCtrlG()
     local s = ns.db.settings
-    if s.ctrlGDone or not SetBinding or not GetBindingAction then return end
+    -- 1.2.3: 1.2.0 set the key but couldn't save it, so try once more
+    if s.ctrlGDone == 2 or not SetBinding or not GetBindingAction then return end
     if InCombatLockdown and InCombatLockdown() then return end
-    s.ctrlGDone = true
+    s.ctrlGDone = 2
     local current = GetBindingAction("CTRL-G")
-    if current == nil or current == "" then
+    if current == nil or current == "" or current == "COINWRIGHT_RESUME" then
         SetBinding("CTRL-G", "COINWRIGHT_RESUME")
-        if SaveBindings and GetCurrentBindingSet then SaveBindings(GetCurrentBindingSet()) end
+        -- Save to the set the game uses (1 = account, 2 = this character).
+        -- Forever's GetCurrentBindingSet can return something SaveBindings
+        -- refuses, so fall back to the account set.
+        local set = GetCurrentBindingSet and GetCurrentBindingSet()
+        if set ~= 1 and set ~= 2 then set = 1 end
+        if SaveBindings then pcall(SaveBindings, set) end
         s.ctrlGBound = true
     else
         s.ctrlGBound = false

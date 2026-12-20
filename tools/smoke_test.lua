@@ -1060,7 +1060,7 @@ assert(NS.Gear.CanUse(shoulders, me), "warriors wear mail")
 assert(not NS.Gear.CanUse({ equipLoc = "INVTYPE_CHEST", classID = 4, subclassID = 4, reqLevel = 20, stats = {} }, me), "no plate before 40")
 assert(not NS.Gear.CanUse({ equipLoc = "INVTYPE_WEAPON", classID = 2, subclassID = 19, reqLevel = 1, stats = {} }, me), "no wands for warriors")
 local pct = NS.Gear.Upgrade(shoulders, me)
-assert(pct == 1, "empty slot is a big upgrade")
+assert(pct == 2 and NS.Gear.UpgradeText(pct) == "fills an empty slot", "empty slot is a big upgrade")
 assert(NS.Gear.Score(shoulders, me) > NS.Gear.Score({ classID = 4, subclassID = 1, stats = { INTELLECT = 10, STAMINA = 6 } }, me), "strength beats intellect for Arms")
 assert(NS.SpecData.KeyFor("ITEM_MOD_CRIT_RATING_SHORT") == "CRIT" and NS.SpecData.KeyFor("RESISTANCE0_NAME") == "ARMOR", "stat keys")
 -- the new pages open
