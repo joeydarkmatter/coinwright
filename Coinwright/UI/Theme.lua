@@ -17,7 +17,7 @@ T.media = "Interface\\AddOns\\Coinwright\\Media\\"
 T.colors = {
     parchment = { 0.97, 0.94, 0.86 },
     ink       = { 0.07, 0.05, 0.03 },
-    inkSoft   = { 0.22, 0.17, 0.11 },
+    inkSoft   = { 0.13, 0.10, 0.06 },
     gold      = { 0.36, 0.18, 0.02 },
     goldBar   = { 0.80, 0.60, 0.15 },
     green     = { 0.16, 0.40, 0.10 },
@@ -68,7 +68,7 @@ local made = setmetatable({}, { __mode = "k" })
 function T.SetFont(fs, kind, size, flags)
     kind = kind or "body"
     flags = flags or (made[fs] and made[fs][3]) or ""
-    local base = size or 12
+    local base = math.max(12, size or 12) -- nothing smaller than 12 (before the text size)
     size = math.floor(base * T.Scale() + 0.5)
     local ok = fs:SetFont(T.fonts[kind] or T.fonts.body, size, flags)
     if not ok then ok = fs:SetFont(T.fallback[kind] or T.fallback.body, size, flags) end
@@ -127,7 +127,7 @@ function T.Skin(frame, kind)
         end
     else
         base:SetColorTexture(unpack(T.colors.parchment))
-        -- the page stays plain so words stand out; the frame carries the look
+        -- the page stays plain and even (no texture, no shading) so words stand out
         art:Hide()
     end
     if frame.SetBackdrop then

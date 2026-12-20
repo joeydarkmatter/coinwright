@@ -180,11 +180,6 @@ function Journal.Create()
     RestorePosition(f)
     table.insert(UISpecialFrames, "CoinwrightJournal") -- Escape closes it
 
-    -- Soft drop shadow so the window lifts off the game world
-    local shade = f:CreateTexture(nil, "BACKGROUND", nil, -8)
-    shade:SetTexture(T.media .. "Shadow")
-    shade:SetPoint("TOPLEFT", -30, 24)
-    shade:SetPoint("BOTTOMRIGHT", 30, -36)
 
     -- The page: the game's parchment inside a gold-trimmed border
     T.Skin(f, "parchment")

@@ -31,10 +31,6 @@ local function Create()
     f:Hide()
     table.insert(UISpecialFrames, "CoinwrightPopup")
 
-    local shade = f:CreateTexture(nil, "BACKGROUND", nil, -8)
-    shade:SetTexture(T.media .. "Shadow")
-    shade:SetPoint("TOPLEFT", -30, 26)
-    shade:SetPoint("BOTTOMRIGHT", 30, -36)
     T.Skin(f, "parchment") -- the game's parchment in a gold-trimmed frame
     -- Coinwright himself, just outside the left edge, talking as he speaks
     f.portrait = ns.Portrait.Create(f, 84)

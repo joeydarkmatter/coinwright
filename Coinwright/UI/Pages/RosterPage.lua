@@ -34,7 +34,7 @@ local function CreateRow(parent, width)
     row.name = T.Text(row, 16, "title", C.ink)
     row.name:SetPoint("TOPLEFT", row.faction, "TOPRIGHT", 6, 0)
 
-    row.desc = T.Text(row, 11, "body", C.inkSoft)
+    row.desc = T.Text(row, 12, "body", C.ink)
     row.desc:SetPoint("LEFT", row.name, "RIGHT", 8, -1)
 
     row.money = T.Text(row, 12, "body", C.ink)
@@ -79,7 +79,7 @@ function page:Refresh(content, width)
     self.total:SetText(string.format("Treasury of %d character%s: %s", #list, #list == 1 and "" or "s", ns.FormatMoney(total)))
 
     for _, row in ipairs(self.rows) do row:Hide() end
-    local y = -50
+    local y = -4 - (self.total:GetStringHeight() or 18) - 4 - (self.help:GetStringHeight() or 14) - 12
     for i, rec in ipairs(list) do
         local row = self.rows[i]
         if not row then
@@ -106,8 +106,10 @@ function page:Refresh(content, width)
         row.profs:SetText(#profs > 0 and table.concat(profs, ",  ") or "No professions yet")
         row.seen:SetText(isMe and "" or TimeAgo(rec.lastSeen))
         row.shade:SetColorTexture(C.ink[1], C.ink[2], C.ink[3], isMe and 0.18 or 0.08)
+        local h = math.max(ROW_HEIGHT, 6 + math.max(22, row.name:GetStringHeight() or 20) + 6 + (row.profs:GetStringHeight() or 16) + 10)
+        row:SetHeight(h)
         row:Show()
-        y = y - ROW_HEIGHT - 6
+        y = y - h - 6
     end
     content:SetHeight(-y)
 end

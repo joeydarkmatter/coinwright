@@ -9,8 +9,10 @@ local _, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
-WhatsNew.version = "1.2.1"
+WhatsNew.version = "1.2.2"
 WhatsNew.text = table.concat({
+    "|cff2a6b1aNew in 1.2.2:|r the dark shadow over the journal and pop-ups is gone: the page is plain and even. Small grey text is now dark, nothing is smaller than 12 points, and the Roster's help line no longer runs into the first character.",
+    "",
     "|cff2a6b1aNew in 1.2.1: easy-to-read text|r",
     "- New lettering made for easy reading, also with dyslexia: Lexend everywhere (no fancy title letters). Prefer another? Settings > Looks & text > Font has Atkinson.",
     "- Bigger text: 130% to start, and the slider goes from 100% to 180%.",
