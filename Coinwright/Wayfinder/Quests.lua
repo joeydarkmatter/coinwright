@@ -75,7 +75,9 @@ local function EntitySpots(lib, starters, faction)
         if not own or not okF or not friendly or friendly:find(own, 1, true) then
             local okN, name = pcall(lib.Npc.name, id)
             local okS, spawns = pcall(lib.Npc.spawns, id)
-            for _, s in ipairs(Places.Spots(okS and spawns)) do
+            -- where you've seen them yourself beats Questie's (Classic) spot
+            local spots = ns.Live.FixSpots(Places.Spots(okS and spawns), okN and name or nil)
+            for _, s in ipairs(spots) do
                 s.name, s.kind, s.id = okN and name or nil, "npc", id
                 out[#out + 1] = s
             end
@@ -378,7 +380,8 @@ local function NpcInfo(lib, id)
     local okM, maxL = pcall(lib.Npc.maxLevel, id)
     if IsCredit(okN and name) then okL, okM = false, false end
     local okS, spawns = pcall(lib.Npc.spawns, id)
-    return okN and name or nil, okR and rank or 0, okL and minL or nil, okM and maxL or nil, Places.Spots(okS and spawns)
+    local spots = ns.Live.FixSpots(Places.Spots(okS and spawns), okN and name or nil)
+    return okN and name or nil, okR and rank or 0, okL and minL or nil, okM and maxL or nil, spots
 end
 
 -- { { kind, text, name, spots, minLevel, maxLevel, elite, dropRate } }
@@ -614,4 +617,13 @@ ns.On("PLAYER_READY", function()
 end)
 ns.On("QUESTIEDB_FOUND", function()
     if Quests.state == "missing" or Quests.state == "none" then Quests.state = "none"; Quests.Index() end
+end)
+
+-- You met an NPC somewhere else than Questie says: forget the spots worked
+-- out so far, so the next plan uses where you saw them.
+ns.On("LIVE_UPDATED", function(kind)
+    if kind ~= "npc" then return end
+    for _, q in pairs(Quests.byId or {}) do
+        q.giverSpots, q.giverNames, q.finisherSpots, q.finisherNames, q.objectives = nil, nil, nil, nil, nil
+    end
 end)

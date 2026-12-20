@@ -9,8 +9,16 @@ local _, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
-WhatsNew.version = "1.5.4"
+WhatsNew.version = "1.5.5"
 WhatsNew.text = table.concat({
+    "|cff2a6b1aNew in 1.5.5: live positions from the game|r",
+    "- Questie's Forever positions are mostly copied from Classic, so anything Forever moved is in the wrong place there.",
+    "- Every NPC you talk to (quests, trainers, vendors, inns, flight masters) is remembered where you really met them. That spot beats Questie's from then on, for all your characters.",
+    "- When a quest is ready to hand in, the marker the game draws on your map beats Questie's spot.",
+    "- Herbs and ore you gather already count more than Questie's spots in gather loops.",
+    "- Steps going to a Questie spot say so: if the person isn't there, look nearby. Once you talk to them, Coinwright knows.",
+    "- The report has a new \"Live positions\" part: which game map calls answered, and each NPC and quest marker next to Questie's spot, with the distance in yards.",
+    "",
     "|cff2a6b1aFixed in 1.5.4 (from your report)|r",
     "- Camping 101: your quest log says \"Raise your mining skill to 20\", but Questie's data names a trainer to talk to. Coinwright now goes by the quest log. These objectives become gathering steps (\"Raise Mining to 20\") on Questie's node loop, and they're done when your skill reaches the number. No more \"Talk to Yarr Hammerstone\" or trips to Reyna in Ironforge for them.",
     "- Any objective in Questie's data that your quest log doesn't list gets no step.",

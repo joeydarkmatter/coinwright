@@ -204,6 +204,9 @@ function Report.FeedbackText()
         for _, s in ipairs(ns.Mentor.Upcoming(rec, 4)) do Add("  coming: %s (level %d)", ns.Mentor.Describe(s), s.lvl) end
     end)
 
+    Section("Live positions (from the game)")
+    Try("live", function() ns.Live.FullReport(Add) end)
+
     Section("Gear")
     Try("gear", function()
         local rec = ns.Character.GetCurrent() or {}

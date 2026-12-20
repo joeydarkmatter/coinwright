@@ -1512,3 +1512,38 @@ do
     table.remove(me.professions)
     print("1.5.4 CHECK PASSED")
 end
+
+-- 1.5.5: live positions: NPCs you talk to and the game's quest markers beat Questie
+do
+    local Live = NS.Live
+    PLAYER_MAP, PLAYER_X, PLAYER_Y = 1426, 0.50, 0.48
+    NPC_NAME = "Yarr Hammerstone"
+    ev(frames[1], "QUEST_PROGRESS")
+    local seen = Live.Npc("Yarr Hammerstone")
+    assert(seen and seen.map == 1426 and math.abs(seen.y - 0.48) < 1e-6, "Yarr remembered where you met him")
+    local questie = { { map = 1426, x = 0.5001, y = 0.5031, name = "Yarr Hammerstone" } }
+    local fixed, used = Live.FixSpots(questie, "Yarr Hammerstone")
+    assert(used and #fixed == 1 and fixed[1].y == 0.48 and fixed[1].source == "seen", "your spot beats Questie's")
+    local pack = { {map=1426,x=.1,y=.1}, {map=1426,x=.2,y=.2}, {map=1426,x=.3,y=.3} }
+    assert(not select(2, Live.FixSpots(pack, "Yarr Hammerstone")), "a pack of mobs keeps all its spots")
+    -- the game's quest marker
+    QUEST_LOG = { { id = 777, title = "Camping 101: Mining", level = 6, complete = true, objectives = {} } }
+    NS.Quests.ForgetLog()
+    C_QuestLog.GetQuestsOnMap = function(map) return map == 1426 and { { questID = 777, x = 0.51, y = 0.47 } } or {} end
+    Live.ReadMarkers()
+    local m = Live.Quest(777)
+    assert(m and m.complete and m.x == 0.51 and m.how == "map", "quest marker read from the game")
+    assert(Live.api.GetQuestsOnMap == "answered" and Live.api.GetNextWaypoint == "missing", "report says which calls answered")
+    local lines = {}
+    Live.FullReport(function(fmt, ...) lines[#lines + 1] = string.format(fmt, ...) end)
+    local text = table.concat(lines, "\n")
+    assert(text:find("GetQuestsOnMap answered", 1, true) and text:find("NPC Yarr Hammerstone: you saw them", 1, true)
+        and text:find("Quest Camping 101: Mining: game marker", 1, true), "live report: " .. text)
+    local report = NS.ErrorReport.FeedbackText()
+    assert(report:find("== Live positions (from the game) ==", 1, true), "live section in the report")
+    QUEST_LOG = {}
+    NS.Quests.ForgetLog()
+    C_QuestLog.GetQuestsOnMap = nil
+    NPC_NAME = "Makaru"
+    print("1.5.5 CHECK PASSED")
+end

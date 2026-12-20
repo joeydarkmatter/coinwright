@@ -226,13 +226,13 @@ local function PickupStep(q, spot, rec)
     local giver = spot.name or names[1] or "the quest giver"
     local xp = Quests.XP(q, rec.level)
     return {
-        id = "pick:" .. q.id, kind = "pickup", quest = q.id, place = { map = spot.map, x = spot.x, y = spot.y, name = giver, title = "quest giver" },
+        id = "pick:" .. q.id, kind = "pickup", quest = q.id, place = { map = spot.map, x = spot.x, y = spot.y, name = giver, title = "quest giver", source = spot.source or "questie" },
         title = "Pick up: " .. (q.name or "quest"),
         what = string.format("Talk to %s and accept \"%s\".", giver, q.name or "?"),
         why = string.format("Level %d quest worth about %d XP%s. It fits your route.", q.level, xp,
             q.dungeon and (" (for " .. q.dungeon .. ")") or ""),
         how = spot.kind == "object" and "Right-click the object to read it, then Accept."
-            or "Right-click them, choose the quest (yellow !), then Accept.",
+            or "Right-click them, choose the quest (yellow !), then Accept." .. Lev.NotHereText(spot),
         look = spot.kind == "object" and (giver .. ", an object with a yellow ! over it")
             or (giver .. ", with a yellow ! over their head"),
         progress = function() return "" end,
@@ -335,7 +335,7 @@ local function ObjectiveStep(q, entry, index, o, centre, patch, rec)
     end
     return {
         id = "obj:" .. q.id .. ":" .. index, kind = "objective", quest = q.id,
-        place = { map = centre.map, x = centre.x, y = centre.y, name = o.name or q.name, title = q.name },
+        place = { map = centre.map, x = centre.x, y = centre.y, name = o.name or q.name, title = q.name, source = centre.source or "questie" },
         loop = loop,
         title = ObjectiveText(o),
         what = string.format("%s for \"%s\".", (logObj and logObj.text) or ObjectiveText(o), q.name or "?"),
@@ -410,16 +410,22 @@ function Lev.SkillStep(q, entry, index, profName, target, rec)
     return step, spot
 end
 
+-- Questie's positions are mostly Classic's: say so, and what happens next.
+function Lev.NotHereText(spot)
+    if spot.source == "seen" or spot.source == "game" or spot.kind == "object" then return "" end
+    return " This spot is from Questie, which mostly uses Classic positions. If they're not here, look nearby (upstairs, downstairs, inside) or ask a guard. Once you talk to them, Coinwright remembers where they really are."
+end
+
 local function TurnInStep(q, spot, rec)
     local names = select(2, Quests.Finishers(q, rec)) or {}
     local who = spot.name or names[1] or "the quest giver"
     return {
         id = "turn:" .. q.id, kind = "turnin", quest = q.id,
-        place = { map = spot.map, x = spot.x, y = spot.y, name = who, title = "turn in" },
+        place = { map = spot.map, x = spot.x, y = spot.y, name = who, title = "turn in", source = spot.source or "questie" },
         title = "Hand in: " .. (q.name or "quest"),
         what = string.format("Take \"%s\" back to %s.", q.name or "?", who),
         why = string.format("About %d XP and %s waiting for you.", Quests.XP(q, rec.level), Money(Lev.QuestGold(q))),
-        how = "Right-click them (yellow ?), Continue, choose your reward and Complete Quest. Coinwright tells you which reward to take.",
+        how = "Right-click them (yellow ?), Continue, choose your reward and Complete Quest. Coinwright tells you which reward to take." .. Lev.NotHereText(spot),
         look = who .. ", with a yellow ? over their head",
         progress = function() return "" end,
         done = function() return InLog(q.id) == nil end,
@@ -695,6 +701,12 @@ function Lev.PlanNow(rec)
         local entry, q = log[id], Quests.byId[id]
         if q then
             local fin = Nearest(Quests.Finishers(q, rec), here)
+            -- ready to hand in: the game's own map marker beats Questie's
+            -- (Classic) spot, unless you've seen the person yourself
+            local mark = entry.complete and ns.Live.Quest(id)
+            if mark and fin and fin.source ~= "seen" then
+                fin = { map = mark.map, x = mark.x, y = mark.y, name = fin.name, kind = fin.kind, id = fin.id, source = "game" }
+            end
             if entry.complete and fin then
                 local d = here and Quests.Distance(here, fin)
                 local item = { step = TurnInStep(q, fin, rec), spot = fin }

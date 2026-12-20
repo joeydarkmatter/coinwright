@@ -125,6 +125,9 @@ SKILL_NAMES = { [186] = "mining", [182] = "herbalism", [393] = "skinning", [185]
 
 local seen, steps = {}, 0
 local guessSeen, cityWork, visited = {}, {}, {}
+-- pretend Forever moved these (map, x, y): 1.5.3 report, Yarr wasn't at Questie's spot
+MOVED_NPCS = { ["Yarr Hammerstone"] = { 1426, 0.503, 0.478 }, ["Eric Brighthammer"] = { 1426, 0.462, 0.545 } }
+local movedSeen = {}
 local CITY = { [1453] = true, [1454] = true, [1455] = true, [1456] = true, [1457] = true, [1458] = true }
 local counts = {}
 while rec.level < MAXLEVEL and steps < 900 do
@@ -181,10 +184,28 @@ while rec.level < MAXLEVEL and steps < 900 do
         end
     end
     if place then PLAYER_MAP, PLAYER_X, PLAYER_Y = place.map, place.x, place.y end
+    -- an NPC Forever moved: you find them at their real spot, and every later
+    -- step for them must go there (live memory beats Questie)
+    local moved = place and place.name and MOVED_NPCS[place.name]
+    if moved then
+        if movedSeen[place.name] then
+            local dx, dy = place.x - moved[2], place.y - moved[3]
+            if place.map ~= moved[1] or dx * dx + dy * dy > 0.0001 then
+                Problem("%s: still at Questie's old spot for %s after you met them elsewhere", step.title, place.name)
+            end
+        end
+        PLAYER_MAP, PLAYER_X, PLAYER_Y = moved[1], moved[2], moved[3]
+        movedSeen[place.name] = true
+    end
     local where = place and string.format("%s %s (%s)", MAPNAMES[place.map] or place.map, place.name or "", place.source or "?") or ""
     -- 2. do it, then it must say it's done
     local q = step.quest and Q.byId[step.quest]
     local expectDone = true
+    -- talking to quest givers and finishers: the live NPC memory sees them
+    if (step.kind == "pickup" or step.kind == "turnin") and place and place.name then
+        NPC_NAME = place.name
+        Event(step.kind == "pickup" and "QUEST_DETAIL" or "QUEST_COMPLETE")
+    end
     if step.kind == "pickup" then
         local objs = Q.Objectives(q)
         local e = { id = q.id, title = q.name, level = q.level, objectives = {} }
@@ -239,6 +260,7 @@ while rec.level < MAXLEVEL and steps < 900 do
         local prof = step.id:match("^learn:(.+)$")
         SIM_PROFS[#SIM_PROFS + 1] = { name = prof, rank = 1, max = 75, line = PROF_LINES[prof] or 0 }
         NPC_NAME, NPC_TITLE = place and place.name or "Trainer", place and place.title or (prof .. " Trainer")
+        Event("TRAINER_SHOW")
         Event("SKILL_LINES_CHANGED")
         NS.Character.Scan()
     elseif step.kind == "tool" then
