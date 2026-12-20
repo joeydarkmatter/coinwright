@@ -44,7 +44,17 @@ function ns.Print(...)
     for i = 1, select("#", ...) do
         parts[#parts + 1] = tostring((select(i, ...)))
     end
-    print(PREFIX .. table.concat(parts, " "))
+    local text = table.concat(parts, " ")
+    print(PREFIX .. text)
+    ns.Log(text)
+end
+
+-- The last 40 things Coinwright said or noticed, for the feedback report.
+ns.log = {}
+function ns.Log(text)
+    local stamp = date and date("%H:%M:%S") or ""
+    table.insert(ns.log, stamp .. "  " .. tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""))
+    while #ns.log > 40 do table.remove(ns.log, 1) end
 end
 
 ---------------------------------------------------------------------------
@@ -75,7 +85,8 @@ function ns.ReportError(err, where)
         table.insert(ns.db.errors, entry)
         while #ns.db.errors > 20 do table.remove(ns.db.errors, 1) end
     end
-    print("|cffd4a017Coinwright|r: |cffff6060hit a problem (" .. entry.where .. ").|r Type /coinwright errors to copy the details for Joey's helper.")
+    print("|cffd4a017Coinwright|r: |cffff6060hit a problem (" .. entry.where .. ").|r Type /coinwright report (or press Send feedback on the Hearth) to copy the details for Claude.")
+    ns.Log("problem: " .. entry.where .. ": " .. text:gsub("\n.*", ""))
     geterrorhandler()(text:gsub("\n.*", ""))
 end
 

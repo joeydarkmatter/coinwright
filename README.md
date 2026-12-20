@@ -24,6 +24,12 @@ points and dungeons that just opened up; a **Train all** button on the
 class trainer (one click by you); and **selling grey junk and repairing**
 when you open a vendor (each with an on/off switch, plus a repair limit).
 
+**Send feedback to Claude** (0.9.1): a button on the Hearth and in Settings,
+or `/coinwright report`, opens one box with everything a helper needs:
+your note, versions, character, trainer list, suggestions, what Coinwright
+said lately, errors and the guide plan. Type a note, press Select all,
+Ctrl+C, and paste it in the chat.
+
 Armory (gear), War Council (raid prep), Battlefield (PvP) and Standing
 (reputation and Legacy) are planned and listed in Settings as coming soon.
 

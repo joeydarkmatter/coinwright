@@ -229,6 +229,8 @@ function page:Build(content, width)
         Rules.Set("minMargin", Rules.DEFAULTS.minMargin)
     end)
     reset:SetPoint("TOPLEFT", 8, y - 10)
+    local feedback = ns.Widgets.Button(content, "Send feedback to Claude", 220, function() ns.ErrorReport.ShowFeedback() end)
+    feedback:SetPoint("TOPRIGHT", -4, y - 10)
     y = y - 48
 
     local note = T.Text(content, 10, "body", C.inkSoft)

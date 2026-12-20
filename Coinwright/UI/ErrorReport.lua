@@ -3,6 +3,10 @@
   /coinwright errors opens a box with every problem Coinwright has hit,
   already selected, so you can press Ctrl+C and paste it to whoever is
   helping you. /coinwright errors clear empties the list.
+
+  The feedback report (Send Feedback button, or /coinwright report) puts
+  everything a helper needs in one box: your note, versions, character,
+  what Coinwright suggests, what it said lately, errors and the guide plan.
 ]]
 
 local _, ns = ...
@@ -11,7 +15,7 @@ local T = ns.Theme
 local Report = {}
 ns.ErrorReport = Report
 
-local function Text()
+local function ErrorsText()
     local list = (ns.db and ns.db.errors) or ns.errors
     if #list == 0 then return "No problems recorded. Lovely!" end
     local lines = { "Coinwright " .. tostring(ns.version) .. " error report", "" }
@@ -26,7 +30,7 @@ end
 
 local function Create()
     local f = CreateFrame("Frame", "CoinwrightErrors", UIParent, "BackdropTemplate")
-    f:SetSize(560, 380)
+    f:SetSize(580, 440)
     f:SetPoint("CENTER")
     f:SetFrameStrata("DIALOG")
     f:EnableMouse(true)
@@ -43,9 +47,19 @@ local function Create()
     f.title = title
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", 0, 0)
+    local hint = T.Text(f, 11, "body", { 0.85, 0.78, 0.62 })
+    hint:SetPoint("TOPLEFT", 14, -32)
+    hint:SetWidth(530)
+    f.hint = hint
+    local selectAll = ns.Widgets.Button(f, "Select all", 120, function()
+        f.box:SetFocus()
+        f.box:HighlightText()
+    end)
+    selectAll:SetHeight(22)
+    selectAll:SetPoint("BOTTOMRIGHT", -14, 10)
     local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 14, -40)
-    scroll:SetPoint("BOTTOMRIGHT", -32, 14)
+    scroll:SetPoint("TOPLEFT", 14, -52)
+    scroll:SetPoint("BOTTOMRIGHT", -32, 40)
     local box = CreateFrame("EditBox", nil, scroll)
     box:SetMultiLine(true)
     box:SetAutoFocus(true)
@@ -58,18 +72,102 @@ local function Create()
 end
 
 -- Any text in the copy box (also used by /coinwright plan).
-function Report.ShowText(heading, text)
+function Report.ShowText(heading, text, hint, cursor)
     Report.frame = Report.frame or Create()
     local f = Report.frame
     f.title:SetText(heading)
+    f.hint:SetText(hint or "Press Ctrl+C to copy (Cmd+C on a Mac), then paste it in your chat with Claude.")
     f.box:SetText(text)
     f:Show()
     f.box:SetFocus()
-    f.box:HighlightText()
+    if cursor then
+        f.box:HighlightText(0, 0)
+        f.box:SetCursorPosition(cursor)
+    else
+        f.box:HighlightText()
+    end
+end
+
+local NOTE = "My note: "
+
+function Report.FeedbackText()
+    local out = { "Coinwright feedback report", NOTE, "" }
+    local function Add(...) out[#out + 1] = string.format(...) end
+    local function Section(name) out[#out + 1] = ""; out[#out + 1] = "== " .. name .. " ==" end
+    local function Try(name, fn)
+        local ok, err = pcall(fn)
+        if not ok then Add("(%s could not be read: %s)", name, tostring(err)) end
+    end
+
+    Section("Versions")
+    Try("versions", function() Add("%s", ns.UpdateReminder.Describe()) end)
+    Add("Time: %s", date and date("%Y-%m-%d %H:%M") or "?")
+
+    Section("Character")
+    Try("character", function()
+        local rec = ns.Character.GetCurrent() or {}
+        Add("Level %s %s %s (%s), %s", tostring(rec.level), tostring(rec.race), tostring(rec.className), tostring(rec.classFile), tostring(rec.faction))
+        Add("Gold: %s, zone: %s", ns.FormatMoney(rec.money), tostring(rec.zone))
+        local map, x, y = ns.Places.PlayerPos()
+        Add("Map position: %s", map and string.format("map %d at %.1f, %.1f", map, x * 100, y * 100) or "unknown")
+        local profs = {}
+        for _, p in ipairs(rec.professions or {}) do profs[#profs + 1] = string.format("%s %d/%d", p.name, p.rank or 0, p.maxRank or 0) end
+        Add("Professions: %s", #profs > 0 and table.concat(profs, ", ") or "none")
+        local p = ns.Hearth.Progress(rec)
+        Add("XP %d / %d, rested %d, XP per hour %s", p.xp, p.max, p.rested, p.perHour and tostring(math.floor(p.perHour)) or "not yet")
+        Add("Talent points unspent: %s", tostring(ns.Mentor.UnspentTalents()))
+        Add("Free bag slots: %s, lowest durability: %s", tostring(ns.Hearth.FreeBagSlots()),
+            ns.Hearth.LowestDurability() and (math.floor(ns.Hearth.LowestDurability() * 100) .. "%") or "?")
+    end)
+
+    Section("Modules")
+    Try("modules", function()
+        local list = {}
+        for _, m in ipairs(ns.Modules.All()) do
+            list[#list + 1] = m.title .. (m.planned and " (planned)" or (ns.Modules.IsEnabled(m.id) and " on" or " OFF"))
+        end
+        Add("%s", table.concat(list, ", "))
+        Add("Journal page: %s", tostring(ns.Journal.currentPage))
+    end)
+
+    Section("Class trainer")
+    Try("trainer", function()
+        local rec = ns.Character.GetCurrent() or {}
+        local t = rec.training
+        if not t then Add("Not visited yet.") return end
+        Add("Read from %s, %d skills known to the list", tostring(t.trainer), #t.services)
+        for _, s in ipairs(ns.Mentor.Available(rec)) do Add("  can learn: %s (level %d, %s)", ns.Mentor.Describe(s), s.lvl, ns.FormatMoney(s.cost)) end
+        for _, s in ipairs(ns.Mentor.Upcoming(rec, 4)) do Add("  coming: %s (level %d)", ns.Mentor.Describe(s), s.lvl) end
+    end)
+
+    Section("Hearth suggestions")
+    Try("suggestions", function()
+        local steps = ns.Hearth.Steps()
+        if #steps == 0 then Add("None.") end
+        for i = 1, math.min(#steps, 8) do Add("%d. [%s %d] %s", i, steps[i].module, steps[i].score or 0, steps[i].text) end
+    end)
+
+    Section("What Coinwright said lately")
+    if #ns.log == 0 then Add("Nothing yet.") end
+    for _, line in ipairs(ns.log) do out[#out + 1] = line end
+
+    Section("Errors")
+    out[#out + 1] = ErrorsText()
+
+    Section("Guide plan")
+    Try("plan", function() out[#out + 1] = ns.Guide.Dump() end)
+    return table.concat(out, "\n")
+end
+
+function Report.ShowFeedback()
+    local text = Report.FeedbackText()
+    local cursor = #"Coinwright feedback report\n" + #NOTE
+    Report.ShowText("Send feedback to Claude", text,
+        "1. Type what happened after \"My note:\" (optional).  2. Press Select all, then Ctrl+C.  3. Paste it in your chat with Claude.", cursor)
 end
 
 function Report.Show()
-    Report.ShowText("Coinwright problems: press Ctrl+C to copy, then paste them to your helper", Text())
+    Report.ShowText("Coinwright problems: press Ctrl+C to copy, then paste them to your helper", ErrorsText())
 end
 
 function Report.Clear()

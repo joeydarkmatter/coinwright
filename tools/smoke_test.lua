@@ -808,4 +808,16 @@ sold = {}
 ev(frames[1], "MERCHANT_SHOW")
 assert(#sold == 0, "switch off works")
 C_Container.GetContainerItemInfo = realInfo
+-- feedback report: one box, everything in it
+SlashCmdList.COINWRIGHT("report")
+local fb = NS.ErrorReport.frame.box:GetText()
+print(fb:sub(1, 600))
+for _, want in ipairs({ "My note:", "== Versions ==", "== Character ==", "== Class trainer ==", "== Hearth suggestions ==", "== What Coinwright said lately ==", "Trained 1 skill", "== Errors ==", "== Guide plan ==" }) do
+    assert(fb:find(want, 1, true), "feedback report has " .. want)
+end
+assert(not fb:find("could not be read"), "every section read")
+local hp2
+for _, pg in ipairs(NS.Journal.pages) do if pg.id == "hearth" then hp2 = pg end end
+NS.Journal.ShowPage("hearth")
+hp2.feedback._scripts.OnClick()
 print("SMOKE TEST PASSED")

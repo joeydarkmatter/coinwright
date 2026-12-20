@@ -83,6 +83,8 @@ function page:Build(content, width)
 
     self.moreHeading, self.moreLine = T.Heading(content, "Also Worth Doing", width)
     self.rows = {}
+    self.feedback = ns.Widgets.Button(content, "Send feedback to Claude", 220, function() ns.ErrorReport.ShowFeedback() end)
+    self.feedback:SetHeight(24)
 end
 
 local function DwarfQuote()
@@ -158,7 +160,9 @@ function page:Refresh(content, width)
         self.moreHeading:Hide()
         self.moreLine:Hide()
     end
-    content:SetHeight(-y + 20)
+    self.feedback:ClearAllPoints()
+    self.feedback:SetPoint("TOP", content, "TOPLEFT", width / 2, y - 12)
+    content:SetHeight(-y + 56)
 end
 
 ns.Journal.RegisterPage(page)
