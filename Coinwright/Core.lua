@@ -19,6 +19,7 @@
     "PLACES_UPDATED"      a trainer or vendor spot was learned
     "TRAVEL_CHANGED"      the travel arrow started, moved on or stopped
     "GUIDE_CHANGED"       the guide started, stopped or moved to another step
+    "BANK_UPDATED"        the bank was read (CoinwrightDB.characters[key].bank)
     "LEARNED"             (what, ...) Coinwright learned a gathering spot or a craft's skill gain
 ]]
 
@@ -157,6 +158,7 @@ local DEFAULTS = {
         rules = {},   -- overrides of ns.Rules.DEFAULTS
         fillPrice = true, -- suggest Coinwright's price in the sell screen
         dwarf = { text = true, voiceMode = "coinwright", rate = -2, volume = 100 }, -- persona and voice
+        scanReminders = true, -- remind to scan in Auction House towns every 15 minutes
         travel = { pin = true }, -- travel arrow: map pin, saved position, current destination
     },
     characters = {},

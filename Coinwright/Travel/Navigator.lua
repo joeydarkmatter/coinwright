@@ -123,9 +123,15 @@ local function Create()
         b.label:SetFont(T.fonts.title, 11, "")
         return b
     end
-    f.skip = Small("Skip", function() ns.Guide.Skip() end)
+    f.skip = Small("Skip", function()
+        local step = Nav.guideStep
+        if step and step.choices then ns.Guide.Choose(step.choiceKey, step.choices[1].value) else ns.Guide.Skip() end
+    end)
     f.skip:SetPoint("TOPRIGHT", f.stepText, "BOTTOM", -4, -6)
-    f.plan = Small("The plan", function() ns.Journal.Open("travels") end)
+    f.plan = Small("The plan", function()
+        local step = Nav.guideStep
+        if step and step.choices then ns.Guide.Choose(step.choiceKey, step.choices[2].value) else ns.Journal.Open("travels") end
+    end)
     f.plan:SetPoint("TOPLEFT", f.stepText, "BOTTOM", 4, -6)
 
     -- dark outlines so the words read on snow, sand or night skies alike
@@ -214,7 +220,16 @@ function Nav.Layout()
     for _, w in ipairs({ f.stepBg, f.stepText, f.skip, f.plan }) do w:SetShown(show) end
     if show then
         local progress = step.progress and step.progress() or ""
-        f.stepText:SetText(step.what .. (progress ~= "" and ("\n|cffffd966" .. progress .. "|r") or ""))
+        local dest = Nav.dest
+        local look = step.look
+        if not look and dest and dest.source ~= "guess" and dest.name and dest.title and dest.name ~= dest.title then
+            look = string.format("%s, with <%s> under the name", dest.name, dest.title)
+        end
+        f.stepText:SetText(step.what
+            .. (look and ("\n|cff9fd4ffLook for:|r " .. look) or "")
+            .. (progress ~= "" and ("\n|cffffd966" .. progress .. "|r") or ""))
+        f.skip.label:SetText(step.choices and step.choices[1].label or "Skip")
+        f.plan.label:SetText(step.choices and step.choices[2].label or "The plan")
         f:SetHeight(132 + f.stepText:GetStringHeight() + 44)
     else
         f:SetHeight(132)

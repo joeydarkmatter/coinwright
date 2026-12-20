@@ -36,7 +36,7 @@ end
 UIParent, Minimap, GameTooltip = NewWidget(), NewWidget(), NewWidget()
 UISpecialFrames, SlashCmdList = {}, {}
 C_Timer = { After = function(d, fn) if d < 60 then fn() end end }
-C_AddOns = { GetAddOnMetadata = function() return "0.7.1" end,
+C_AddOns = { GetAddOnMetadata = function() return "0.7.2" end,
     GetNumAddOns = function() return 2 end,
     GetAddOnInfo = function(i) return ({ "Coinwright", "Details" })[i], "x" end,
     IsAddOnLoaded = function() return true end }
@@ -62,8 +62,9 @@ C_Item = {
     RequestLoadItemDataByID = noop,
 }
 C_Container = {
-    GetContainerNumSlots = function(bag) return bag == 0 and 5 or 0 end,
+    GetContainerNumSlots = function(bag) return bag == 0 and 5 or (bag == -1 and BANK_OPEN and 1) or 0 end,
     GetContainerItemInfo = function(bag, slot)
+        if bag == -1 then return { itemID = 765, stackCount = 6 } end
         local t = { { itemID = 2447, stackCount = 20 }, { itemID = 765, stackCount = 8 }, { itemID = 6948, stackCount = 1, isBound = true }, { itemID = 9999, stackCount = 1 }, { itemID = 118, stackCount = 3 } }
         return t[slot]
     end,
@@ -458,7 +459,7 @@ assert(plan[1].kind == "train" and plan[1].id == "train:Cooking", "training come
 local kinds = {}
 for _, st in ipairs(plan) do kinds[st.kind] = st end
 assert(kinds.gather and kinds.gather.map == 1413 and #kinds.gather.loop >= 3, "herbalism loop in the Barrens")
-assert(kinds.craft and kinds.craft.title:find("Minor"), "alchemy skill-up craft")
+assert(kinds.choose and kinds.choose.title:find("Minor"), "alchemy skill-up: buy or farm")
 PLAYER_MAP, PLAYER_X, PLAYER_Y = 1454, 0.5, 0.5
 assert(Guide.Start(), "guide started")
 assert(Nav.guideStep.id == "train:Cooking" and Nav.dest, "arrow follows the first step")
@@ -487,9 +488,46 @@ print("loop source after learning:", loop2[1].source, #loop2)
 -- crafting teaches points per craft
 ev(frames[1], "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 100)
 assert(CoinwrightDB.learn.crafts[100].c == 1, "craft counted")
+-- minimap path while farming
+GetCVar = function() return "0" end
+NS.MinimapPath.Draw()
+local shownDots = 0
+for _, w in ipairs(frames) do end
+print("minimap drawn")
+-- the bank: 6 Silverleaf waiting there
+BANK_OPEN = true
+ev(frames[1], "BANKFRAME_OPENED")
+assert(NS.Character.GetCurrent().bank[765] == 6, "bank read")
+ev(frames[1], "BANKFRAME_CLOSED")
+BANK_OPEN = false
 Guide.Skip()
-assert(Guide.step.kind == "craft", "skipped to crafting: " .. Guide.step.kind)
-print("craft step:", Guide.step.what, "|", Guide.step.how)
+assert(Guide.step.kind == "choose", "asks buy or farm: " .. Guide.step.kind)
+print("choose:", Guide.step.what, "|", Guide.step.why)
+assert(NS.Popup.frame._shown and NS.Popup.frame.title:GetText():find("Buy or farm"), "buy-or-farm pop-up")
+NS.Popup.frame.cancel._scripts.OnClick(NS.Popup.frame.cancel) -- "Farm them"
+local farmPlan = Guide.BuildPlan()
+local seen = {}
+for i, st in ipairs(farmPlan) do print("farm plan " .. i .. ":", st.kind, st.title, st.look and ("| look: " .. st.look) or "") seen[st.kind] = true end
+assert(seen.bank and seen.buy and seen.craft, "bank, vendor and craft steps")
+assert(Guide.step.kind == "bank", "guide moved to the bank step: " .. Guide.step.kind)
+-- choosing to buy instead lists the Auction House
+CoinwrightDB.settings.guide.craftChoice = {}
+local plan2 = Guide.BuildPlan()
+for _, st in ipairs(plan2) do if st.choices then Guide.Choose(st.choiceKey, "buy") end end
+for i, st in ipairs(Guide.BuildPlan()) do print("buy plan " .. i .. ":", st.kind, st.title) end
+-- scan reminders only in auction towns
+CoinwrightDB.settings.lastFullScan = time() - 3600
+NS.Popup.frame._shown = false
+PLAYER_MAP = 1413
+NS.ScanReminder.last = 0
+NS.ScanReminder.Check(true)
+assert(not NS.Popup.frame._shown, "no reminder in the wild")
+PLAYER_MAP = 1454
+NS.ScanReminder.Check(true)
+assert(NS.Popup.frame._shown and NS.Popup.frame.title:GetText() == "Time for a Scan", "reminder in Orgrimmar")
+NS.Popup.frame._shown = false
+NS.ScanReminder.Check(false)
+assert(not NS.Popup.frame._shown, "not again straight away")
 NS.Journal.Open("travels")
 SlashCmdList.COINWRIGHT("guide")
 assert(not Guide.IsRunning() and not f:IsShown(), "guide stopped")

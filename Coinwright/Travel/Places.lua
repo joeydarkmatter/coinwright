@@ -97,6 +97,7 @@ function Places.KindFromTitle(title, isTrainer)
     local t = title:lower()
     if t:find("trade suppl") or t:find("trade good") then return "supplies" end
     if t:find("auctioneer") then return "auction" end
+    if t == "banker" or t:find("^bank") then return "bank" end
     if not isTrainer and not t:find("trainer") and not t:find("instructor") then return nil end
     if t:find("riding") or t:find("instructor") or t:find("kennel") or t:find("pilot") or t:find("mount") then
         return "riding"
@@ -252,7 +253,7 @@ function Places.IndexQuestie()
                 npcFlags = okF and npcFlags or 0
                 local isTrainer = band(npcFlags, TRAINER) ~= 0
                 local kind = Places.KindFromTitle(title, isTrainer)
-                if kind and (isTrainer or kind == "auction" or (kind == "supplies" and band(npcFlags, VENDOR) ~= 0)) then
+                if kind and (isTrainer or kind == "auction" or kind == "bank" or (kind == "supplies" and band(npcFlags, VENDOR) ~= 0)) then
                     local v = lib.Npc.GetAll(id, { "name", "friendlyToFaction", "spawns" })
                     if v then
                         local list = questie.kinds[kind] or {}
@@ -364,6 +365,8 @@ function Places.Find(kind, rec)
         return home and CityGuess(home, "trade supplies vendor")
     elseif kindName == "auction" then
         return home and CityGuess(home, "Auction House")
+    elseif kindName == "bank" then
+        return home and CityGuess(home, "bank")
     end
 end
 

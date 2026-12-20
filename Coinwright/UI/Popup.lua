@@ -7,7 +7,7 @@
         title = "A Word of Caution",
         text = "...",
         accept = "Sell anyway", onAccept = function() ... end,
-        cancel = "Cancel",                     -- omit for a single OK button
+        cancel = "Cancel", onCancel = fn,      -- omit for a single OK button (Escape closes without either)
     })
 ]]
 
@@ -68,8 +68,12 @@ local function Create()
         f:Hide()
         if fn then fn() end
     end)
-    f.cancel = ns.Widgets.Button(f, "Cancel", 150, function() f:Hide() end)
-    f:SetScript("OnHide", function() f.onAccept = nil end)
+    f.cancel = ns.Widgets.Button(f, "Cancel", 150, function()
+        local fn = f.onCancel
+        f:Hide()
+        if fn then fn() end
+    end)
+    f:SetScript("OnHide", function() f.onAccept, f.onCancel = nil, nil end)
     return f
 end
 
@@ -84,6 +88,7 @@ function Popup.Show(opts)
     end
     f.text:SetText(text)
     f.onAccept = opts.onAccept
+    f.onCancel = opts.onCancel
     f.accept.label:SetText(opts.accept or "OK")
     f.accept:ClearAllPoints()
     f.cancel:ClearAllPoints()

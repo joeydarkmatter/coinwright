@@ -37,7 +37,8 @@ Dwarf.GAME_CLIPS = {
     marketReady = CHEER, marketNone = WAIT, auctionSold = CHEER, auctionExpired = NO,
     levelUp = CONGRATS, trainReady = CONGRATS, recipeLearned = YES,
     travels = YES, travelStart = CHARGE, travelRoute = CHARGE, travelArrived = CONGRATS, travelFar = WAIT,
-    travelStop = YES, guideStart = CHARGE, guideStepDone = CONGRATS, guideNothing = WAIT, goals = WAIT, goalAdded = YES, goalHalf = CHEER, goalReached = CONGRATS, goalDone = CHEER,
+    travelStop = YES, guideStart = CHARGE, guideStepDone = CONGRATS, guideNothing = WAIT,
+    guideAsk = WAIT, guideBuy = YES, guideFarm = CHARGE, scanRemind = WAIT, goals = WAIT, goalAdded = YES, goalHalf = CHEER, goalReached = CONGRATS, goalDone = CHEER,
 }
 
 local function Settings()

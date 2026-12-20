@@ -163,6 +163,13 @@ LINES = {
         "Well done, lad! Here's what's next.",
     ],
     "guideNothing": ["Nothin' left tae do for now. Go and have an ale, ye've earned it!"],
+    "guideAsk": ["Ye're short a few materials, lad. Shall we buy them, or go and fetch them ourselves?"],
+    "guideBuy": ["Buyin' it is! Quick and easy. Tae the auction house!"],
+    "guideFarm": ["Farmin' it is! Free materials and a bit o' fresh air. Follow me!"],
+    "scanRemind": [
+        "There's an auction house here, lad! Let's count the board before we do anythin' daft.",
+        "Me prices are gettin' stale. Pop intae the auction house and press scan, would ye?",
+    ],
 }
 
 

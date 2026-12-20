@@ -86,6 +86,21 @@ make gold with your professions, shown as an old parchment scroll.
   why, and how. Press **Start the guide** (or type `/coinwright guide`) and just
   follow the arrow. On farming steps it walks you round the best patches, and
   it moves on by itself when a step is done. **Skip** skips a step for an hour.
+- **Buy or farm?** When a crafting step needs materials you don't have,
+  Coinwright checks your bags, your bank (he remembers it from your last visit),
+  your gold and the Auction House scan, then asks: **Buy them** (with the cost
+  and whether you can afford it) or **Farm them**. Buying gives you a shopping
+  trip: bank, vendor, Auction House, then craft. Farming gives you a
+  materials quest: fetch what's in the bank, then gather or loot each material
+  in a safe zone on your side, smelt bars at a forge, buy vendor items, then craft.
+  Each stop says exactly what to look for.
+- **Minimap guidance.** While guiding, the minimap shows a marker for where
+  you're heading, a dotted path round the farming loop, and a golden glow
+  over each farming patch.
+- **Scan reminders.** Walk into a town with an Auction House when your prices
+  are over 15 minutes old and Coinwright reminds you to scan. While you stay
+  there, he reminds you every 15 minutes. Out in the wild he stays quiet. You
+  can turn this off in Settings.
 - **Learns from you, no setup.** Every herb, vein or beast you gather is saved
   as a patch, so your farming loops get better each trip. He times how many
   nodes an hour you get in each zone and sends you to the zone that works best
@@ -203,6 +218,12 @@ Selling rules:
     step or two. A farming step should move the arrow from patch to patch, and
     the plan should move on by itself once you train or skill up.
 
+20. Open your bank once so Coinwright knows what's in it. When the guide asks
+    "Buy or farm?", try each option and check the steps make sense.
+
+21. Walk into a capital whose last scan was over 15 minutes ago. A "Time for a
+    Scan" pop-up should appear.
+
 If something looks wrong, type `/coinwright refresh` and see what it prints in chat.
 If you get a red Lua error, copy the text of the error and share it.
 
@@ -255,6 +276,9 @@ Coinwright/                The addon folder (this goes into AddOns)
   Travel/Navigator.lua     The travel arrow, routes, farming loops, the map pin
   Travel/Guide.lua         The step-by-step plan: what, why, how, and when it's done
   Travel/Learn.lua         Learns gathering patches, nodes per hour, points per craft
+  Travel/MinimapPath.lua   Minimap marker, dotted path and farming-area glow
+  Data/Materials.lua       Where each material comes from and what it looks like
+  Market/ScanReminder.lua  Scan reminders in Auction House towns
   UI/Theme.lua             Colours, fonts, scroll widgets
   UI/Widgets.lua           Leather button, item rows
   UI/Tooltip.lua           Item tooltip lines

@@ -78,6 +78,63 @@ function Items.ReadBags()
     return counts
 end
 
+---------------------------------------------------------------------------
+-- The bank: read whenever it's open, remembered for later
+---------------------------------------------------------------------------
+local function BankContainers()
+    local ids, seen = {}, {}
+    local function Add(id) if id and not seen[id] and (id < 0 or id > 5) then seen[id] = true; ids[#ids + 1] = id end end
+    Add(-1) -- the bank's main slots
+    Add(-3) -- reagent bank, where there is one
+    if Enum and Enum.BagIndex then
+        for name, id in pairs(Enum.BagIndex) do
+            if type(id) == "number" and name:find("Bank") and not name:find("Account") then Add(id) end
+        end
+    end
+    for id = 6, 17 do Add(id) end
+    return ids
+end
+
+function Items.ReadBank()
+    local counts = {}
+    if not C_Container or not C_Container.GetContainerNumSlots then return counts end
+    for _, bag in ipairs(BankContainers()) do
+        local ok, slots = pcall(C_Container.GetContainerNumSlots, bag)
+        if ok and slots and slots > 0 then
+            for slot = 1, slots do
+                local okInfo, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
+                if okInfo and info and info.itemID then
+                    counts[info.itemID] = (counts[info.itemID] or 0) + (info.stackCount or 1)
+                end
+            end
+        end
+    end
+    return counts
+end
+
+-- What this character keeps in the bank (as of the last visit).
+function Items.GetBank()
+    local rec = ns.Character.GetCurrent()
+    return rec and rec.bank or {}
+end
+
+local bankOpen = false
+local function SaveBank()
+    local rec = ns.Character.GetCurrent()
+    if not rec or not bankOpen then return end
+    rec.bank = Items.ReadBank()
+    rec.bankSeen = time()
+    ns.Fire("BANK_UPDATED")
+end
+ns.RegisterEvent("BANKFRAME_OPENED", function()
+    bankOpen = true
+    C_Timer.After(0.3, SaveBank)
+    if ns.Places then ns.Places.Learn("bank", UnitName("npc") or "Banker", "Banker") end
+end)
+ns.RegisterEvent("BANKFRAME_CLOSED", function() SaveBank(); bankOpen = false end)
+ns.RegisterEvent("PLAYERBANKSLOTS_CHANGED", function() C_Timer.After(0.2, SaveBank) end)
+ns.RegisterEvent("BAG_UPDATE_DELAYED", function() if bankOpen then SaveBank() end end)
+
 ns.RegisterEvent("GET_ITEM_INFO_RECEIVED", function()
     if pending then return end
     pending = true

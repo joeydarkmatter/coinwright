@@ -204,6 +204,9 @@ function page:Refresh(content, width)
             patches > 0 and string.format(" (I know %d gathering patches in %d zone%s from your trips so far)", patches, zones, zones == 1 and "" or "s") or ""))
     y = y - self.planIntro:GetStringHeight() - 8
     for _, fs in ipairs(self.stepTexts) do fs:Hide() end
+    self.choiceButtons = self.choiceButtons or {}
+    for _, b in ipairs(self.choiceButtons) do b:Hide() end
+    local usedButtons = 0
     for i, step in ipairs(plan) do
         local fs = self.stepTexts[i]
         if not fs then
@@ -220,6 +223,21 @@ function page:Refresh(content, width)
         Place(fs, y, 12)
         fs:Show()
         y = y - fs:GetStringHeight() - 10
+        for c, choice in ipairs(step.choices or {}) do
+            usedButtons = usedButtons + 1
+            local b = self.choiceButtons[usedButtons]
+            if not b then
+                b = SmallButton(content, "", 130, function(btn) ns.Guide.Choose(btn.choiceKey, btn.value) end)
+                b:SetScript("OnClick", function(btn) ns.Guide.Choose(btn.choiceKey, btn.value) end)
+                self.choiceButtons[usedButtons] = b
+            end
+            b.choiceKey, b.value = step.choiceKey, choice.value
+            b.label:SetText(choice.label)
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", content, "TOPLEFT", 24 + (c - 1) * 140, y)
+            b:Show()
+        end
+        if step.choices then y = y - 30 end
     end
     y = y - 6
     Place(self.otherHeading, y, 4)

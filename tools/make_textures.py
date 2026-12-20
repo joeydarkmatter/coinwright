@@ -357,10 +357,23 @@ def arrow(S=128):
     return np.dstack([out, a])
 
 
+def glow(S=128):
+    """A soft golden disc for highlighting farming areas on the minimap."""
+    yy, xx = np.mgrid[0:S, 0:S].astype(float)
+    c = (S - 1) / 2
+    r = np.hypot(xx - c, yy - c) / (S / 2)
+    a = np.clip(1 - r, 0, 1) ** 0.6 * 0.9
+    rim = np.exp(-((r - 0.92) / 0.05) ** 2) * 0.6
+    a = np.clip(np.where(r <= 1, a * 0.55 + rim, 0), 0, 1)
+    rgb = np.ones((S, S, 3)) * np.array([1.0, 0.82, 0.35])
+    return np.dstack([rgb, a])
+
+
 if __name__ == "__main__":
     import sys
     if "--arrow" in sys.argv:
         save(arrow(), "Arrow")
+        save(glow(), "Glow")
         sys.exit(0)
     os.makedirs(OUT, exist_ok=True)
     save(parchment(), "Parchment")
@@ -372,4 +385,5 @@ if __name__ == "__main__":
     save(corner(), "Corner")
     save(bezel(), "Ring")
     save(arrow(), "Arrow")
+    save(glow(), "Glow")
     print("textures written to", os.path.abspath(OUT))
