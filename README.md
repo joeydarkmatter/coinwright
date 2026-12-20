@@ -91,8 +91,11 @@ make gold with your professions, shown as an old parchment scroll.
   your gold and the Auction House scan, then asks: **Buy them** (with the cost
   and whether you can afford it) or **Farm them**. Buying gives you a shopping
   trip: bank, vendor, Auction House, then craft. Farming gives you a
-  materials quest: fetch what's in the bank, then gather or loot each material
-  in a safe zone on your side, smelt bars at a forge, buy vendor items, then craft.
+  materials quest out in the world: fetch what's in the bank, then go to the
+  best zone for each material (on your side, safe for your level) and follow
+  the arrow from spot to spot gathering it, or killing the monsters that drop
+  it. Smelt bars at a forge, then craft. Only things that can't be farmed at
+  all (like vials and thread) send you to a vendor, and the step says why.
   Each stop says exactly what to look for.
 - **Minimap guidance.** While guiding, the minimap shows a marker for where
   you're heading, a dotted path round the farming loop, and a golden glow
@@ -156,6 +159,7 @@ Coming in the last chapter (V): help posting auctions.
 | `/coinwright goals` | Open the Goals page |
 | `/coinwright goal 120 Name` | Add your own gold goal (for example `/coinwright goal 120 Robes of Arcana`) |
 | `/coinwright travel` | Open the Travels page |
+| `/coinwright errors` | Show any problems Coinwright hit, ready to copy (Ctrl+C) |
 | `/coinwright guide` | Start or stop the step-by-step guide |
 | `/coinwright skip` | Skip the guide's current step |
 | `/coinwright stop` | Stop the travel arrow |
@@ -225,7 +229,9 @@ Selling rules:
     Scan" pop-up should appear.
 
 If something looks wrong, type `/coinwright refresh` and see what it prints in chat.
-If you get a red Lua error, copy the text of the error and share it.
+If Coinwright hits a problem, it switches off just that part and says so in
+chat. Type `/coinwright errors`, press Ctrl+C, and paste the text to whoever is
+helping you.
 
 ## Where your data lives
 
@@ -279,6 +285,8 @@ Coinwright/                The addon folder (this goes into AddOns)
   Travel/MinimapPath.lua   Minimap marker, dotted path and farming-area glow
   Data/Materials.lua       Where each material comes from and what it looks like
   Market/ScanReminder.lua  Scan reminders in Auction House towns
+  Travel/Sources.lua       Where to farm any material (our list, or QuestieDB drops and nodes)
+  UI/ErrorReport.lua       /coinwright errors: copyable problem report
   UI/Theme.lua             Colours, fonts, scroll widgets
   UI/Widgets.lua           Leather button, item rows
   UI/Tooltip.lua           Item tooltip lines

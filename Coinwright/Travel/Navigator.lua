@@ -174,7 +174,7 @@ local function Create()
     f:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     local elapsed = 0
-    f:SetScript("OnUpdate", function(_, dt)
+    ns.SafeScript(f, "OnUpdate", "travel arrow", function(_, dt)
         elapsed = elapsed + dt
         if elapsed < UPDATE_EVERY then return end
         elapsed = 0
@@ -238,7 +238,7 @@ end
 
 function Nav.Update()
     local f, dest = Nav.frame, Nav.dest
-    if not f then return end
+    if not f or Nav.updating then return end
     if not dest then
         f.arrow:Hide()
         f.ring:SetAlpha(0.5)
@@ -296,10 +296,17 @@ end
 function Nav.Arrive()
     local dest = Nav.dest
     if Nav.loop then
-        -- farming loop: on to the next patch, round and round
-        Nav.loopIndex = Nav.loopIndex % #Nav.loop + 1
+        -- farming loop: on to the next patch, round and round (skipping
+        -- any patch you're already standing in)
+        for _ = 1, #Nav.loop do
+            Nav.loopIndex = Nav.loopIndex % #Nav.loop + 1
+            local d = Places.Measure(Nav.loop[Nav.loopIndex])
+            if not d or d > 40 then break end
+        end
         PlaySound(SOUNDKIT and SOUNDKIT.IG_QUEST_LIST_SELECT or 856)
+        Nav.updating = true -- Go must not arrive again inside this call
         Nav.Go(Nav.loop[Nav.loopIndex], true)
+        Nav.updating = false
         return
     end
     if Nav.guideStep then

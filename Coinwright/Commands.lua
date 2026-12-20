@@ -13,6 +13,7 @@ local HELP = {
     "/coinwright goals  -  your gold goals",
     "/coinwright goal 120 Name  -  add your own gold goal",
     "/coinwright travel  -  trainers, supplies and farming spots",
+    "/coinwright errors  -  copy the details of any problem Coinwright hit",
     "/coinwright guide  -  start (or stop) Coinwright's step-by-step guide",
     "/coinwright skip  -  skip the guide's current step",
     "/coinwright stop  -  stop the travel arrow",
@@ -46,6 +47,8 @@ local function Handle(input)
         ns.Journal.Open("market")
     elseif command == "travel" or command == "travels" or command == "gps" then
         ns.Journal.Open("travels")
+    elseif command == "errors" or command == "error" or command == "bugs" then
+        if rest == "clear" then ns.ErrorReport.Clear() else ns.ErrorReport.Show() end
     elseif command == "guide" then
         if ns.Guide.IsRunning() then ns.Guide.Stop() else ns.Guide.Start() end
     elseif command == "skip" then

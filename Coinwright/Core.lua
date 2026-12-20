@@ -45,9 +45,62 @@ function ns.Print(...)
 end
 
 ---------------------------------------------------------------------------
+-- Error catcher: a problem in one part of Coinwright never floods you with
+-- errors. Each different error is reported once in chat, saved, and can be
+-- copied with /coinwright errors.
+---------------------------------------------------------------------------
+ns.errors = {}
+local seen = {}
+
+local function Trace(err)
+    local stack = debugstack and debugstack(3, 12, 0) or ""
+    return tostring(err) .. "\n" .. stack
+end
+
+function ns.ReportError(err, where)
+    local text = tostring(err)
+    local key = (where or "?") .. "|" .. text:gsub("\n.*", "")
+    if seen[key] then
+        seen[key].count = seen[key].count + 1
+        return
+    end
+    local entry = { where = where or "?", text = text, count = 1, t = time and time() or 0, version = ns.version }
+    seen[key] = entry
+    table.insert(ns.errors, entry)
+    if ns.db then
+        ns.db.errors = ns.db.errors or {}
+        table.insert(ns.db.errors, entry)
+        while #ns.db.errors > 20 do table.remove(ns.db.errors, 1) end
+    end
+    print("|cffd4a017Coinwright|r: |cffff6060hit a problem (" .. entry.where .. ").|r Type /coinwright errors to copy the details for Joey's helper.")
+    geterrorhandler()(text:gsub("\n.*", ""))
+end
+
+-- Runs fn safely. Returns ok plus fn's results.
+function ns.Try(where, fn, ...)
+    local n, args = select("#", ...), { ... }
+    local results = { xpcall(function() return fn(unpack(args, 1, n)) end, Trace) }
+    if not results[1] then
+        ns.ReportError(results[2], where)
+        return false
+    end
+    return unpack(results)
+end
+
+-- An OnUpdate (or other per-frame script) that switches itself off if it
+-- ever errors, instead of erroring every frame.
+function ns.SafeScript(frame, script, where, fn)
+    frame:SetScript(script, function(...)
+        local ok = ns.Try(where, fn, ...)
+        if not ok then frame:SetScript(script, nil) end
+    end)
+end
+
+---------------------------------------------------------------------------
 -- Internal messages (a tiny publish / subscribe system)
 ---------------------------------------------------------------------------
 local listeners = {}
+local depth = 0
 
 function ns.On(message, fn)
     listeners[message] = listeners[message] or {}
@@ -57,12 +110,15 @@ end
 function ns.Fire(message, ...)
     local list = listeners[message]
     if not list then return end
-    for _, fn in ipairs(list) do
-        local ok, err = pcall(fn, ...)
-        if not ok then
-            geterrorhandler()(err)
-        end
+    if depth > 12 then
+        ns.ReportError("messages kept triggering each other (" .. message .. ")", "loop guard")
+        return
     end
+    depth = depth + 1
+    for _, fn in ipairs(list) do
+        ns.Try("message " .. message, fn, ...)
+    end
+    depth = depth - 1
 end
 
 ---------------------------------------------------------------------------
@@ -87,10 +143,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
     local list = eventHandlers[event]
     if not list then return end
     for _, fn in ipairs(list) do
-        local ok, err = pcall(fn, event, ...)
-        if not ok then
-            geterrorhandler()(err)
-        end
+        ns.Try("event " .. event, fn, event, ...)
     end
 end)
 

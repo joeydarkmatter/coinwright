@@ -60,7 +60,7 @@ local function Finish()
     ns.Fire("SCAN_STATE")
 end
 
-processor:SetScript("OnUpdate", function()
+ns.SafeScript(processor, "OnUpdate", "auction scan", function()
     local last = math.min(index + PER_FRAME, total) - 1
     for i = index, last do
         local ok, _, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID =

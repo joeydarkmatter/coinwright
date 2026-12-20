@@ -27,14 +27,15 @@ local used = { dots = 0, glows = 0 }
 local function Create()
     layer = CreateFrame("Frame", nil, Minimap)
     layer:SetAllPoints()
-    layer:SetFrameLevel((Minimap:GetFrameLevel() or 1) + 5)
+    layer:SetFrameStrata(Minimap:GetFrameStrata() or "LOW")
+    layer:SetFrameLevel((Minimap:GetFrameLevel() or 1) + 20)
     dots, glows = {}, {}
     target = layer:CreateTexture(nil, "OVERLAY", nil, 7)
     target:SetTexture(T.media .. "Arrow")
     target:SetSize(16, 16)
     target:Hide()
     local elapsed = 0
-    layer:SetScript("OnUpdate", function(_, dt)
+    ns.SafeScript(layer, "OnUpdate", "minimap path", function(_, dt)
         elapsed = elapsed + dt
         if elapsed < 0.1 then return end
         elapsed = 0
@@ -46,12 +47,21 @@ local function Dot(i)
     local d = dots[i]
     if not d then
         d = layer:CreateTexture(nil, "OVERLAY", nil, 5)
-        d:SetTexture(T.media .. "Glow")
-        d:SetSize(5, 5)
-        d:SetVertexColor(1, 0.9, 0.4, 1)
+        d:SetTexture(T.media .. "Dot")
+        d:SetSize(6, 6)
         dots[i] = d
     end
     return d
+end
+
+local function PlaceDot(x, y, size, r, g, b)
+    used.dots = used.dots + 1
+    local d = Dot(used.dots)
+    d:SetSize(size, size)
+    d:SetVertexColor(r or 1, g or 1, b or 1)
+    d:ClearAllPoints()
+    d:SetPoint("CENTER", Minimap, "CENTER", x, y)
+    d:Show()
 end
 
 local function GlowTex(i)
@@ -139,14 +149,23 @@ function MP.Draw()
                 if used.dots >= MAX_DOTS then break end
                 local t = s / (steps + 1)
                 local x, y = ToMinimap(a.n + dn * t - pn, a.w + dw * t - pw, ppy, rot)
-                if math.sqrt(x * x + y * y) < radius - 3 then
-                    used.dots = used.dots + 1
-                    local d = Dot(used.dots)
-                    d:ClearAllPoints()
-                    d:SetPoint("CENTER", Minimap, "CENTER", x, y)
-                    d:Show()
-                end
+                if math.sqrt(x * x + y * y) < radius - 3 then PlaceDot(x, y, 5, 1, 0.95, 0.7) end
             end
+        end
+    end
+    -- the trail from you to where you're heading, like a dotted road
+    local tc, tn, tw = Places.World(dest.map, dest.x, dest.y)
+    if tc == pc then
+        local dn, dw = tn - pn, tw - pw
+        local len = math.sqrt(dn * dn + dw * dw)
+        local step = math.max(DOT_EVERY * 0.6, 8 / ppy) -- at least 8 pixels apart
+        local n = math.floor(len / step)
+        for s = 1, n do
+            if used.dots >= MAX_DOTS then break end
+            local t = s * step / len
+            local x, y = ToMinimap(dn * t, dw * t, ppy, rot)
+            if math.sqrt(x * x + y * y) > radius - 6 then break end
+            PlaceDot(x, y, 6, 1, 1, 1)
         end
     end
     for i = used.dots + 1, #dots do dots[i]:Hide() end

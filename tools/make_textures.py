@@ -369,11 +369,23 @@ def glow(S=128):
     return np.dstack([rgb, a])
 
 
+def dot(S=32):
+    """A solid gold bead with a dark rim, for paths on the minimap."""
+    yy, xx = np.mgrid[0:S, 0:S].astype(float)
+    c = (S - 1) / 2
+    r = np.hypot(xx - c, yy - c) / (S / 2)
+    a = np.clip((1 - r) * 8, 0, 1)
+    inner = np.clip((0.7 - r) * 8, 0, 1)[..., None]
+    rgb = inner * np.array([1.0, 0.85, 0.3]) + (1 - inner) * np.array([0.15, 0.08, 0.02])
+    return np.dstack([rgb, a])
+
+
 if __name__ == "__main__":
     import sys
     if "--arrow" in sys.argv:
         save(arrow(), "Arrow")
         save(glow(), "Glow")
+        save(dot(), "Dot")
         sys.exit(0)
     os.makedirs(OUT, exist_ok=True)
     save(parchment(), "Parchment")
@@ -386,4 +398,5 @@ if __name__ == "__main__":
     save(bezel(), "Ring")
     save(arrow(), "Arrow")
     save(glow(), "Glow")
+    save(dot(), "Dot")
     print("textures written to", os.path.abspath(OUT))

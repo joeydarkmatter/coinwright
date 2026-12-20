@@ -370,8 +370,9 @@ local function BuyStep(rec, key, list, source, steps)
         id = (vendor and "vendor:" or "buy:") .. key, kind = "buy", place = place,
         title = vendor and "Buy from a trade supplies vendor" or "Buy materials at the Auction House",
         what = "Buy " .. ListText(list, "short", true) .. ".",
-        why = vendor and "Vendors sell these at a fixed low price, always cheaper than the Auction House."
-            or string.format("Based on your last scan this costs about %s.", Money(total)),
+        why = (list[1].reason and ("You can't farm these: " .. list[1].reason .. ". ") or "")
+            .. (vendor and "Vendors sell them at a fixed low price."
+            or string.format("Based on your last scan this costs about %s.", Money(total))),
         how = vendor and "Merchants with <Trade Supplies> under their names sell them."
             or "Search each item by name and buy the cheapest stacks first. Don't buy more than you need.",
         look = vendor and "an NPC with <Trade Supplies> under the name" or "the Auction House: auctioneers stand at the counters inside",
@@ -379,41 +380,63 @@ local function BuyStep(rec, key, list, source, steps)
     }
 end
 
+-- Turns a source's spots into a farming loop the arrow walks round.
+local function LoopFromSource(src, profForLearning, nodeName)
+    if src.spots and #src.spots >= 3 then
+        local points = {}
+        for _, s in ipairs(src.spots) do points[#points + 1] = { x = s.x, y = s.y, n = 1 } end
+        for _, s in ipairs(profForLearning and ns.Learn.Spots(profForLearning, src.map) or {}) do
+            points[#points + 1] = { x = s[1], y = s[2], n = (s[3] or 1) * 3 }
+        end
+        local loop = OrderLoop(Cluster(points, 8))
+        local name = Places.MapName(src.map)
+        for i, p in ipairs(loop) do
+            p.map, p.name, p.title, p.source = src.map, name, string.format("Spot %d of %d", i, #loop), "questie"
+        end
+        if #loop >= 2 then return loop end
+    end
+    return (Guide.FarmLoop(profForLearning or "Loot", src.map, { nodes = { nodeName } }))
+end
+
 local function FarmSteps(rec, key, info, steps)
     local buyAH, buyVendor = {}, {}
+    local knows = function(p) return p and KnowsProf(rec, p) ~= nil end
     for _, n in ipairs(info.needs) do
         if n.short > 0 then
-            local mat = n.mat
-            local smelt = mat and mat.how == "smelt"
-            local gatherName = smelt and mat.ore or n.name
-            local gmat = smelt and Mats.items[mat.ore] or mat
-            local canGather = gmat and (gmat.how == "loot" or KnowsProf(rec, gmat.prof))
-            if n.source == "vendor" or Mats.vendor[n.name] then
+            local src = ns.Sources.Find(n.itemID, n.name, rec, knows)
+            local smelt = src.how == "smelt"
+            local gatherName, gatherNeed, gatherID = n.name, n.short, n.itemID
+            if smelt then
+                gatherName, gatherNeed, gatherID = src.ore, math.ceil(n.short * (src.per or 1)), nil
+                src = ns.Sources.Find(-1, src.ore, rec, knows) -- the ore itself
+                if src.how == "vendor" or src.how == "unknown" then src = { how = "needprof", prof = "Mining" } end
+            end
+            if src.how == "vendor" then
+                n.reason = "it can only be bought, not farmed"
                 buyVendor[#buyVendor + 1] = n
-            elseif not canGather then
+            elseif src.how == "needprof" or src.how == "unknown" or not src.map then
+                n.reason = src.how == "needprof" and ("you'd need " .. src.prof .. " to gather it")
+                    or "I don't know where it drops yet (QuestieDB would tell me)"
                 buyAH[#buyAH + 1] = n
-                n.why = gmat and ("You'd need " .. gmat.prof .. " to gather it") or "Nobody can gather it"
             else
-                local zone = PickZone(rec, gmat.zones)
-                local oreNeed = smelt and math.ceil(n.short * (mat.per or 1)) or n.short
-                -- for bars, it's the ore you're gathering
-                local gatherItem = smelt and { name = gatherName, need = oreNeed } or { itemID = n.itemID, name = gatherName, need = n.need }
-                local loop = zone and Guide.FarmLoop(gmat.prof or "Cloth", zone.map, { nodes = { gmat.node or gatherName } }) or nil
-                local verb = gmat.how == "loot" and "Collect" or (gmat.prof == "Skinning" and "Skin for" or "Gather")
-                local how = (Data.strategy[gmat.prof] or "Kill the monsters along the loop and loot every body.")
-                if zone and zone.danger and zone.levels then
-                    how = string.format("Careful: monsters here are level %d-%d. ", zone.levels[1], zone.levels[2]) .. how
+                local verb = src.how == "loot" and "Collect" or (src.prof == "Skinning" and "Skin for" or "Gather")
+                local loop = LoopFromSource(src, src.prof, src.node or gatherName)
+                local how = src.how == "loot"
+                    and "Follow the arrow from spot to spot. Kill the monsters there one at a time and loot every body; drops are random, so keep going until the counter is full."
+                    or (Data.strategy[src.prof] or "")
+                if src.danger and src.levels then
+                    how = string.format("Careful: monsters here are level %d-%d. Stick to the edges. ", src.levels[1], src.levels[2]) .. how
                 end
+                local target = { itemID = gatherID, name = gatherName, need = smelt and gatherNeed or n.need }
                 steps[#steps + 1] = {
-                    id = "farm:" .. key .. ":" .. gatherName, kind = "gather", loop = loop, map = zone and zone.map,
-                    profKey = gmat.prof,
-                    title = string.format("%s %d %s%s", verb, oreNeed, gatherName, zone and (" in " .. zone.name) or ""),
-                    what = string.format("%s %d %s%s.", verb, oreNeed, gatherName, zone and (" in " .. zone.name) or ""),
-                    why = string.format("You need it to craft %s for your %s.", info.name, key),
+                    id = "farm:" .. key .. ":" .. gatherName, kind = "gather", loop = loop, map = src.map, profKey = src.prof,
+                    title = string.format("%s %d %s in %s", verb, gatherNeed, gatherName, src.zoneName),
+                    what = string.format("Go to %s and %s %d %s.", src.zoneName, verb:lower(), gatherNeed, gatherName),
+                    why = string.format("It's free, and you need it to craft %s for your %s.", info.name, key),
                     how = how,
-                    look = gmat.look,
-                    progress = BagProgress({ gatherItem }),
-                    done = function() return HaveAll({ gatherItem }) end,
+                    look = src.look,
+                    progress = BagProgress({ target }),
+                    done = function() return HaveAll({ target }) end,
                 }
                 if smelt then
                     steps[#steps + 1] = {
@@ -421,8 +444,8 @@ local function FarmSteps(rec, key, info, steps)
                         title = "Smelt " .. n.name,
                         what = string.format("Smelt your ore into %d %s at a forge.", n.need, n.name),
                         why = "Recipes use bars, not raw ore.",
-                        how = "Every capital and most towns have a forge. Open Mining (Smelting) in your spellbook while standing next to one.",
-                        look = "a forge: a glowing furnace, usually by an anvil",
+                        how = "Every capital and most towns have a forge. Open Smelting from your spellbook while standing next to one.",
+                        look = "a forge: a glowing furnace, usually beside an anvil",
                         progress = BagProgress({ n }), done = function() return HaveAll({ n }) end,
                     }
                 end
@@ -514,13 +537,29 @@ function Guide.Choose(key, value)
     local s = State()
     s.craftChoice = s.craftChoice or {}
     s.craftChoice[key] = value
+    Guide.Invalidate()
     ns.Dwarf.Say(value == "farm" and "guideFarm" or "guideBuy", true)
     Guide.Check()
     ns.Fire("GUIDE_CHANGED")
 end
 
--- The whole plan for the current character, best first.
+-- The whole plan for the current character, best first. Rebuilt at most
+-- once a second (it's asked for by several things at once).
+local planCache, planTime = nil, -10
+function Guide.Invalidate() planCache = nil end
+
 function Guide.BuildPlan()
+    if planCache and GetTime() - planTime < 1 then
+        local fresh = {}
+        for _, step in ipairs(planCache) do if not step.done() then fresh[#fresh + 1] = step end end
+        return fresh
+    end
+    planCache = Guide.BuildPlanNow()
+    planTime = GetTime()
+    return planCache
+end
+
+function Guide.BuildPlanNow()
     local rec = ns.Character.GetCurrent()
     if not rec then return {} end
     local steps = {}
@@ -597,6 +636,7 @@ end
 function Guide.Skip()
     if not Guide.step then return end
     State().skipped[Guide.step.id] = time()
+    Guide.Invalidate()
     Guide.Next(true)
 end
 

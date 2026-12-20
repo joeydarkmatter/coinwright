@@ -215,6 +215,12 @@ local function AreaToMap()
     return map
 end
 
+function Places.AreaToMapID(area)
+    local map = AreaToMap()[area]
+    if map then return map end
+    if Data.maps[area] then return area end
+end
+
 -- Turns QuestieDB spawns ({[areaId] = {{x, y}}}, 0-100) into our spots.
 local function Spots(spawns, out)
     out = out or {}
@@ -268,13 +274,15 @@ function Places.IndexQuestie()
         end
         i = stop + 1
         if i <= #ids then
-            C_Timer.After(0, Step)
+            C_Timer.After(0, function()
+                if not ns.Try("reading QuestieDB", Step) then questie.state = "failed" end
+            end)
         else
             questie.state = "ready"
             ns.Fire("PLACES_UPDATED")
         end
     end
-    Step()
+    if not ns.Try("reading QuestieDB", Step) then questie.state = "failed" end
 end
 
 -- Gathering nodes from QuestieDB objects: every spot of these nodes on a map.

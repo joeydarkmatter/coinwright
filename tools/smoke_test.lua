@@ -36,7 +36,7 @@ end
 UIParent, Minimap, GameTooltip = NewWidget(), NewWidget(), NewWidget()
 UISpecialFrames, SlashCmdList = {}, {}
 C_Timer = { After = function(d, fn) if d < 60 then fn() end end }
-C_AddOns = { GetAddOnMetadata = function() return "0.7.2" end,
+C_AddOns = { GetAddOnMetadata = function() return "0.7.3" end,
     GetNumAddOns = function() return 2 end,
     GetAddOnInfo = function(i) return ({ "Coinwright", "Details" })[i], "x" end,
     IsAddOnLoaded = function() return true end }
@@ -151,21 +151,35 @@ local QNPC = {
     [2] = { "Kaita", "Trade Supplies", 4, "H", { [1637] = { { 52, 60 } } } },
     [3] = { "Bob", "Alchemy Trainer", 16, "A", { [1519] = { { 50, 50 } } } },
     [4] = { "Grunt", nil, 0, "H", {} },
+    [5] = { "Bristleback Quilboar", nil, 0, nil, { [14] = { { 40, 30 }, { 42, 31 }, { 44, 33 }, { 60, 60 } } }, 18, 22 },
 }
+wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
 GetLibQuestieDB = function(contract, who)
     assert(contract == 7 and who == "Coinwright")
     local Npc = {
         GetAllIds = function() return { 1, 2, 3, 4 } end,
         subName = function(id) return QNPC[id][2] end,
         npcFlags = function(id) return QNPC[id][3] end,
-        GetAll = function(id) local n = QNPC[id]; return { n[1], n[4], n[5], n = 3 } end,
+        GetAll = function(id, keys)
+            local n = QNPC[id]
+            local map = { name = n[1], friendlyToFaction = n[4], spawns = n[5], minLevel = n[6] or 5, maxLevel = n[7] or 5 }
+            local out = { n = #keys }
+            for i, k in ipairs(keys) do out[i] = map[k] end
+            return out
+        end,
     }
     local Object = {
         IdsByName = function(name) return name == "Mageroyal" and { 77 } or nil end,
         spawns = function() return { [17] = { { 40, 40 }, { 41, 41 }, { 42, 40 }, { 70, 70 } } } end,
+        name = function() return "Mageroyal" end,
     }
-    return { Npc = Npc, Object = Object, Enum = { npcFlags = { TRAINER = 16, VENDOR = 4 } },
-        Support = { Get = function() return { private = { areaIdToUiMapId = "return { [1637] = 1454, [1519] = 1453, [17] = 1413 }" } } end } }
+    local Item = {
+        npcDrops = function(id) return id == 769 and { 5 } or nil end,
+        objectDrops = function() return nil end,
+        vendors = function(id) return id == 3371 and { 2 } or nil end,
+    }
+    return { Npc = Npc, Object = Object, Item = Item, Enum = { npcFlags = { TRAINER = 16, VENDOR = 4 } },
+        Support = { Get = function() return { private = { areaIdToUiMapId = "return { [1637] = 1454, [1519] = 1453, [17] = 1413, [14] = 1411 }" } } end } }
 end
 function GetNormalizedRealmName() return nil end
 function UnitClass() return "Warrior", "WARRIOR" end
@@ -508,7 +522,17 @@ NS.Popup.frame.cancel._scripts.OnClick(NS.Popup.frame.cancel) -- "Farm them"
 local farmPlan = Guide.BuildPlan()
 local seen = {}
 for i, st in ipairs(farmPlan) do print("farm plan " .. i .. ":", st.kind, st.title, st.look and ("| look: " .. st.look) or "") seen[st.kind] = true end
-assert(seen.bank and seen.buy and seen.craft, "bank, vendor and craft steps")
+assert(seen.bank and seen.buy and seen.craft and seen.gather, "bank, farm, vendor and craft steps")
+local farmStep
+for _, st in ipairs(farmPlan) do if st.kind == "gather" and st.id:find("Silverleaf") then farmStep = st end end
+assert(farmStep and farmStep.loop and #farmStep.loop >= 2 and farmStep.look, "Silverleaf farmed in the world with a loop")
+for _, st in ipairs(farmPlan) do
+    if st.kind == "buy" then assert(st.why:find("can't farm"), "vendor step says why: " .. st.why) end
+end
+-- any material: who drops it, from QuestieDB
+local boar = NS.Sources.Find(769, "Chunk of Boar Meat", NS.Character.GetCurrent(), function() return false end)
+print("boar meat:", boar.how, boar.zoneName, boar.look)
+assert(boar.how == "loot" and boar.map == 1411 and boar.look:find("Quilboar"), "boar meat from quilboar in Durotar")
 assert(Guide.step.kind == "bank", "guide moved to the bank step: " .. Guide.step.kind)
 -- choosing to buy instead lists the Auction House
 CoinwrightDB.settings.guide.craftChoice = {}
@@ -533,4 +557,21 @@ SlashCmdList.COINWRIGHT("guide")
 assert(not Guide.IsRunning() and not f:IsShown(), "guide stopped")
 SlashCmdList.COINWRIGHT("forget Kin")
 assert(not CoinwrightDB.goals["Kin-Forever"], "goals forgotten with character")
+-- the error catcher
+local realHandler = geterrorhandler
+geterrorhandler = function() return function() end end
+NS.On("TEST_BOOM", function() error("boom") end)
+NS.Fire("TEST_BOOM"); NS.Fire("TEST_BOOM")
+assert(#NS.errors == 1 and NS.errors[1].count == 2, "one report for a repeated error")
+local tf = CreateFrame("Frame")
+NS.SafeScript(tf, "OnUpdate", "test frame", function() error("frame boom") end)
+tf._scripts.OnUpdate(tf, 0.1)
+assert(tf._scripts.OnUpdate == nil, "broken per-frame script switched itself off")
+-- a message loop is stopped, not a stack overflow
+NS.On("TEST_LOOP", function() NS.Fire("TEST_LOOP") end)
+NS.Fire("TEST_LOOP")
+SlashCmdList.COINWRIGHT("errors")
+assert(NS.ErrorReport.frame.box:GetText():find("frame boom"), "report shows the error")
+SlashCmdList.COINWRIGHT("errors clear")
+geterrorhandler = realHandler
 print("SMOKE TEST PASSED")
