@@ -1,0 +1,705 @@
+-- Offline smoke test: loads the addon with stubbed WoW APIs, fires the
+-- login events and opens every journal page. Catches typos and nil errors.
+-- Run from repo root:  lua5.1 tools/smoke_test.lua
+local ADDON_DIR = "Coinwright/"
+
+local function noop() end
+local widgetMT = {}
+widgetMT.__index = function(t, k)
+    local special = {
+        GetWidth = function() return 140 end, GetHeight = function() return 400 end,
+        GetStringHeight = function() return 14 end, GetVerticalScroll = function() return 0 end,
+        GetPoint = function() return "CENTER", nil, "CENTER", 10, 20 end,
+        GetCenter = function() return 100, 100 end, GetEffectiveScale = function() return 1 end,
+        SetFont = function() return true end,
+        SetText = function(self, v) rawset(self, "_text", v) end,
+        GetText = function(self) return rawget(self, "_text") end, IsShown = function(self) return rawget(self, "_shown") end,
+        Show = function(self) rawset(self, "_shown", true); local s = rawget(self, "_scripts").OnShow; if s then s(self) end end,
+        Hide = function(self) rawset(self, "_shown", false) end,
+        SetShown = function(self, v) rawset(self, "_shown", v) end,
+        SetScript = function(self, name, fn) rawget(self, "_scripts")[name] = fn end,
+        CreateTexture = function() return NewWidget() end,
+        CreateFontString = function() return NewWidget() end,
+        RegisterEvent = function(self, e) if e:find("UNKNOWN") then error("unknown event") end end,
+    }
+    return special[k] or noop
+end
+function NewWidget() return setmetatable({ _scripts = {} }, widgetMT) end
+
+local frames = {}
+function CreateFrame(kind, name, parent, template)
+    local f = NewWidget()
+    if name then _G[name] = f end
+    frames[#frames + 1] = f
+    return f
+end
+UIParent, Minimap, GameTooltip = NewWidget(), NewWidget(), NewWidget()
+UISpecialFrames, SlashCmdList = {}, {}
+C_Timer = { After = function(d, fn) if d < 60 then fn() end end }
+C_AddOns = { GetAddOnMetadata = function(_, f) return ({ Interface = "16001", ["X-Date"] = "2026-12-20" })[f] or "0.8.1" end,
+    GetNumAddOns = function() return 2 end,
+    GetAddOnInfo = function(i) return ({ "Coinwright", "Details" })[i], "x" end,
+    IsAddOnLoaded = function() return true end }
+GetSubZoneText = function() return "Valley of Strength" end
+GetMinimapZoneText = GetSubZoneText
+ERR_AUCTION_EXPIRED_S = "Your auction of %s has expired."
+ERR_AUCTION_SOLD_S = "A buyer has been found for your auction of %s."
+Enum = { ItemClass = { Tradegoods = 7 }, CraftingReagentType = { Basic = 1 }, TooltipDataType = { Item = 0 } }
+local tooltipHook
+TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) tooltipHook = fn end }
+ItemRefTooltip = NewWidget()
+local ITEMS = { [2447] = { "Peacebloom", 7, 5 }, [765] = { "Silverleaf", 7, 5 }, [3371] = { "Empty Vial", 7, 1 },
+    [118] = { "Minor Healing Potion", 0, 5 }, [2455] = { "Minor Mana Potion", 0, 5 }, [6948] = { "Hearthstone", 15, 0 },
+    [9999] = { "Green Boots", 4, 300, 2, 18 }, [10940] = { "Strange Dust", 7, 10 }, [10939] = { "Greater Magic Essence", 7, 100 } }
+C_Item = {
+    GetItemNameByID = function(id) return ITEMS[id] and ITEMS[id][1] end,
+    GetItemIconByID = function() return 134400 end,
+    GetItemInfo = function(id) local i = ITEMS[id]; if i then return i[1], nil, i[4] or 1, i[5] or 1, 1, "", "", 20, "", 134400, i[3], i[2] end end,
+    GetItemInfoInstant = function(id)
+        if type(id) == "string" then for k, v in pairs(ITEMS) do if v[1] == id then id = k end end end
+        local i = ITEMS[id]; if i then return id, "", "", "", 134400, i[2], 0 end end,
+    GetItemQualityByID = function(id) return ITEMS[id] and ITEMS[id][4] or 1 end,
+    RequestLoadItemDataByID = noop,
+}
+C_Container = {
+    GetContainerNumSlots = function(bag) return bag == 0 and 5 or (bag == -1 and BANK_OPEN and 1) or 0 end,
+    GetContainerItemInfo = function(bag, slot)
+        if bag == -1 then return { itemID = 765, stackCount = 6 } end
+        local t = { { itemID = 2447, stackCount = 20 }, { itemID = 765, stackCount = BAG_SILVERLEAF or 8 }, { itemID = 6948, stackCount = 1, isBound = true }, { itemID = 9999, stackCount = 1 }, { itemID = 118, stackCount = 3 } }
+        return t[slot]
+    end,
+}
+RECIPE_D = { [100] = 0 } -- Minor Healing is orange, the rest yellow
+local RECIPES = {
+    [100] = { name = "Minor Healing Potion", out = 118, reagents = { { 2447, 1 }, { 765, 1 }, { 3371, 1 } } },
+    [101] = { name = "Minor Mana Potion", out = 2455, reagents = { { 2447, 1 }, { 3371, 1 } } },
+}
+C_TradeSkillUI = {
+    IsTradeSkillReady = function() return true end,
+    IsTradeSkillLinked = function() return false end,
+    GetBaseProfessionInfo = function() return { professionID = 171, professionName = "Alchemy" } end,
+    GetAllRecipeIDs = function() return { 100, 101, 102 } end,
+    GetRecipeInfo = function(id) return { learned = id ~= 102, name = RECIPES[id] and RECIPES[id].name, relativeDifficulty = RECIPE_D[id] or 1 } end,
+    CraftRecipe = function(id, n) CRAFTED = { id, n } end,
+    OpenRecipe = function(id) OPENED = id end,
+    GetRecipeSchematic = function(id)
+        local r = RECIPES[id]
+        local slots = {}
+        for _, g in ipairs(r.reagents) do table.insert(slots, { reagentType = 1, quantityRequired = g[2], reagents = { { itemID = g[1] } } }) end
+        return { outputItemID = r.out, quantityMin = 1, quantityMax = 1, reagentSlotSchematics = slots }
+    end,
+}
+local AUCTIONS = { -- itemID, count, buyout
+    { 10940, 10, 30000 }, { 10939, 2, 40000 }, { 2447, 20, 40000 }, { 2447, 5, 12500 }, { 765, 10, 15000 }, { 118, 1, 90000 }, { 118, 5, 400000 }, { 2455, 1, 1200 },
+}
+C_AuctionHouse = {
+    ReplicateItems = noop,
+    GetNumReplicateItems = function() return #AUCTIONS end,
+    GetReplicateItemInfo = function(i)
+        local a = AUCTIONS[i + 1]
+        return "x", 1, a[2], 1, true, 1, 0, 0, 0, a[3], 0, false, nil, nil, nil, 0, a[1], true
+    end,
+    GetNumCommoditySearchResults = function() return 2 end,
+    GetCommoditySearchResultInfo = function(_, i) return ({ { unitPrice = 50, quantity = 10 }, { unitPrice = 60, quantity = 100 } })[i] end,
+}
+GetMerchantNumItems = function() return 1 end
+GetMerchantItemID = function() return 3371 end
+GetMerchantItemInfo = function() return "Empty Vial", 1, 20, 1, -1, true, true, false end
+AuctionHouseFrame = NewWidget()
+local posted
+AuctionHouseFrame.SetPostItem = function(_, loc) posted = loc end
+AuctionHouseFrame.CommoditiesSellFrame = NewWidget()
+AuctionHouseFrame.CommoditiesSellFrame._shown = true
+local priceSet
+AuctionHouseFrame.CommoditiesSellFrame.PriceInput = { SetAmount = function(_, v) priceSet = v end }
+ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag = bag, slot = slot } end }
+ProfessionsFrame = NewWidget(); ProfessionsFrame._shown = true
+SOUNDKIT = {}
+PlaySound = noop
+local clipsPlayed = {}
+PlaySoundFile = function(id) table.insert(clipsPlayed, id) return true end
+GetTime = function() return os.clock() * 1000 end
+C_VoiceChat = { GetTtsVoices = function() return { { voiceID = 0, name = "Microsoft David" } } end,
+    SpeakText = function(...) TTS_ARGS = { ... } end, StopSpeakingText = noop }
+SetPortraitTexture = noop
+geterrorhandler = function() return function(e) error(e, 2) end end
+time = os.time
+GetCursorPosition = function() return 50, 60 end
+function UnitFullName() return "Joey", nil end
+function UnitName(u) return u == "npc" and NPC_NAME or "Joey" end
+NPC_NAME = "Makaru"
+-- maps: a flat test world, 1000 yards per map, Eastern Kingdoms maps on continent 0
+local EK = { [1416]=1,[1417]=1,[1418]=1,[1420]=1,[1421]=1,[1422]=1,[1423]=1,[1424]=1,[1425]=1,[1426]=1,[1427]=1,[1428]=1,[1429]=1,[1431]=1,[1432]=1,[1433]=1,[1434]=1,[1435]=1,[1436]=1,[1437]=1,[1453]=1,[1455]=1,[1458]=1 }
+PLAYER_MAP, PLAYER_X, PLAYER_Y, FACING = 1454, 0.5, 0.5, 0
+SECRET = setmetatable({}, { __tostring = function() return "secret" end })
+issecretvalue = function(v) return v == SECRET end
+CreateVector2D = function(x, y) return { x = x, y = y, GetXY = function(self) return self.x, self.y end } end
+C_Map = {
+    GetBestMapForUnit = function() return PLAYER_MAP end,
+    GetPlayerMapPosition = function() return PLAYER_MAP and CreateVector2D(PLAYER_X, PLAYER_Y) end,
+    GetWorldPosFromMapPos = function(map, v) return EK[map] and 0 or 1, CreateVector2D(-v.y * 1000, -v.x * 1000) end,
+    GetMapInfo = function(id) return { name = "Map" .. id } end,
+    CanSetUserWaypointOnMap = function() return true end,
+    SetUserWaypoint = function(p) PIN = p end, ClearUserWaypoint = function() PIN = nil end,
+}
+UiMapPoint = { CreateFromCoordinates = function(m, x, y) return { map = m, x = x, y = y } end }
+C_SuperTrack = { SetSuperTrackedUserWaypoint = function(v) TRACKED = v end }
+GetPlayerFacing = function() return FACING end
+IsMounted = function() return false end
+NPC_TITLE = "Mining Trainer"
+C_TooltipInfo = { GetUnit = function() return { lines = { { leftText = NPC_NAME }, { leftText = NPC_TITLE } } } end }
+-- a tiny QuestieDB
+local QNPC = {
+    [1] = { "Yelmak", "Alchemy Trainer", 16, "H", { [1637] = { { 56, 33 } } } },
+    [2] = { "Kaita", "Trade Supplies", 4, "H", { [1637] = { { 52, 60 } } } },
+    [3] = { "Bob", "Alchemy Trainer", 16, "A", { [1519] = { { 50, 50 } } } },
+    [4] = { "Grunt", nil, 0, "H", {} },
+    [5] = { "Bristleback Quilboar", nil, 0, nil, { [14] = { { 40, 30 }, { 42, 31 }, { 44, 33 }, { 60, 60 } } }, 18, 22 },
+}
+wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
+GetLibQuestieDB = function(contract, who)
+    assert(contract == 7 and who == "Coinwright")
+    local Npc = {
+        GetAllIds = function() return { 1, 2, 3, 4 } end,
+        subName = function(id) return QNPC[id][2] end,
+        npcFlags = function(id) return QNPC[id][3] end,
+        GetAll = function(id, keys)
+            local n = QNPC[id]
+            local map = { name = n[1], friendlyToFaction = n[4], spawns = n[5], minLevel = n[6] or 5, maxLevel = n[7] or 5 }
+            local out = { n = #keys }
+            for i, k in ipairs(keys) do out[i] = map[k] end
+            return out
+        end,
+    }
+    local Object = {
+        IdsByName = function(name) return name == "Mageroyal" and { 77 } or nil end,
+        spawns = function() return { [17] = { { 40, 40 }, { 41, 41 }, { 42, 40 }, { 70, 70 } } } end,
+        name = function() return "Mageroyal" end,
+    }
+    local Item = {
+        npcDrops = function(id) return id == 769 and { 5 } or nil end,
+        objectDrops = function() return nil end,
+        vendors = function(id) return id == 3371 and { 2 } or nil end,
+    }
+    return { Npc = Npc, Object = Object, Item = Item, Enum = { npcFlags = { TRAINER = 16, VENDOR = 4 } },
+        Support = { Get = function() return { private = { areaIdToUiMapId = "return { [1637] = 1454, [1519] = 1453, [17] = 1413, [14] = 1411 }" } } end } }
+end
+function GetNormalizedRealmName() return nil end
+function UnitClass() return "Warrior", "WARRIOR" end
+function UnitRace() return "Orc" end
+function UnitSex() return 2 end
+function UnitLevel() return 23 end
+function UnitFactionGroup() return "Horde", "Horde" end
+MONEY = 1234567
+function GetMoney() return MONEY end
+REPUTATION = 5
+C_Reputation = { GetFactionDataByID = function(id) assert(id == 76, "orc home city") return { reaction = REPUTATION } end }
+IsPlayerSpell = function() return false end
+function GetRealZoneText() return "Orgrimmar" end
+function GetProfessions() return 1, 2, nil, 4, 5 end
+local profs = {
+    [1] = { "Herbalism", 136065, 120, 150, 0, 0, 182, 0 },
+    [2] = { "Alchemy", 136240, 95, 150, 0, 0, 171, 0 },
+    [4] = { "Fishing", 136245, 40, 75, 0, 0, 356, 0 },
+    [5] = { "Cooking", 133971, 75, 75, 0, 0, 185, 0 },
+}
+function GetProfessionInfo(i) return unpack(profs[i]) end
+function GetNumSkillLines() return 2 end
+function GetSkillLineInfo(i)
+    if i == 1 then return "Secondary Skills", true end
+    return "First Aid", false, nil, 60, 0, 0, 150
+end
+
+local function load(path)
+    local chunk = assert(loadfile(ADDON_DIR .. path))
+    chunk("Coinwright", NS)
+end
+NS = {}
+local toc = io.open(ADDON_DIR .. "Coinwright_Forever.toc"):read("*a")
+for line in toc:gmatch("[^\r\n]+") do
+    if line:match("%.lua$") then load((line:gsub("\\", "/"))) end
+end
+
+-- fire events through the addon's event frame (first frame created)
+local ev = frames[1]._scripts.OnEvent
+ev(frames[1], "ADDON_LOADED", "Coinwright")
+ev(frames[1], "PLAYER_LOGIN")
+ev(frames[1], "PLAYER_LEVEL_UP", 24)
+assert(NS.Character.GetCurrent().level == 24, "level-up not picked up")
+ev(frames[1], "SKILL_LINES_CHANGED")
+
+local rec = NS.Character.GetCurrent()
+assert(#rec.professions == 5, "profession count " .. #rec.professions)
+assert(rec.professions[1].kind == "primary")
+for _, p in ipairs(rec.professions) do print(p.name, p.rank, p.maxRank, p.kind, p.role, p.rankTitle) end
+print(NS.ProfessionData.GetTrainingHint(120, 150, 24))
+
+-- second character for the roster
+CoinwrightDB.characters["Alty-Forever"] = { name = "Alty", level = 12, className = "Mage", faction = "Alliance", money = 500, lastSeen = os.time() - 4000, professions = {} }
+
+for _, cmd in ipairs({ "", "roster", "scan", "minimap", "minimap", "reset", "forget Alty", "forget Joey", "help" }) do
+    SlashCmdList.COINWRIGHT(cmd)
+end
+for _, page in ipairs(NS.Journal.pages) do NS.Journal.ShowPage(page.id) end
+NS.Journal.Toggle()
+NS.Journal.Toggle()
+Coinwright_OnAddonCompartmentClick(nil, "LeftButton")
+Coinwright_OnAddonCompartmentEnter(nil, UIParent)
+NS.MinimapButton.button._scripts.OnEnter(NS.MinimapButton.button)
+assert(CoinwrightDB.characters["Alty-Forever"] == nil)
+-- Chapter II flow
+ev(frames[1], "MERCHANT_SHOW")
+assert(CoinwrightDB.vendor[3371] == 20, "vendor price")
+ev(frames[1], "TRADE_SKILL_SHOW")
+local me = NS.Character.GetCurrent()
+assert(me.recipes[171][100].r[2447] == 1, "recipe reagents")
+assert(me.recipes[171][102] == nil, "unlearned recipe stored")
+assert(NS.ProfessionPanel.frame, "profession panel")
+ev(frames[1], "AUCTION_HOUSE_SHOW")
+assert(NS.Scanner.CanStart())
+SlashCmdList.COINWRIGHT("scan")
+ev(frames[1], "REPLICATE_ITEM_LIST_UPDATE")
+for _, f in ipairs(frames) do
+    local up = f._scripts.OnUpdate
+    if up and f._shown then up(f) end
+end
+assert(NS.Scanner.state == "idle", "scan finished")
+local market, lowest, qty = NS.Prices.GetAuction(2447)
+print("Peacebloom market/lowest/qty", market, lowest, qty)
+assert(lowest == 2000 and qty == 25)
+assert(not NS.Scanner.CanStart(), "cooldown")
+assert(NS.Rules.Sells(118) == nil, "one scan is not proof")
+-- second scan
+CoinwrightDB.settings.lastFullScan = 0
+SlashCmdList.COINWRIGHT("scan")
+ev(frames[1], "REPLICATE_ITEM_LIST_UPDATE")
+for _, f in ipairs(frames) do
+    local up = f._scripts.OnUpdate
+    if up and f._shown then up(f) end
+end
+assert(NS.Prices.TimesSeen(118) == 2 and NS.Rules.Sells(118) == true, "two scans")
+print("deposit 118", NS.Rules.Deposit(118), "expected sale", NS.Rules.ExpectedSalePrice(118), "net", NS.Rules.NetSale(118))
+ev(frames[1], "COMMODITY_SEARCH_RESULTS_UPDATED", 765)
+print("Silverleaf after search", NS.Prices.GetAuction(765))
+
+local shown, hidden = NS.Advisor.RankRecipes()
+for _, e in ipairs(NS.Advisor.RankRecipes(nil, true)) do
+    print("craft", e.recipe.n, "cost", e.eval.cost, "value", e.eval.value, "profit", e.eval.profit, e.eval.label, e.eval.reason, e.eval.skill and e.eval.skill.perPoint)
+end
+assert(#shown == 1 and hidden == 1, "filtering")
+assert(shown[1].eval.label == "list")
+for _, b in ipairs(NS.Advisor.ReviewBags()) do
+    print("bag", NS.Items.GetName(b.itemID), b.count, b.advice.label, b.advice.reason)
+end
+-- disenchanting needs an enchanter
+CoinwrightDB.characters["Ench-Forever"] = { name = "Ench", level = 30, professions = { { key = "Enchanting", name = "Enchanting" } } }
+NS.Advisor.ClearCache()
+local boots = NS.Advisor.ClassifyItem(9999)
+print("boots", boots.label, boots.reason)
+assert(boots.label == "disenchant")
+-- expiries push an item to vendor
+for _ = 1, 3 do ev(frames[1], "CHAT_MSG_SYSTEM", "Your auction of Minor Mana Potion has expired.") end
+assert(select(2, NS.Prices.GetSales(2455)) == 3, "expired count")
+assert(NS.Rules.Sells(2455) == false)
+ev(frames[1], "CHAT_MSG_SYSTEM", "A buyer has been found for your auction of Minor Mana Potion.")
+assert(select(2, NS.Prices.GetSales(2455)) == 0, "sale resets expiries")
+-- settings page
+NS.Journal.ShowPage("settings")
+NS.Rules.Set("minMargin", 25)
+assert(NS.Rules.Get("minMargin") == 25)
+NS.Rules.Set("showAllCrafts", true)
+NS.Journal.ShowPage("market")
+-- Mastercraft deferral
+assert(NS.Rules.GiveSkillAdvice() == true)
+NS.Journal.ShowPage("market")
+NS.ProfessionPanel.Refresh()
+local tip = NewWidget()
+tooltipHook(GameTooltip, { id = 2447 })
+tooltipHook(GameTooltip, { id = 6948 })
+-- right-click to sell
+-- Peacebloom's advice is "craft it", so a pop-up asks first
+assert(NS.Selling.PutUpForSale(2447) == false, "warning first")
+assert(NS.Popup.frame and NS.Popup.frame._shown, "popup shown")
+NS.Popup.frame.accept._scripts.OnClick() -- "Sell anyway"
+assert(posted, "sold after confirming")
+posted = nil
+assert(NS.Selling.PutUpForSale(2447, true), "put up for sale")
+assert(posted and posted.bag == 0 and posted.slot == 1, "bag location")
+print("suggested price", priceSet)
+assert(priceSet and priceSet > 0)
+assert(not NS.Selling.PutUpForSale(2455), "not in bags")
+-- market value ignores bait and silly listings
+local e = NS.Prices.Summarize({ { 1, 1 }, { 100, 50 }, { 105, 50 }, { 5000, 3 } })
+print("robust market/lowest", e.p, e.m)
+assert(e.p == 100 and e.m == 100, "robust summary")
+-- floor for something you already hold is the vendor rule, not craft cost
+local floor, cost = NS.Advisor.FloorPrice(118)
+print("potion floor", floor, "craft cost", cost)
+local p = NS.Selling.SuggestedPrice(118)
+assert(p and p <= NS.Prices.GetAuction(118), "never above market")
+-- when a vendor pays nearly as much, say "not worth listing" instead
+ITEMS[118][3] = 100000
+NS.Advisor.ClearCache()
+assert(NS.Selling.SuggestedPrice(118) == nil, "below floor gives no price")
+NS.Popup.frame:Hide()
+priceSet = nil
+assert(NS.Selling.PutUpForSale(118, true), "potion")
+print("popup:", NS.Popup.frame.title:GetText())
+assert(NS.Popup.frame._shown and priceSet == nil, "not-worth popup and no price")
+ITEMS[118][3] = 5
+NS.Advisor.ClearCache()
+SlashCmdList.COINWRIGHT("price 118")
+ev(frames[1], "AUCTION_HOUSE_CLOSED")
+assert(not NS.Selling.PutUpForSale(2447), "AH closed")
+ev(frames[1], "GET_ITEM_INFO_RECEIVED")
+SlashCmdList.COINWRIGHT("tooltip")
+SlashCmdList.COINWRIGHT("market")
+-- the dwarf
+assert(#clipsPlayed > 0, "dwarf clips played")
+print("dwarf says:", NS.Dwarf.Line("sell"), "clips:", #clipsPlayed)
+CoinwrightDB.settings.dwarf.voiceMode = "tts"
+NS.Dwarf.Say("vendor", true)
+assert(TTS_ARGS and TTS_ARGS[2]:find("merchant") or TTS_ARGS[2]:find("vendor"), "tts spoke")
+NS.Journal.ShowPage("settings")
+
+-- chapter III: gold goals
+CoinwrightDB.settings.dwarf.voiceMode = "coinwright"
+local Goals = NS.Goals
+local list = Goals.GetAll()
+assert(#list == 4, "four built-in goals")
+local main = Goals.GetMain()
+assert(main.id == "respec", "level 24 works towards the respec first, got " .. main.id)
+Goals.SetDone("respec", true)
+main = Goals.GetMain()
+assert(main.id == "riding40" and main.cost == 1000000, "next is riding at 100g")
+REPUTATION = 6
+assert(Goals.Find("riding40").cost == 900000, "honored discount")
+assert(Goals.Find("respec").cost == 50000, "no discount on respec")
+REPUTATION = 5
+CoinwrightDB.characters["Kin-Forever"] = { name = "Kin", level = 30, faction = "Horde", money = 2000000, professions = {} }
+CoinwrightDB.characters["Enemy-Forever"] = { name = "Enemy", level = 30, faction = "Alliance", money = 9000000, professions = {} }
+local kinTotal = Goals.KinGold()
+assert(kinTotal == 2000000, "only same-faction alts count, got " .. kinTotal)
+SlashCmdList.COINWRIGHT("goal 300 Robes of Arcana")
+SlashCmdList.COINWRIGHT("goal Big Bag 25g")
+local custom = Goals.GetAll()
+assert(#custom == 6 and custom[5].name == "Robes of Arcana" and custom[5].cost == 3000000, "custom goal added")
+assert(custom[6].name == "Big Bag" and custom[6].cost == 250000, "name-first goal command")
+Goals.SetMain(custom[5].id)
+assert(Goals.GetMain().id == custom[5].id, "starred goal is main")
+local road = Goals.Road(Goals.GetMain())
+assert(road.remaining == 3000000 - MONEY, "remaining gold")
+for _, step in ipairs(road.steps) do print("road:", step.kind, step.text) end
+assert(road.steps[#road.steps].kind == "kin", "alts suggested")
+NS.Journal.Open("goals")
+local gp = NS.Journal.pages[3]
+assert(gp.id == "goals" and gp.mainName:GetText():find("Robes"), "goals page shows main goal")
+print("goals purse:", gp.purse:GetText())
+-- reaching a goal pops up once
+NS.Popup.frame._shown = false
+MONEY = 3100000
+NS.loginSettled = true
+NS.Character.Scan()
+assert(NS.Popup.frame._shown and NS.Popup.frame.title:GetText() == "Goal Reached!", "goal reached popup")
+NS.Popup.frame._shown = false
+NS.Character.Scan()
+assert(not NS.Popup.frame._shown, "no second popup")
+Goals.Remove(custom[6].id)
+Goals.Remove("epic")
+assert(#Goals.GetAll() == 4 and #Goals.GetAll(true) == 5, "remove custom, hide built-in")
+Goals.ShowHidden()
+assert(#Goals.GetAll() == 5, "hidden goal back")
+NS.Journal.ShowPage("goals")
+
+-- chapter IV: travels
+local Places, Nav = NS.Places, NS.Navigator
+assert(Places.KindFromTitle("Mining Trainer", true) == "prof:Mining")
+assert(Places.KindFromTitle("Warrior Trainer", true) == "class:WARRIOR")
+assert(Places.KindFromTitle("Wolf Riding Instructor", true) == "riding")
+assert(Places.KindFromTitle("Trade Supplies", false) == "supplies")
+assert(Places.KindFromTitle("Weaponsmith", false) == nil)
+local guess = Places.Find("class:WARRIOR")
+assert(guess.source == "guess" and guess.map == 1454, "orc warrior goes to Orgrimmar")
+-- learning a trainer by talking to it
+PLAYER_X, PLAYER_Y = 0.70, 0.30
+ev(frames[1], "TRAINER_SHOW")
+local mining = Places.Find("prof:Mining")
+assert(mining.source == "learned" and mining.name == "Makaru" and mining.x == 0.70, "learned the mining trainer")
+-- questie index
+assert(Places.questie.state == "ready", "questie read: " .. Places.questie.state)
+local alch = Places.Find("prof:Alchemy")
+assert(alch.source == "questie" and alch.name == "Yelmak" and alch.map == 1454, "horde alchemy trainer from questie")
+assert(Places.Find("supplies").name == "Kaita", "supplies from questie")
+-- farming
+local farm, tier = Places.FarmSpot("Herbalism", 120)
+assert(tier.min == 70 and farm.map == 1413, "herbalism 120 for horde: The Barrens, got " .. tostring(farm.map))
+local refined = Places.RefineFarmSpot(farm, tier)
+assert(refined.source == "questie" and refined.x < 0.5, "refined to the node patch")
+-- the arrow
+PLAYER_X, PLAYER_Y = 0.5, 0.5
+Nav.Start({ map = 1454, x = 0.5, y = 0.3, name = "North Spot" })
+local f = NS.Navigator.frame
+print("arrow:", f.info:GetText())
+assert(f.info:GetText():find("200 yards, straight ahead"), "200 yards ahead (north)")
+assert(PIN and PIN.map == 1454 and TRACKED, "map pin set")
+FACING = math.pi / 2 -- facing west, target north is to the right
+Nav.Update()
+assert(f.info:GetText():find("to your right"), "right: " .. f.info:GetText())
+FACING = SECRET
+Nav.Update()
+assert(f.info:GetText():find("to the north") and f.north:IsShown(), "compass mode when facing is hidden")
+FACING = 0
+PLAYER_MAP = nil
+Nav.Update()
+assert(f.info:GetText():find("can't see the map"), "no map indoors")
+PLAYER_MAP = 1454
+Nav.Start({ map = 1453, x = 0.5, y = 0.5, name = "Stormwind" })
+-- another continent: walk to the zeppelin tower, then take the zeppelin
+print("legs:", NS.Route.Describe(Nav.legs))
+assert(Nav.legs and #Nav.legs == 2 and Nav.legs[2].kind == "boat", "zeppelin leg planned")
+print("step text:", f.stepText:GetText())
+assert(Nav.legs[1].text:find("docks") and f.stepText:GetText():find("Leg 1 of 2"), "leg shown on the arrow")
+assert(CoinwrightDB.settings.travel.dest.name == "Stormwind", "destination saved")
+-- a route of two stops, arriving at each
+Nav.StartRoute({ { map = 1454, x = 0.5, y = 0.9, name = "Far" }, { map = 1454, x = 0.5, y = 0.6, name = "Near" } })
+assert(Nav.dest.name == "Near" and #Nav.route == 1, "nearest stop first")
+PLAYER_Y = 0.6; Nav.Update()
+assert(Nav.dest.name == "Far", "moved on to the next stop")
+PLAYER_Y = 0.9; Nav.Update()
+assert(not Nav.IsGuiding() and not f:IsShown() and PIN == nil, "route finished, pin cleared")
+NS.Journal.Open("travels")
+SlashCmdList.COINWRIGHT("travel")
+Nav.Start(alch)
+SlashCmdList.COINWRIGHT("stop")
+assert(not Nav.IsGuiding(), "stop command")
+-- the guide
+local Guide = NS.Guide
+local plan = Guide.BuildPlan()
+for i, st in ipairs(plan) do print("plan " .. i .. ":", st.kind, st.title, "|", st.what) end
+assert(plan[1].kind == "train" and plan[1].id == "train:Cooking", "training comes first (cooking is capped)")
+local kinds = {}
+for _, st in ipairs(plan) do kinds[st.kind] = st end
+assert(kinds.gather and kinds.gather.map == 1413 and #kinds.gather.loop >= 3, "herbalism loop in the Barrens")
+assert(kinds.choose and kinds.choose.title:find("Minor"), "alchemy skill-up: buy or farm")
+PLAYER_MAP, PLAYER_X, PLAYER_Y = 1454, 0.5, 0.5
+assert(Guide.Start(), "guide started")
+assert(Nav.guideStep.id == "train:Cooking" and Nav.dest, "arrow follows the first step")
+assert(f.stepText:GetText():find("Cooking trainer"), "step text on the arrow")
+-- arriving at the trainer keeps the step until you've trained
+PLAYER_MAP, PLAYER_X, PLAYER_Y = Nav.dest.map, Nav.dest.x, Nav.dest.y
+Nav.Update()
+assert(Nav.arrived and f:IsShown(), "waits at the trainer")
+profs[5][4] = 150 -- trained Journeyman Cooking
+NS.Character.Scan()
+Guide.Check()
+assert(Guide.step.kind == "gather" and Nav.loop, "moved on to gathering: " .. tostring(Guide.step.kind))
+-- arriving at a patch moves to the next
+local first = Nav.loopIndex
+local pt = Nav.loop[first]
+PLAYER_MAP, PLAYER_X, PLAYER_Y = pt.map, pt.x, pt.y
+Nav.Update()
+assert(Nav.loopIndex ~= first, "next patch")
+-- learning where you gather
+ev(frames[1], "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 2366)
+ev(frames[1], "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 2366)
+local spots = NS.Learn.Spots("Herbalism", pt.map)
+assert(#spots == 1 and spots[1][3] == 2, "learned one herb patch, gathered twice")
+local loop2 = Guide.FarmLoop("Herbalism", pt.map, kinds.gather and NS.PlaceData.farming.Herbalism[2])
+print("loop source after learning:", loop2[1].source, #loop2)
+-- crafting teaches points per craft
+ev(frames[1], "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 100)
+assert(CoinwrightDB.learn.crafts[100].c == 1, "craft counted")
+-- minimap path while farming
+GetCVar = function() return "0" end
+NS.MinimapPath.Draw()
+local shownDots = 0
+for _, w in ipairs(frames) do end
+print("minimap drawn")
+-- the bank: 6 Silverleaf waiting there
+BANK_OPEN = true
+ev(frames[1], "BANKFRAME_OPENED")
+assert(NS.Character.GetCurrent().bank[765] == 6, "bank read")
+ev(frames[1], "BANKFRAME_CLOSED")
+BANK_OPEN = false
+BAG_SILVERLEAF = 2 -- used some: now 2 in bags + 6 in the bank, 10 needed
+Guide.Skip()
+assert(Guide.step.kind == "choose", "asks buy or farm: " .. Guide.step.kind)
+print("choose:", Guide.step.what, "|", Guide.step.why)
+assert(NS.Popup.frame._shown and NS.Popup.frame.title:GetText():find("Buy or farm"), "buy-or-farm pop-up")
+NS.Popup.frame.cancel._scripts.OnClick(NS.Popup.frame.cancel) -- "Farm them"
+local farmPlan = Guide.BuildPlan()
+local seen = {}
+for i, st in ipairs(farmPlan) do print("farm plan " .. i .. ":", st.kind, st.title, st.look and ("| look: " .. st.look) or "") seen[st.kind] = true end
+assert(seen.bank and seen.buy and seen.craft and seen.gather, "bank, farm, vendor and craft steps")
+local farmStep
+for _, st in ipairs(farmPlan) do if st.kind == "gather" and st.id:find("Silverleaf") then farmStep = st end end
+assert(farmStep and farmStep.loop and #farmStep.loop >= 2 and farmStep.look, "Silverleaf farmed in the world with a loop")
+for _, st in ipairs(farmPlan) do
+    if st.kind == "buy" then assert(st.why:find("can't farm"), "vendor step says why: " .. st.why) end
+end
+-- any material: who drops it, from QuestieDB
+local boar = NS.Sources.Find(769, "Chunk of Boar Meat", NS.Character.GetCurrent(), function() return false end)
+print("boar meat:", boar.how, boar.zoneName, boar.look)
+assert(boar.how == "loot" and boar.map == 1411 and boar.look:find("Quilboar"), "boar meat from quilboar in Durotar")
+assert(Guide.step.kind == "bank", "guide moved to the bank step: " .. Guide.step.kind)
+-- choosing to buy instead lists the Auction House
+CoinwrightDB.settings.guide.craftChoice = {}
+Guide.Invalidate()
+local plan2 = Guide.BuildPlan()
+for _, st in ipairs(plan2) do if st.choices then Guide.Choose(st.choiceKey, "buy") end end
+local buySeen = {}
+for i, st in ipairs(Guide.BuildPlan()) do print("buy plan " .. i .. ":", st.kind, st.title) buySeen[st.id] = st end
+assert(buySeen["buy:Alchemy"] and not buySeen["farm:Alchemy:Silverleaf"], "buying means the Auction House, no farming")
+-- scan reminders only in auction towns
+CoinwrightDB.settings.lastFullScan = time() - 3600
+NS.Popup.frame._shown = false
+PLAYER_MAP = 1413
+NS.ScanReminder.last = 0
+NS.ScanReminder.Check(true)
+assert(not NS.Popup.frame._shown, "no reminder in the wild")
+PLAYER_MAP = 1454
+NS.ScanReminder.Check(true)
+assert(NS.Popup.frame._shown and NS.Popup.frame.title:GetText() == "Time for a Scan", "reminder in Orgrimmar")
+NS.Popup.frame._shown = false
+NS.ScanReminder.Check(false)
+assert(not NS.Popup.frame._shown, "not again straight away")
+NS.Journal.Open("travels")
+SlashCmdList.COINWRIGHT("guide")
+assert(not Guide.IsRunning() and not f:IsShown(), "guide stopped")
+SlashCmdList.COINWRIGHT("forget Kin")
+assert(not CoinwrightDB.goals["Kin-Forever"], "goals forgotten with character")
+-- the error catcher
+local realHandler = geterrorhandler
+geterrorhandler = function() return function() end end
+NS.On("TEST_BOOM", function() error("boom") end)
+NS.Fire("TEST_BOOM"); NS.Fire("TEST_BOOM")
+assert(#NS.errors == 1 and NS.errors[1].count == 2, "one report for a repeated error")
+local tf = CreateFrame("Frame")
+NS.SafeScript(tf, "OnUpdate", "test frame", function() error("frame boom") end)
+tf._scripts.OnUpdate(tf, 0.1)
+assert(tf._scripts.OnUpdate == nil, "broken per-frame script switched itself off")
+-- a message loop is stopped, not a stack overflow
+NS.On("TEST_LOOP", function() NS.Fire("TEST_LOOP") end)
+NS.Fire("TEST_LOOP")
+SlashCmdList.COINWRIGHT("errors")
+assert(NS.ErrorReport.frame.box:GetText():find("frame boom"), "report shows the error")
+SlashCmdList.COINWRIGHT("errors clear")
+geterrorhandler = realHandler
+-- the batch stays put after one craft: 9 left, not 10 again
+local rec0 = NS.Character.GetCurrent()
+local alchemy
+for _, p in ipairs(rec0.professions) do if p.skillLine == 171 then alchemy = p end end
+local info1 = Guide.CraftInfo(rec0, alchemy)
+profs[2][3] = 96; NS.Character.Scan()
+for _, p in ipairs(NS.Character.GetCurrent().professions) do if p.skillLine == 171 then alchemy = p end end
+local info2 = Guide.CraftInfo(NS.Character.GetCurrent(), alchemy)
+print("batch:", info1.count, info1.target, "->", info2.count, info2.target)
+assert(info1.target == info2.target and info2.count == info1.count - 1, "one craft done, one fewer to go")
+-- farming without the gathering profession: learn it first (a slot is free)
+local noHerb = setmetatable({ professions = {} }, { __index = NS.Character.GetCurrent() })
+for _, p in ipairs(NS.Character.GetCurrent().professions) do if p.skillLine ~= 182 then table.insert(noHerb.professions, p) end end
+local fp = Guide.FarmPlan(noHerb, info2)
+local herbDecision
+for _, d in ipairs(fp) do print("farm decision:", d.name, d.action, d.reason or "") if d.name == "Silverleaf" then herbDecision = d end end
+assert(herbDecision and herbDecision.action == "learn" and herbDecision.prof == "Herbalism", "learn Herbalism to farm Silverleaf")
+-- ...but with both slots full it says why it has to buy
+local full = setmetatable({ professions = { noHerb.professions[1], { name = "Tailoring", skillLine = 197, rank = 1, maxRank = 75 } } }, { __index = noHerb })
+for _, d in ipairs(Guide.FarmPlan(full, info2)) do
+    if d.name == "Silverleaf" then assert(d.action == "ah" and d.reason:find("slots are full"), "slots full: " .. tostring(d.reason)) end
+end
+-- an item whose name the game hasn't loaded yet is still known
+local saved = ITEMS[765]; ITEMS[765] = nil
+NS.Sources.ClearCache()
+local early = NS.Sources.Find(765, NS.Items.GetName(765), NS.Character.GetCurrent(), function() return true end)
+assert(early.how == "gather" and early.map, "Silverleaf found before its name loads: " .. tostring(early.how))
+ITEMS[765] = saved
+-- the craft button: one click, one craft, then the skill check
+Guide.Invalidate()
+local craftStep
+for _, st in ipairs(Guide.BuildPlanNow()) do if st.kind == "craft" then craftStep = st end end
+Guide.step = craftStep
+local label = NS.Crafting.ButtonFor(craftStep)
+print("craft button:", label)
+CRAFTED = nil
+NS.Crafting.Click(craftStep)
+assert(CRAFTED and CRAFTED[1] == 100 and CRAFTED[2] == 1, "Craft button crafts exactly one")
+ev(frames[1], "UNIT_SPELLCAST_START", "player", "cast", 100)
+profs[2][3] = 97
+ev(frames[1], "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 100)
+print("after craft:", NS.Crafting.RecentResult())
+assert(NS.Crafting.RecentResult():find("%+1 Alchemy: 97"), "skill point confirmed")
+ev(frames[1], "UNIT_SPELLCAST_START", "player", "cast", 100)
+ev(frames[1], "UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 100)
+print("after miss:", NS.Crafting.RecentResult())
+assert(NS.Crafting.RecentResult():find("No point"), "a missed point is said plainly")
+Guide.step = nil
+-- only yellow recipes: go and learn orange ones
+RECIPE_D[100] = 1
+CoinwrightDB.settings.guide.batch = {}
+Guide.Invalidate()
+local yellowSeen
+for _, st in ipairs(Guide.BuildPlanNow()) do if st.id == "recipes:Alchemy" then yellowSeen = st end end
+assert(yellowSeen, "no orange recipe: visit the trainer for new ones")
+RECIPE_D[100] = 0
+-- travel legs: walk to the flight master, fly, walk
+C_TaxiMap = { GetTaxiNodesForMap = function(map)
+    if map ~= 1414 then return {} end
+    return { { name = "Orgrimmar, Durotar", position = CreateVector2D(0.5, 0.46), state = 1, faction = 1 },
+             { name = "Crossroads, The Barrens", position = CreateVector2D(0.5, 3.0), state = 1, faction = 1 },
+             { name = "Camp Taurajo, The Barrens", position = CreateVector2D(0.5, 3.35), state = 2, faction = 1 } } end }
+PLAYER_MAP, PLAYER_X, PLAYER_Y = 1454, 0.5, 0.5
+Nav.Start({ map = 1413, x = 0.5, y = 3.3, name = "Far camp" })
+print("flight route:\n" .. NS.Route.Describe(Nav.legs))
+assert(Nav.legs[1].kind == "walk" and Nav.legs[2].kind == "fly" and Nav.legs[2].to == "Crossroads, The Barrens", "walk, then fly")
+PLAYER_Y = 0.46; Nav.Update()
+assert(Nav.leg == 2, "at the flight master: next leg is the flight")
+UnitOnTaxi = function() return true end
+PLAYER_Y = 1.5; Nav.Update()
+assert(f.info:GetText():find("In flight"), "in flight")
+UnitOnTaxi = function() return false end
+PLAYER_Y = 3.0; Nav.lastPlan = nil; Nav.Update()
+assert(Nav.legs[1].kind == "walk" and #Nav.legs >= 1, "landed: walk the rest")
+print("after landing:\n" .. NS.Route.Describe(Nav.legs))
+-- a new flight point near a farming spot gets picked up on the way
+local legsFP = NS.Route.Plan({ map = 1413, x = 0.5, y = 3.4, name = "Patch" }, { learnFlight = true })
+print("with new flight point:\n" .. NS.Route.Describe(legsFP))
+assert(NS.Route.Describe(legsFP):find("learn the Camp Taurajo"), "learn the new flight path on the way")
+-- hearthstone home when it's quicker
+GetBindLocation = function() return "Orgrimmar" end
+C_Item.GetItemCount = function(id) return id == 6948 and 1 or 0 end
+PLAYER_MAP, PLAYER_X, PLAYER_Y = 1413, 0.5, 6
+C_TaxiMap = nil
+local home = NS.Route.Plan({ map = 1454, x = 0.5, y = 0.6, name = "Bank" })
+print("hearth route:\n" .. NS.Route.Describe(home))
+assert(home[1].kind == "hearth", "hearth home")
+-- roads: walk an L, then get guided round the corner
+NS.Navigator.Stop()
+PLAYER_MAP = 1454
+for i = 0, 40 do PLAYER_X, PLAYER_Y = 0.2, 0.2 + i * 0.01; NS.Roads.Record() end
+for i = 1, 40 do PLAYER_X, PLAYER_Y = 0.2 + i * 0.01, 0.6; NS.Roads.Record() end
+print("road squares:", NS.Roads.Count())
+PLAYER_X, PLAYER_Y = 0.2, 0.2
+Nav.Start({ map = 1454, x = 0.6, y = 0.6, name = "Round the corner" })
+assert(Nav.wp and #Nav.wp >= 1, "a road was found")
+local t = Nav.Target()
+print("first road point:", t.n, t.w, "->", #Nav.wp, "bends")
+assert(math.abs(t.w + 200) < 25, "heads along the road first, not straight across")
+NS.MinimapPath.Draw()
+NS.Navigator.Stop()
+-- /coinwright plan
+SlashCmdList.COINWRIGHT("plan")
+local dump = NS.ErrorReport.frame.box:GetText()
+print(dump)
+assert(dump:find("plan report") and dump:find("Profession: Alchemy") and dump:find("farm Silverleaf"), "plan report")
+-- update reminders: a game patch since last login
+CoinwrightDB.update = { game = "1.60.1 (100)", addon = "0.7.3" }
+GetBuildInfo = function() return "1.60.2", 101, "Dec 20 2026", 16002 end
+local reasons = NS.UpdateReminder.Check()
+print("update reasons:", table.concat(reasons, " | "))
+assert(#reasons == 2 and reasons[1]:find("1.60.1") and reasons[2]:find("16002"), "patch and interface noticed")
+assert(NS.UpdateReminder.updatedFrom == "0.7.3", "noticed Coinwright itself was updated")
+assert(#NS.UpdateReminder.Check() == 0, "said once, not every login")
+NS.UpdateReminder.Show(reasons)
+assert(NS.Popup.frame.title:GetText():find("Update"), "update pop-up")
+SlashCmdList.COINWRIGHT("version")
+print("SMOKE TEST PASSED")

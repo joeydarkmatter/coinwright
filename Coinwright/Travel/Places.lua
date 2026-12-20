@@ -1,0 +1,493 @@
+--[[
+  Coinwright - Chapter IV: Finding places
+  Works out where your trainers, trade-supplies vendors and farming spots
+  are, and how far away they are.
+
+  Sources, best first:
+    learned  - spots of trainers and merchants you've talked to (saved in
+               CoinwrightDB.places, shared by all your characters)
+    questie  - the QuestieDB addon, if installed (exact NPC spots)
+    guess    - Data/Places.lua: the right city or zone
+]]
+
+local _, ns = ...
+
+local Places = {}
+ns.Places = Places
+
+local Data = ns.PlaceData
+
+local CLASS_NAMES = {
+    warrior = "WARRIOR", paladin = "PALADIN", hunter = "HUNTER", rogue = "ROGUE", priest = "PRIEST",
+    shaman = "SHAMAN", mage = "MAGE", warlock = "WARLOCK", druid = "DRUID",
+}
+local CONTINENTS = { [0] = "the Eastern Kingdoms", [1] = "Kalimdor" }
+
+---------------------------------------------------------------------------
+-- Map helpers
+---------------------------------------------------------------------------
+local function Readable(...)
+    for i = 1, select("#", ...) do
+        if not ns.IsReadable((select(i, ...))) then return false end
+    end
+    return true
+end
+
+local function XY(pos)
+    if not pos then return nil end
+    if pos.GetXY then return pos:GetXY() end
+    return pos.x, pos.y
+end
+
+-- The player's map and spot on it (nil indoors, in dungeons, or if hidden).
+function Places.PlayerPos()
+    if not C_Map or not C_Map.GetBestMapForUnit then return nil end
+    local ok, map = pcall(C_Map.GetBestMapForUnit, "player")
+    if not ok or not map or not Readable(map) then return nil end
+    local ok2, pos = pcall(C_Map.GetPlayerMapPosition, map, "player")
+    if not ok2 or not pos then return nil end
+    local x, y = XY(pos)
+    if not x or not Readable(x, y) or (x == 0 and y == 0) then return nil end
+    return map, x, y
+end
+
+-- A map spot in world yards: continent, north (x), west (y).
+function Places.World(map, x, y)
+    if not (C_Map and C_Map.GetWorldPosFromMapPos and map and x) then return nil end
+    local vec = CreateVector2D and CreateVector2D(x, y) or { x = x, y = y }
+    local ok, cont, world = pcall(C_Map.GetWorldPosFromMapPos, map, vec)
+    if not ok or not world then return nil end
+    local wx, wy = XY(world)
+    if not wx or not Readable(cont, wx, wy) then return nil end
+    return cont, wx, wy
+end
+
+function Places.ContinentName(cont) return CONTINENTS[cont] or "another land" end
+
+function Places.MapName(map)
+    if C_Map and C_Map.GetMapInfo then
+        local ok, info = pcall(C_Map.GetMapInfo, map)
+        if ok and info and info.name then return info.name end
+    end
+    return Data.maps[map] and Data.maps[map].name or ("map " .. tostring(map))
+end
+
+-- From the player to a place: yards (nil if unknown), same continent?,
+-- and the world bearing (radians, 0 = north, counter-clockwise).
+function Places.Measure(place)
+    local pmap, px, py = Places.PlayerPos()
+    if not pmap then return nil end
+    local pc, pwx, pwy = Places.World(pmap, px, py)
+    local tc, twx, twy = Places.World(place.map, place.x, place.y)
+    if not pc or not tc then return nil end
+    if pc ~= tc then return nil, false, nil, tc end
+    local dx, dy = twx - pwx, twy - pwy
+    return math.sqrt(dx * dx + dy * dy), true, math.atan2(dy, dx), tc
+end
+
+local function Side(faction) return faction == "Alliance" and "A" or faction == "Horde" and "H" or nil end
+local function Enemy(faction) return faction == "Alliance" and "H" or faction == "Horde" and "A" or nil end
+
+---------------------------------------------------------------------------
+-- What kind of place an NPC title is
+---------------------------------------------------------------------------
+-- Returns a kind key: "class:WARRIOR", "prof:Mining", "riding" or "supplies".
+function Places.KindFromTitle(title, isTrainer)
+    if not title or title == "" then return nil end
+    local t = title:lower()
+    if t:find("trade suppl") or t:find("trade good") then return "supplies" end
+    if t:find("auctioneer") then return "auction" end
+    if t == "banker" or t:find("^bank") then return "bank" end
+    if t:find("flight master") or t:find("wind rider master") or t:find("gryphon master")
+        or t:find("hippogryph master") or t:find("bat handler") or t:find("flight path") then return "flight" end
+    if t:find("innkeeper") then return "inn" end
+    if not isTrainer and not t:find("trainer") and not t:find("instructor") then return nil end
+    if t:find("riding") or t:find("instructor") or t:find("kennel") or t:find("pilot") or t:find("mount") then
+        return "riding"
+    end
+    for word, file in pairs(CLASS_NAMES) do
+        if t:find(word) then return "class:" .. file end
+    end
+    -- the player's own (maybe translated) class name
+    local rec = ns.Character.GetCurrent()
+    if rec and rec.className and rec.classFile and t:find(rec.className:lower(), 1, true) then
+        return "class:" .. rec.classFile
+    end
+    for prof, words in pairs(Data.professionWords) do
+        for _, w in ipairs(words) do
+            if t:find(w, 1, true) then return "prof:" .. prof end
+        end
+    end
+end
+
+---------------------------------------------------------------------------
+-- 1. Places you've been
+---------------------------------------------------------------------------
+local function Learned() ns.db.places = ns.db.places or {}; return ns.db.places end
+
+function Places.Learn(kind, name, title)
+    local map, x, y = Places.PlayerPos()
+    if not kind or not map then return end
+    local rec = ns.Character.GetCurrent() or {}
+    local list = Learned()[kind] or {}
+    Learned()[kind] = list
+    for _, p in ipairs(list) do
+        if p.name == name and p.map == map then
+            p.x, p.y, p.t = x, y, time()
+            return p
+        end
+    end
+    local p = { name = name, title = title, map = map, x = x, y = y, side = Side(rec.faction), t = time() }
+    table.insert(list, p)
+    ns.Fire("PLACES_UPDATED")
+    return p
+end
+
+local function NpcTitle()
+    if C_TooltipInfo and C_TooltipInfo.GetUnit then
+        local ok, data = pcall(C_TooltipInfo.GetUnit, "npc")
+        if ok and data and data.lines then
+            for i = 2, math.min(#data.lines, 3) do
+                local text = data.lines[i].leftText
+                if text and ns.IsReadable(text) and not text:find("^Level") then
+                    return (text:gsub("^<", ""):gsub(">$", ""))
+                end
+            end
+        end
+    end
+end
+
+ns.RegisterEvent("TRAINER_SHOW", function()
+    local name = UnitName("npc")
+    local title = NpcTitle()
+    local kind = Places.KindFromTitle(title, true)
+    if not kind and IsTradeskillTrainer and IsTradeskillTrainer() and GetTrainerServiceSkillLine then
+        local ok, skill = pcall(GetTrainerServiceSkillLine, 1)
+        local info = ok and ns.ProfessionData.FindByName(skill)
+        if info then kind = "prof:" .. info.key end
+    end
+    if kind then Places.Learn(kind, name, title) end
+    local rec = ns.Character.GetCurrent()
+    if rec and kind and kind:find("^class:") then rec.classTrainedAt = rec.level end
+end)
+
+ns.On("AH_OPENED", function()
+    Places.Learn("auction", UnitName("npc") or "Auctioneer", "Auctioneer")
+end)
+
+-- Flight masters, inns and mailboxes: learned the moment you use them.
+ns.RegisterEvent("TAXIMAP_OPENED", function()
+    Places.Learn("flight", UnitName("npc") or "Flight master", NpcTitle() or "Flight Master")
+end)
+ns.RegisterEvent("GOSSIP_SHOW", function()
+    local title = NpcTitle()
+    if Places.KindFromTitle(title, false) == "inn" then Places.Learn("inn", UnitName("npc"), title) end
+end)
+ns.RegisterEvent("HEARTHSTONE_BOUND", function()
+    local title = NpcTitle()
+    Places.Learn("inn", UnitName("npc") or "Innkeeper", title or "Innkeeper")
+end)
+ns.RegisterEvent("MAIL_SHOW", function()
+    Places.Learn("mailbox", "Mailbox", "Mailbox")
+end)
+
+ns.RegisterEvent("MERCHANT_SHOW", function()
+    local title = NpcTitle()
+    if Places.KindFromTitle(title, false) == "supplies" then
+        Places.Learn("supplies", UnitName("npc"), title)
+    end
+end)
+
+---------------------------------------------------------------------------
+-- 2. QuestieDB (optional)
+---------------------------------------------------------------------------
+local questie = { state = "none", kinds = {} }
+Places.questie = questie
+
+local function QDB()
+    if questie.lib == nil then
+        questie.lib = false
+        if type(GetLibQuestieDB) == "function" then
+            local ok, lib = pcall(GetLibQuestieDB, 7, ns.ADDON_NAME)
+            if ok and lib then questie.lib = lib end
+        end
+    end
+    return questie.lib or nil
+end
+
+function Places.HasQuestie() return QDB() ~= nil end
+
+local function AreaToMap()
+    if questie.areaMap then return questie.areaMap end
+    local lib = QDB()
+    local zones = lib and lib.Support and lib.Support.Get and lib.Support.Get("ZoneDB")
+    local src = zones and zones.private and zones.private.areaIdToUiMapId
+    local map = {}
+    if type(src) == "string" then
+        local fn = loadstring(src)
+        local ok, t = pcall(fn or function() end)
+        if ok and type(t) == "table" then map = t end
+    elseif type(src) == "table" then
+        map = src
+    end
+    questie.areaMap = map
+    return map
+end
+
+function Places.AreaToMapID(area)
+    local map = AreaToMap()[area]
+    if map then return map end
+    if Data.maps[area] then return area end
+end
+
+-- Turns QuestieDB spawns ({[areaId] = {{x, y}}}, 0-100) into our spots.
+local function Spots(spawns, out)
+    out = out or {}
+    if type(spawns) ~= "table" then return out end
+    local areaMap = AreaToMap()
+    for area, list in pairs(spawns) do
+        local map = areaMap[area] or (Data.maps[area] and area)
+        if map and type(list) == "table" then
+            for _, c in ipairs(list) do
+                if c[1] and c[1] >= 0 then out[#out + 1] = { map = map, x = c[1] / 100, y = c[2] / 100 } end
+            end
+        end
+    end
+    return out
+end
+
+-- Reads every trainer and trade-supplies vendor from QuestieDB, a few
+-- hundred per frame so the game never stutters.
+function Places.IndexQuestie()
+    local lib = QDB()
+    if not lib or questie.state ~= "none" then return end
+    questie.state = "reading"
+    local ok, ids = pcall(lib.Npc.GetAllIds)
+    if not ok or type(ids) ~= "table" then questie.state = "failed" return end
+    local flags = lib.Enum and lib.Enum.npcFlags or {}
+    local TRAINER, VENDOR = flags.TRAINER or 16, flags.VENDOR or 4
+    local band = bit and bit.band or function(a, b) return (math.floor(a / b) % 2) * b end
+    local i = 1
+    local function Step()
+        local stop = math.min(i + 400, #ids)
+        for n = i, stop do
+            local id = ids[n]
+            local okTitle, title = pcall(lib.Npc.subName, id)
+            if okTitle and title then
+                local okF, npcFlags = pcall(lib.Npc.npcFlags, id)
+                npcFlags = okF and npcFlags or 0
+                local isTrainer = band(npcFlags, TRAINER) ~= 0
+                local kind = Places.KindFromTitle(title, isTrainer)
+                if kind and (isTrainer or kind == "auction" or kind == "bank" or kind == "flight" or kind == "inn"
+                    or (kind == "supplies" and band(npcFlags, VENDOR) ~= 0)) then
+                    local v = lib.Npc.GetAll(id, { "name", "friendlyToFaction", "spawns" })
+                    if v then
+                        local list = questie.kinds[kind] or {}
+                        questie.kinds[kind] = list
+                        for _, s in ipairs(Spots(v[3])) do
+                            s.name, s.title, s.side = v[1], title, v[2]
+                            list[#list + 1] = s
+                        end
+                    end
+                end
+            end
+        end
+        i = stop + 1
+        if i <= #ids then
+            C_Timer.After(0, function()
+                if not ns.Try("reading QuestieDB", Step) then questie.state = "failed" end
+            end)
+        else
+            questie.state = "ready"
+            ns.Fire("PLACES_UPDATED")
+        end
+    end
+    if not ns.Try("reading QuestieDB", Step) then questie.state = "failed" end
+end
+
+-- Gathering nodes from QuestieDB objects: every spot of these nodes on a map.
+function Places.NodeSpots(nodes, map)
+    local lib = QDB()
+    if not lib or not lib.Object or not lib.Object.IdsByName then return {} end
+    local out = {}
+    for _, node in ipairs(nodes) do
+        local ok, ids = pcall(lib.Object.IdsByName, node)
+        for _, id in ipairs(ok and ids or {}) do
+            local okS, spawns = pcall(lib.Object.spawns, id)
+            for _, s in ipairs(Spots(okS and spawns)) do
+                if s.map == map then out[#out + 1] = s end
+            end
+        end
+    end
+    return out
+end
+
+-- Mailboxes and forges are objects in QuestieDB; read them once, when first asked.
+local OBJECT_KINDS = { mailbox = { "Mailbox" }, forge = { "Forge" } }
+local function QuestieObjects(kind)
+    if questie.kinds[kind] then return questie.kinds[kind] end
+    local lib = QDB()
+    local names = OBJECT_KINDS[kind]
+    if not lib or not names or not lib.Object or not lib.Object.IdsByName then return nil end
+    local list = {}
+    for _, name in ipairs(names) do
+        local ok, ids = pcall(lib.Object.IdsByName, name)
+        for _, id in ipairs(ok and ids or {}) do
+            local okS, spawns = pcall(lib.Object.spawns, id)
+            for _, s in ipairs(Spots(okS and spawns)) do
+                s.name, s.title = name, name
+                list[#list + 1] = s
+            end
+        end
+    end
+    questie.kinds[kind] = list
+    return list
+end
+
+---------------------------------------------------------------------------
+-- Choosing the best spot
+---------------------------------------------------------------------------
+local function Nearest(list, faction)
+    local own = Side(faction)
+    local best, bestDist, fallback
+    for _, p in ipairs(list or {}) do
+        local friendly = not own or not p.side or p.side == "" or p.side:find(own, 1, true) ~= nil
+        if friendly then
+            local d, same = Places.Measure(p)
+            if d and same and (not bestDist or d < bestDist) then
+                best, bestDist = p, d
+            end
+            fallback = fallback or p
+        end
+    end
+    return best or fallback, bestDist
+end
+
+local function CityGuess(map, what)
+    local c = Data.cityCentre[map] or { 0.5, 0.5 }
+    return { map = map, x = c[1], y = c[2], source = "guess",
+        name = Places.MapName(map), note = "Ask a city guard for the " .. what .. "." }
+end
+
+local function NearestCity(cities, faction, what)
+    local allowed = {}
+    for _, map in ipairs(cities or {}) do
+        for _, own in ipairs(Data.capitals[faction] or {}) do
+            if own == map then allowed[#allowed + 1] = CityGuess(map, what) end
+        end
+    end
+    if #allowed == 0 then return nil end
+    return (Nearest(allowed, faction))
+end
+
+-- Returns a place { map, x, y, name, title, source, note } for a kind.
+function Places.Find(kind, rec)
+    rec = rec or ns.Character.GetCurrent() or {}
+    local faction = rec.faction
+    -- a spot you've visited wins, unless only QuestieDB knows one on this continent
+    local learned, learnedDist = Nearest(Learned()[kind], faction)
+    local q, qDist
+    if OBJECT_KINDS[kind] then
+        local list = QuestieObjects(kind)
+        if list then q, qDist = Nearest(list, faction) end
+    elseif questie.state == "ready" then
+        q, qDist = Nearest(questie.kinds[kind], faction)
+    end
+    local qMuchNearer = q and qDist and learnedDist and qDist + 300 < learnedDist
+    if learned and (learnedDist or not qDist) and not qMuchNearer then
+        return setmetatable({ source = "learned" }, { __index = learned })
+    end
+    if q then return setmetatable({ source = "questie" }, { __index = q }) end
+
+    local race = rec.raceFile or rec.race
+    local home = Data.homeCity[race or ""] or (Data.capitals[faction] or {})[1]
+    local kindName, value = kind:match("^(%a+):?(.*)$")
+    if kindName == "class" then
+        for _, map in ipairs(Data.classCities[value] or {}) do
+            if map == home then return CityGuess(home, (rec.className or "class") .. " trainer") end
+        end
+        return NearestCity(Data.classCities[value], faction, (rec.className or "class") .. " trainer")
+    elseif kindName == "prof" then
+        local guess = home and CityGuess(home, value .. " trainer")
+        return guess or NearestCity(Data.capitals[faction], faction, value .. " trainer")
+    elseif kindName == "riding" then
+        local r = Data.riding[race or ""]
+        if r then
+            return { map = r.map, x = r.x, y = r.y, source = "guess", name = r.where,
+                note = "The riding trainer is roughly here; look for the mounts." }
+        end
+        return home and CityGuess(home, "riding trainer")
+    elseif kindName == "supplies" then
+        return home and CityGuess(home, "trade supplies vendor")
+    elseif kindName == "auction" then
+        return home and CityGuess(home, "Auction House")
+    elseif kindName == "bank" then
+        return home and CityGuess(home, "bank")
+    elseif kindName == "inn" or kindName == "mailbox" or kindName == "forge" then
+        local words = { inn = "inn", mailbox = "nearest mailbox", forge = "forge" }
+        return home and CityGuess(home, words[kindName])
+    end
+end
+
+-- The best farming spot for a gathering profession at this skill.
+-- Safe zones (monsters no more than 3 levels above you) come first; among
+-- them, the zone where YOU gathered fastest wins once Coinwright has seen
+-- ten minutes of farming there, otherwise the nearest one.
+-- Returns place, tier ({min, max, nodes, zones}).
+function Places.FarmSpot(prof, rank, rec)
+    rec = rec or ns.Character.GetCurrent() or {}
+    local tiers = Data.farming[prof]
+    if not tiers then return nil end
+    local tier = tiers[#tiers]
+    for _, t in ipairs(tiers) do
+        if (rank or 0) < t.max then tier = t break end
+    end
+    local enemy = Enemy(rec.faction)
+    local level = rec.level or 1
+    local safe, risky = {}, {}
+    for _, map in ipairs(tier.zones) do
+        local info = Data.maps[map]
+        if not info or info.side ~= enemy then
+            local lv = Data.levels[map]
+            local place = { map = map, x = 0.5, y = 0.5, name = Places.MapName(map), source = "guess",
+                levels = lv, note = "Ride a loop around the zone and watch your minimap." }
+            if not lv or lv[1] <= level + 3 then safe[#safe + 1] = place else risky[#risky + 1] = place end
+        end
+    end
+    local pool = #safe > 0 and safe or risky
+    local best, bestRate
+    for _, p in ipairs(pool) do
+        local rate = ns.Learn and ns.Learn.Rate(prof, p.map)
+        if rate and (not bestRate or rate > bestRate) then best, bestRate = p, rate end
+    end
+    if not best then best = Nearest(pool, rec.faction) end
+    if best then
+        best.danger = #safe == 0
+        best.rate = bestRate
+    end
+    return best, tier
+end
+
+-- For a farming spot: the busiest patch of nodes (needs QuestieDB).
+function Places.RefineFarmSpot(place, tier)
+    if not place or not Places.HasQuestie() then return place end
+    local spots = Places.NodeSpots(tier.nodes, place.map)
+    if #spots < 3 then return place end
+    local best, bestCount = spots[1], -1
+    for _, a in ipairs(spots) do
+        local count = 0
+        for _, b in ipairs(spots) do
+            local dx, dy = a.x - b.x, a.y - b.y
+            if dx * dx + dy * dy < 0.01 then count = count + 1 end -- within ~10% of the map
+        end
+        if count > bestCount then best, bestCount = a, count end
+    end
+    return { map = place.map, x = best.x, y = best.y, name = place.name, source = "questie",
+        note = string.format("A patch with %d known spots nearby. Circle around it.", bestCount) }
+end
+
+function Places.LearnedCount()
+    local n = 0
+    for _, list in pairs(Learned()) do n = n + #list end
+    return n
+end

@@ -1,0 +1,137 @@
+--[[
+  Coinwright - Slash commands
+  /coinwright (or /cw) and its options.
+]]
+
+local _, ns = ...
+
+local HELP = {
+    "/coinwright  -  open or close the journal",
+    "/coinwright roster  -  show all your characters",
+    "/coinwright refresh  -  re-read your character and professions now",
+    "/coinwright market  -  prices and craft-or-sell advice",
+    "/coinwright goals  -  your gold goals",
+    "/coinwright goal 120 Name  -  add your own gold goal",
+    "/coinwright travel  -  trainers, supplies and farming spots",
+    "/coinwright errors  -  copy the details of any problem Coinwright hit",
+    "/coinwright guide  -  start (or stop) Coinwright's step-by-step guide",
+    "/coinwright skip  -  skip the guide's current step",
+    "/coinwright version  -  show Coinwright's and the game's version",
+    "/coinwright plan  -  copy everything the guide is thinking (for your helper)",
+    "/coinwright replan  -  forget your buy/farm answers and plan afresh",
+    "/coinwright stop  -  stop the travel arrow",
+    "/coinwright scan  -  (at the Auction House) scan all prices",
+    "/coinwright tooltip  -  turn the tooltip prices on or off",
+    "/coinwright minimap  -  hide or show the minimap button",
+    "/coinwright reset  -  move the journal back to the middle of the screen",
+    "/coinwright forget Name  -  remove a character from the Roster",
+    "/coinwright price [item]  -  show the numbers behind an item's advice",
+}
+
+local function FindCharacterKey(name)
+    if not name or name == "" or not ns.db then return nil end
+    name = name:lower()
+    for key, rec in pairs(ns.db.characters) do
+        if key:lower() == name or (rec.name and rec.name:lower() == name) then
+            return key
+        end
+    end
+end
+
+local function Handle(input)
+    local command, rest = (input or ""):match("^%s*(%S*)%s*(.-)%s*$")
+    command = (command or ""):lower()
+
+    if command == "" or command == "show" or command == "open" then
+        ns.Journal.Toggle()
+    elseif command == "roster" or command == "alts" then
+        ns.Journal.Open("roster")
+    elseif command == "market" or command == "prices" then
+        ns.Journal.Open("market")
+    elseif command == "travel" or command == "travels" or command == "gps" then
+        ns.Journal.Open("travels")
+    elseif command == "errors" or command == "error" or command == "bugs" then
+        if rest == "clear" then ns.ErrorReport.Clear() else ns.ErrorReport.Show() end
+    elseif command == "version" then
+        ns.Print(ns.UpdateReminder.Describe())
+    elseif command == "plan" then
+        ns.ErrorReport.ShowText("Coinwright's plan: press Ctrl+C to copy, then paste it to your helper", ns.Guide.Dump())
+    elseif command == "guide" then
+        if ns.Guide.IsRunning() then ns.Guide.Stop() else ns.Guide.Start() end
+    elseif command == "replan" then
+        ns.Guide.Reset()
+    elseif command == "skip" then
+        ns.Guide.Skip()
+    elseif command == "stop" then
+        if ns.Guide.IsRunning() then ns.Guide.Stop() end
+        ns.Navigator.Stop(true)
+    elseif command == "goals" then
+        ns.Journal.Open("goals")
+    elseif command == "goal" then
+        local gold, name = rest:match("^(%d+)%s*[gG]?%s+(.+)$")
+        if not gold then name, gold = rest:match("^(.-)%s+(%d+)%s*[gG]?$") end
+        local goal = gold and ns.Goals.Add(name, gold)
+        if goal then
+            ns.Print(string.format("New goal: %s for %s.", goal.name, ns.FormatMoney(goal.cost)))
+        else
+            ns.Print("Usage: /coinwright goal 120 Robes of Arcana")
+        end
+    elseif command == "scan" and ns.Scanner.ahOpen then
+        ns.Scanner.Start()
+    elseif command == "scan" or command == "refresh" then
+        local rec = ns.Character.Scan()
+        if rec then
+            ns.Print(string.format("Read %s: level %d %s, %d profession(s).",
+                rec.name or "?", rec.level or 0, rec.faction or "", #(rec.professions or {})))
+        end
+    elseif command == "tooltip" or command == "tooltips" then
+        ns.db.settings.tooltip = not ns.db.settings.tooltip
+        ns.Print(ns.db.settings.tooltip and "Tooltip prices on." or "Tooltip prices off.")
+    elseif command == "minimap" then
+        local shown = ns.MinimapButton.Toggle()
+        ns.Print(shown and "Minimap button shown." or "Minimap button hidden. Type /coinwright minimap to bring it back.")
+    elseif command == "reset" then
+        ns.Journal.ResetPosition()
+        ns.Print("Journal moved back to the centre.")
+    elseif command == "price" then
+        local itemID = tonumber(rest:match("item:(%d+)") or rest)
+        if not itemID and rest ~= "" then
+            local GetInstant = (C_Item and C_Item.GetItemInfoInstant) or _G.GetItemInfoInstant
+            itemID = GetInstant and GetInstant(rest)
+        end
+        if not itemID then
+            ns.Print("Usage: /coinwright price [shift-click an item]")
+            return
+        end
+        local market, lowest, qty, stamp = ns.Prices.GetAuction(itemID)
+        local sold, expired = ns.Prices.GetSales(itemID)
+        local price, floor, cost = ns.Selling.SuggestedPrice(itemID)
+        local a = ns.Advisor.ClassifyItem(itemID)
+        local M = function(v) return v and ns.FormatMoney(math.floor(v)) or "none" end
+        ns.Print(ns.Items.GetName(itemID) .. " (" .. itemID .. ")")
+        print(string.format("   market %s, lowest %s, %s listed, seen %d times, %s",
+            M(market), M(lowest), tostring(qty or 0), ns.Prices.TimesSeen(itemID), ns.Advisor.Age(stamp)))
+        print(string.format("   vendor pays %s, vendor sells %s, craft cost %s",
+            M(ns.Items.GetVendorSellPrice(itemID)), M(ns.Prices.GetVendorBuy(itemID)), M(cost)))
+        print(string.format("   you keep %s, floor %s, suggested %s, your sales %d sold / %d expired",
+            M(a.raw), M(floor), M(price), sold, expired))
+        print("   advice: " .. ns.Rules.Badge(a.label) .. "  " .. (a.reason or ""))
+    elseif command == "forget" then
+        local key = FindCharacterKey(rest)
+        if not key then
+            ns.Print("No character called '" .. (rest or "") .. "' in the Roster.")
+        elseif key == ns.currentKey then
+            ns.Print("You cannot forget the character you are playing.")
+        else
+            ns.Character.Forget(key)
+            ns.Print("Forgot " .. key .. ".")
+        end
+    else
+        ns.Print("Commands:")
+        for _, line in ipairs(HELP) do print("   " .. line) end
+    end
+end
+
+SLASH_COINWRIGHT1 = "/coinwright"
+SLASH_COINWRIGHT2 = "/cw"
+SlashCmdList.COINWRIGHT = Handle
