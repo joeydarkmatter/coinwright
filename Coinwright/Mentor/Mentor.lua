@@ -60,11 +60,11 @@ function Mentor.ReadTrainer(allFilters)
     local list = {}
     local count = Safe(GetNumTrainerServices) or 0
     for i = 1, count do
-        local name, sub, kind = Safe(_G.GetTrainerServiceInfo, i)
+        local name, sub, kind = Mentor.ParseService(Safe(_G.GetTrainerServiceInfo, i))
         if name and kind ~= "header" then
             local lvl = Safe(_G.GetTrainerServiceLevelReq, i) or 0
             local cost = Safe(_G.GetTrainerServiceCost, i) or 0
-            table.insert(list, { n = name, r = sub ~= "" and sub or nil, lvl = lvl, cost = cost,
+            table.insert(list, { n = name, r = sub, lvl = lvl, cost = cost, kind = kind,
                 used = kind == "used", ok = kind == "available", index = i })
         end
     end
@@ -72,9 +72,35 @@ function Mentor.ReadTrainer(allFilters)
     return list
 end
 
+-- GetTrainerServiceInfo's returns differ between game versions: Classic
+-- gives name, rank, category; WoW: Forever gives name, category, ...
+-- Find the category wherever it is, and a rank only if there is one.
+local CATEGORIES = { available = true, unavailable = true, used = true, header = true }
+function Mentor.ParseService(name, ...)
+    if not name then return nil end
+    local kind, sub
+    for i = 1, math.min(select("#", ...), 4) do
+        local v = select(i, ...)
+        if type(v) == "string" and CATEGORIES[v] then kind = kind or v
+        elseif i == 1 and type(v) == "string" and v ~= "" then sub = v end
+    end
+    return name, sub, kind or "available"
+end
+
 local function Record(rec)
     rec = rec or ns.Character.GetCurrent()
-    return rec and rec.training
+    local t = rec and rec.training
+    if t and not t.fixed then
+        for _, s in ipairs(t.services or {}) do
+            if s.r and CATEGORIES[s.r] then
+                s.kind, s.r = s.r, nil
+                s.used = s.used or s.kind == "used"
+            end
+        end
+        t.level = t.level or rec.level
+        t.fixed = true
+    end
+    return t
 end
 
 function Mentor.Learn()
@@ -84,9 +110,9 @@ function Mentor.Learn()
     if not list or #list == 0 then return end
     local saved = {}
     for _, s in ipairs(list) do
-        saved[#saved + 1] = { n = s.n, r = s.r, lvl = s.lvl, cost = s.cost, used = s.used }
+        saved[#saved + 1] = { n = s.n, r = s.r, lvl = s.lvl, cost = s.cost, used = s.used, kind = s.kind }
     end
-    rec.training = { t = time(), trainer = UnitName("npc"), services = saved }
+    rec.training = { t = time(), trainer = UnitName("npc"), services = saved, level = rec.level }
     ns.Fire("TRAINING_UPDATED")
     return list
 end
@@ -97,13 +123,27 @@ function Mentor.Available(rec)
     rec = rec or ns.Character.GetCurrent() or {}
     local out, total = {}, 0
     if not t then return out, 0 end
+    local level, readAt = rec.level or 1, t.level or 0
     for _, s in ipairs(t.services) do
-        if not s.used and s.lvl <= (rec.level or 1) then
+        if Mentor.CanLearnNow(s, level, readAt) then
             out[#out + 1] = s
             total = total + (s.cost or 0)
         end
     end
+    table.sort(out, function(a, b) return a.lvl < b.lvl end)
     return out, total
+end
+
+-- Learnable now: the trainer said "available", or it was only waiting
+-- for a level you've reached since. "Unavailable" below the level you had
+-- when the list was read means something else blocks it (a talent you
+-- don't have, an earlier rank), so it isn't counted.
+function Mentor.CanLearnNow(s, level, readAt)
+    if s.used or s.kind == "used" or s.r == "used" then return false end
+    if s.lvl > level then return false end
+    local kind = s.kind or (CATEGORIES[s.r or ""] and s.r) or "available"
+    if kind == "available" then return true end
+    return kind == "unavailable" and s.lvl > (readAt or 0)
 end
 
 function Mentor.Upcoming(rec, levels)
@@ -113,7 +153,7 @@ function Mentor.Upcoming(rec, levels)
     if not t then return out end
     local level = rec.level or 1
     for _, s in ipairs(t.services) do
-        if not s.used and s.lvl > level and s.lvl <= level + (levels or 2) then out[#out + 1] = s end
+        if not s.used and s.kind ~= "used" and s.lvl > level and s.lvl <= level + (levels or 2) then out[#out + 1] = s end
     end
     table.sort(out, function(a, b) return a.lvl < b.lvl end)
     return out
@@ -122,7 +162,8 @@ end
 function Mentor.HasTrainerList(rec) return Record(rec) ~= nil end
 
 function Mentor.Describe(s)
-    return s.r and (s.n .. " (" .. s.r .. ")") or s.n
+    if s.r and not CATEGORIES[s.r] then return s.n .. " (" .. s.r .. ")" end
+    return s.n
 end
 
 -- A spell you just learned crosses it off the list.

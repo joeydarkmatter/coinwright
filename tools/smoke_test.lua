@@ -747,6 +747,19 @@ assert(not tb._shown, "button hides with the trainer")
 C_Spell = { GetSpellName = function(id) return id == 285 and "Heroic Strike" or nil end }
 ev(frames[1], "LEARNED_SPELL_IN_TAB", 285)
 assert(#(NS.Mentor.Available()) == 0, "learned skill crossed off")
+-- WoW: Forever's trainer gives name, category (no rank): known spells must not count
+local fakeRec = { level = 35, training = { level = 35, services = {
+    { n = "Smite", r = "used", lvl = 0, cost = 90 }, { n = "Holy Nova", r = "unavailable", lvl = 28, cost = 4770 },
+    { n = "Levitate", r = "available", lvl = 34, cost = 8100 }, { n = "Renew", r = "unavailable", lvl = 38, cost = 9000 } } } }
+local fa, fcost = NS.Mentor.Available(fakeRec)
+assert(#fa == 1 and fa[1].n == "Levitate" and fcost == 8100, "only really learnable skills: " .. #fa)
+fakeRec.level = 38
+assert(#(NS.Mentor.Available(fakeRec)) == 2, "Renew learnable once level 38 is reached")
+assert(NS.Mentor.Describe(fakeRec.training.services[1]) == "Smite", "no (used) in names")
+local n1, sub1, kind1 = NS.Mentor.ParseService("Smite", "used", 1234)
+assert(n1 == "Smite" and sub1 == nil and kind1 == "used", "forever order parsed")
+local n2, sub2, kind2 = NS.Mentor.ParseService("Smite", "Rank 2", "available")
+assert(sub2 == "Rank 2" and kind2 == "available", "classic order parsed")
 -- talents and the level-up card
 UnitCharacterPoints = function() return 2 end
 assert(NS.Mentor.UnspentTalents() == 2, "unspent talents read")
@@ -808,6 +821,14 @@ sold = {}
 ev(frames[1], "MERCHANT_SHOW")
 assert(#sold == 0, "switch off works")
 C_Container.GetContainerItemInfo = realInfo
+-- a right-click on a bag item at the Auction House gets Coinwright's price too
+local hookedFn
+hooksecurefunc = function(t, name, fn) if name == "SetPostItem" then hookedFn = fn end end
+C_Item.GetItemID = function(loc) return loc.item end
+NS.Scanner.ahOpen = true
+NS.Selling.HookBags()
+assert(hookedFn, "bag right-click hooked")
+hookedFn(AuctionHouseFrame, { item = 118 })
 -- feedback report: one box, everything in it
 UnitCharacterPoints = nil -- Forever may have no talent API we know: must not break the report
 SlashCmdList.COINWRIGHT("report")

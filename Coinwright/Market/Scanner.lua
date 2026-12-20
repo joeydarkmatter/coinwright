@@ -95,25 +95,43 @@ function Scanner.Start()
     ns.Print("Scanning the Auction House... this can take up to a minute.")
     ns.Dwarf.Print("scanStart")
     AH.ReplicateItems()
+    lastCount = nil
+    C_Timer.After(3, Scanner.Poll)
     ns.Fire("SCAN_STATE")
     -- If the server never answers, give up after two minutes.
     C_Timer.After(120, function()
         if Scanner.state == "waiting" then
             Scanner.state = "idle"
-            ns.Print("The Auction House did not answer. Try again in a few minutes.")
+            ns.Print("The Auction House did not answer. Keep its window open for the whole scan, and try again when the 15 minutes are up.")
             ns.Fire("SCAN_STATE")
         end
     end)
     return true
 end
 
-ns.RegisterEvent("REPLICATE_ITEM_LIST_UPDATE", function()
+local function BeginProcessing()
     if Scanner.state ~= "waiting" then return end
     Scanner.state = "processing"
     total = AH.GetNumReplicateItems() or 0
     index, auctions, buckets = 0, 0, {}
     processor:Show()
-end)
+end
+ns.RegisterEvent("REPLICATE_ITEM_LIST_UPDATE", BeginProcessing)
+
+-- Some game versions don't send the "list ready" event reliably: look for
+-- the results ourselves every few seconds, and start once the count stops growing.
+local lastCount
+function Scanner.Poll()
+    if Scanner.state ~= "waiting" then return end
+    local ok, n = pcall(AH.GetNumReplicateItems)
+    n = ok and n or 0
+    if n > 0 and n == lastCount then
+        BeginProcessing()
+        return
+    end
+    lastCount = n
+    C_Timer.After(3, Scanner.Poll)
+end
 
 ns.RegisterEvent("AUCTION_HOUSE_SHOW", function()
     Scanner.ahOpen = true
@@ -123,5 +141,9 @@ end)
 
 ns.RegisterEvent("AUCTION_HOUSE_CLOSED", function()
     Scanner.ahOpen = false
+    if Scanner.state == "waiting" then
+        Scanner.state = "idle"
+        ns.Print("The scan stopped because the Auction House window closed. Keep it open until the scan says it's complete.")
+    end
     ns.Fire("SCAN_STATE")
 end)

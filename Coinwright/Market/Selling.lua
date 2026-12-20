@@ -63,8 +63,13 @@ local function SuggestPrice(itemID)
     end
     if not price then return end
 
-    local frame = AuctionHouseFrame and AuctionHouseFrame.CommoditiesSellFrame
-    local input = frame and frame:IsShown() and frame.PriceInput
+    -- materials use the commodities screen, gear the item screen
+    local frame
+    for _, key in ipairs({ "CommoditiesSellFrame", "ItemSellFrame" }) do
+        local f = AuctionHouseFrame and AuctionHouseFrame[key]
+        if f and f.IsShown and f:IsShown() then frame = f break end
+    end
+    local input = frame and frame.PriceInput
     local filled = false
     if ns.db.settings.fillPrice and input and input.SetAmount then
         filled = pcall(input.SetAmount, input, price)
@@ -124,10 +129,7 @@ function Selling.PutUpForSale(itemID, confirmed)
         ns.Print(ns.Items.GetName(itemID) .. " is not in your bags.")
         return false
     end
-    if C_AuctionHouse and C_AuctionHouse.IsSellItemValid and not C_AuctionHouse.IsSellItemValid(location, false) then
-        ns.Print(ns.Items.GetName(itemID) .. " cannot be sold at the Auction House.")
-        return false
-    end
+
     local advice = ns.Advisor.ClassifyItem(itemID)
     if not confirmed and NOT_FOR_AH[advice.label] then
         ns.Popup.Show({
@@ -140,15 +142,32 @@ function Selling.PutUpForSale(itemID, confirmed)
         })
         return false
     end
+    Selling.ownPost = true
     local ok, err = pcall(AuctionHouseFrame.SetPostItem, AuctionHouseFrame, location)
+    Selling.ownPost = false
     if not ok then
-        ns.Print("The Auction House would not take that item (" .. tostring(err) .. ").")
+        ns.Print("The Auction House would not take " .. ns.Items.GetName(itemID) .. " (" .. tostring(err) .. "). Soulbound items and quest items can't be sold there.")
         return false
     end
     if advice.label == "sell" then ns.Dwarf.Print("sell") end
     SuggestWhenReady(itemID)
     return true
 end
+
+-- The game's own right-click on a bag item (with the Auction House open)
+-- puts it in the sell screen; Coinwright then adds its advice and price.
+local hooked
+local function HookBags()
+    if hooked or not AuctionHouseFrame or not AuctionHouseFrame.SetPostItem or not hooksecurefunc then return end
+    hooked = true
+    hooksecurefunc(AuctionHouseFrame, "SetPostItem", function(_, location)
+        if Selling.ownPost then return end
+        local ok, itemID = pcall(C_Item.GetItemID, location)
+        if ok and itemID then SuggestWhenReady(itemID) end
+    end)
+end
+ns.On("AH_OPENED", function() C_Timer.After(0, HookBags) end)
+Selling.HookBags = HookBags
 
 function Selling.CanSellHere()
     return ns.Scanner.ahOpen and AuctionHouseFrame and AuctionHouseFrame.SetPostItem and true or false
