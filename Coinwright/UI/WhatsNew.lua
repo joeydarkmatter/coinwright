@@ -9,10 +9,16 @@ local _, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
-WhatsNew.version = "1.2.0"
+WhatsNew.version = "1.2.1"
 WhatsNew.text = table.concat({
+    "|cff2a6b1aNew in 1.2.1: easy-to-read text|r",
+    "- New lettering made for easy reading, also with dyslexia: Lexend everywhere (no fancy title letters). Prefer another? Settings > Looks & text > Font has Atkinson.",
+    "- Bigger text: 130% to start, and the slider goes from 100% to 180%.",
+    "- Near-black words on a plain light page, dark brown headings, and more space between lines.",
+    "- The journal is bigger too, and buttons grow to fit their words.",
+    "",
     "|cff2a6b1aNew in 1.2.0: a new look|r",
-    "- New lettering: Cinzel for titles, Alegreya Sans for reading. Text starts at 110%; change it with the Text size slider (Settings > Looks & text, 90% to 140%).",
+    "- A text size slider (Settings > Looks & text).",
     "- The game's own parchment and gold-trimmed frames on the journal, pop-ups and panels.",
     "- The journal's sections are now a side rail on the left, each with an icon. Drag the bottom-right corner to resize the window (/cw reset puts it back).",
     "- Coinwright's dwarf now talks: a small 3D dwarf from the game's own models moves as he speaks, on pop-ups, beside the guide's step and at the top of the journal. Switch it off under Settings > Looks & text.",

@@ -65,9 +65,9 @@ function page:Build(content, width)
     self.money:SetPoint("TOPRIGHT", -4, -6)
     self.money:SetJustifyH("RIGHT")
 
-    self.levelBar = T.SkillBar(content, width - 8, 12)
+    self.levelBar = T.SkillBar(content, width - 8, 20)
     self.levelBar:SetPoint("TOPLEFT", 4, -50)
-    self.roadBar = T.SkillBar(content, width - 8, 12)
+    self.roadBar = T.SkillBar(content, width - 8, 20)
     self.roadBar:SetPoint("TOPLEFT", self.levelBar, "BOTTOMLEFT", 0, -6)
     self.paceText = T.Text(content, 11, "body", C.inkSoft)
     self.paceText:SetPoint("TOPLEFT", self.roadBar, "BOTTOMLEFT", 0, -4)
@@ -93,12 +93,11 @@ function page:Build(content, width)
     card.button:SetHeight(28)
     card.button:SetPoint("RIGHT", -10, 0)
     card.title = T.Text(card, 16, "title", C.ink)
-    card.title:SetPoint("TOPLEFT", card.icon, "TOPRIGHT", 10, 0)
+    card.title:SetPoint("TOPLEFT", 60, -12)
     card.title:SetPoint("RIGHT", card.button, "LEFT", -8, 0)
     card.status = T.Text(card, 12, "body", C.inkSoft)
     card.status:SetPoint("TOPLEFT", card.title, "BOTTOMLEFT", 0, -3)
     card.status:SetPoint("RIGHT", card.button, "LEFT", -8, 0)
-    card.status:SetMaxLines(2)
     self.guideCard = card
 
     self.bestHeading = T.Heading(content, "Coinwright Says", width)
@@ -167,18 +166,32 @@ function page:Refresh(content, width)
         card.button.label:SetText("Start guide")
     end
 
+    -- lay the top out by the real text heights, so bigger text never overlaps
+    local function H(fs, min) return math.max(min or 0, fs:GetStringHeight() or 14) end
+    local y = -2 - H(self.nameText) - 2 - H(self.descText) - 8
+    self.levelBar:ClearAllPoints(); self.levelBar:SetPoint("TOPLEFT", 4, y)
+    y = y - 20 - 6 - 20 - 4 - H(self.paceText) - 12
+    card:ClearAllPoints(); card:SetPoint("TOPLEFT", 2, y)
+    local cardH = math.max(62, 12 + H(card.title) + 3 + H(card.status) + 12, (card.button:GetHeight() or 28) + 20)
+    card:SetHeight(cardH)
+    y = y - cardH - 14
+    self.bestHeading:ClearAllPoints(); self.bestHeading:SetPoint("TOPLEFT", 4, y)
+    y = y - H(self.bestHeading) - 14
+    local top = y
+    self.best:ClearAllPoints(); self.best:SetPoint("TOPLEFT", 0, top)
+    self.quiet:ClearAllPoints(); self.quiet:SetPoint("TOPLEFT", 8, top - 4)
+
     local steps = ns.Hearth.Steps(rec)
-    local y
     if steps[1] then
         self.best:Set(steps[1])
         self.best:Show()
         self.quiet:Hide()
-        y = -210 - self.best:GetHeight() - 16
+        y = top - self.best:GetHeight() - 16
     else
         self.best:Hide()
         self.quiet:SetText(DwarfQuote())
         self.quiet:Show()
-        y = -242
+        y = top - H(self.quiet) - 20
     end
 
     for _, row in ipairs(self.rows) do row:Hide() end
@@ -187,7 +200,7 @@ function page:Refresh(content, width)
         self.moreHeading:SetPoint("TOPLEFT", 4, y)
         self.moreHeading:Show()
         self.moreLine:Show()
-        y = y - 30
+        y = y - H(self.moreHeading) - 14
         for i = 2, math.min(#steps, 7) do
             local row = self.rows[i - 1]
             if not row then

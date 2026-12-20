@@ -16,12 +16,12 @@ local T = ns.Theme
 local Journal = { pages = {} }
 ns.Journal = Journal
 
-local WIDTH, HEIGHT = 800, 600  -- the size you dragged it to (saved), see LoadSize
-local MIN_W, MIN_H, MAX_W = 720, 520, 1200
-local RAIL = 176                -- the leather side rail with the sections
+local WIDTH, HEIGHT = 920, 680  -- the size you dragged it to (saved), see LoadSize
+local MIN_W, MIN_H, MAX_W = 780, 600, 1300
+local RAIL = 200                -- the leather side rail with the sections
 local CONTENT_INSET_X = 24
-local TAB_HEIGHT, TAB_GAP = 40, 4
-local SUB_WIDTH = 130
+local TAB_HEIGHT, TAB_GAP = 46, 4
+local SUB_WIDTH = 150
 local function ContentWidth() return WIDTH - RAIL - CONTENT_INSET_X * 2 - 14 end -- room for the scroll bar
 Journal.contentWidth = ContentWidth()
 
@@ -29,7 +29,7 @@ local function LoadSize()
     local size = ns.db and ns.db.settings.journal.size
     if size and size[1] then
         WIDTH = math.max(MIN_W, math.min(MAX_W, size[1]))
-        HEIGHT = math.max(MIN_H, size[2] or 600)
+        HEIGHT = math.max(MIN_H, size[2] or 680)
     end
     Journal.contentWidth = ContentWidth()
 end
@@ -69,7 +69,7 @@ function Journal.ResetPosition()
     if ns.db then ns.db.settings.journal.position = nil end
     if Journal.frame then
         RestorePosition(Journal.frame)
-        Journal.SetSize(800, 600)
+        Journal.SetSize(920, 680)
     end
 end
 
@@ -226,7 +226,7 @@ function Journal.Create()
     f.moduleName:SetPoint("LEFT", f.moduleTitle, "RIGHT", 12, -2)
     local tabRow = CreateFrame("Frame", nil, f)
     tabRow:SetHeight(28)
-    tabRow:SetPoint("TOPLEFT", RAIL + CONTENT_INSET_X, -58)
+    tabRow:SetPoint("TOPLEFT", RAIL + CONTENT_INSET_X, -64)
     tabRow:SetPoint("RIGHT", f, "RIGHT", -CONTENT_INSET_X, 0)
     f.tabRow = tabRow
     f.subTabs = {}
@@ -236,12 +236,12 @@ function Journal.Create()
     end
 
     local rule = T.Divider(f, WIDTH - RAIL - 30)
-    rule:SetPoint("TOPLEFT", RAIL + 14, -88)
+    rule:SetPoint("TOPLEFT", RAIL + 14, -102)
     rule:SetPoint("RIGHT", f, "RIGHT", -16, 0)
 
     -- Content area
     local content = CreateFrame("Frame", nil, f)
-    content:SetPoint("TOPLEFT", RAIL + CONTENT_INSET_X, -108)
+    content:SetPoint("TOPLEFT", RAIL + CONTENT_INSET_X, -120)
     content:SetPoint("BOTTOMRIGHT", -CONTENT_INSET_X + 6, 36)
     f.content = content
 
@@ -327,7 +327,7 @@ function Journal.LayoutTabs()
                 if module.id == "settings" then
                     tab:SetPoint("BOTTOMLEFT", f.rail, "BOTTOMLEFT", 10, 70)
                 else
-                    tab:SetPoint("TOPLEFT", f.rail, "TOPLEFT", 10, -74 - i * (TAB_HEIGHT + TAB_GAP))
+                    tab:SetPoint("TOPLEFT", f.rail, "TOPLEFT", 10, -86 - i * (TAB_HEIGHT + TAB_GAP))
                 end
                 i = i + 1
             end
@@ -350,10 +350,12 @@ function Journal.UpdateTabs()
     f.moduleTitle:SetText(module and module.title or "")
     f.moduleName:SetText(module and module.plain or "")
     if #pages > 1 then
-        for i, page in ipairs(pages) do
+        local x = 0
+        for _, page in ipairs(pages) do
             local b = f.subTabs[page.id]
             b:ClearAllPoints()
-            b:SetPoint("LEFT", f.tabRow, "LEFT", (i - 1) * (SUB_WIDTH + 6), 0)
+            b:SetPoint("LEFT", f.tabRow, "LEFT", x, 0)
+            x = x + (b:GetWidth() or SUB_WIDTH) + 6
             b:Show()
             local active = page.id == Journal.currentPage
             b:SetDimmed(not active)

@@ -14,6 +14,17 @@ ns.Widgets = W
 -- The game's own red-and-gold button, with Coinwright's readable label.
 -- onClick runs on a real mouse click.
 local GOLD, WHITE = { 1, 0.82, 0.1 }, { 1, 1, 1 }
+W.buttons = setmetatable({}, { __mode = "v" })
+
+function W.FitButton(b)
+    local w = b.label:GetStringWidth() or 0
+    b:SetWidth(math.max(b.minWidth, w + 24))
+    b.setHeight(b, math.max(b.minHeight, (b.label:GetStringHeight() or 14) + 10))
+end
+
+ns.On("TEXT_SCALE_CHANGED", function()
+    for _, b in pairs(W.buttons) do W.FitButton(b) end
+end)
 function W.Button(parent, text, width, onClick)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     b:SetSize(width or 180, 28)
@@ -22,7 +33,17 @@ function W.Button(parent, text, width, onClick)
     b.label:SetPoint("CENTER", 0, 0)
     b.label:SetJustifyH("CENTER")
     b.label:SetWordWrap(false)
+    -- a bigger text size makes the button wider, never cuts the words off
+    b.minWidth, b.minHeight = width or 180, 28
+    b.setHeight = b.SetHeight
+    b.SetHeight = function(self, h) self.minHeight = h; W.FitButton(self) end
+    local setText = b.label.SetText
+    b.label.SetText = function(fs, t)
+        setText(fs, t)
+        W.FitButton(b)
+    end
     b.label:SetText(text)
+    table.insert(W.buttons, b)
     b:HookScript("OnEnter", function(self) self.label:SetTextColor(unpack(WHITE)) end)
     b:HookScript("OnLeave", function(self) self.label:SetTextColor(unpack(GOLD)) end)
     b:SetScript("OnClick", onClick)

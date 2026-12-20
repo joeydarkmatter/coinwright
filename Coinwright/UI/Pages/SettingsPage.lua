@@ -78,11 +78,16 @@ local SECTIONS = {
     {
         title = "Looks & text",
         rows = {
-            { kind = "slider", title = "Text size", desc = "Makes every Coinwright text bigger or smaller. 110% is the recommended size.",
-              min = 0.9, max = 1.4, step = 0.05, default = 1.1,
+            { kind = "slider", title = "Text size", desc = "Makes every Coinwright text bigger or smaller. 130% is the recommended size.",
+              min = T.MIN_SCALE, max = T.MAX_SCALE, step = 0.05, default = T.DEFAULT_SCALE,
               get = function() return T.Scale() end,
               set = function(v) S().textScale = v; T.Rescale(); ns.Fire("TEXT_SCALE_CHANGED") end,
               fmt = function(v) return math.floor(v * 100 + 0.5) .. "%" end },
+            Stepper({ title = "Font", desc = "Both are made to be easy to read, also with dyslexia. Pick the one that feels clearest to you.",
+                cycle = { "lexend", "atkinson" }, default = "lexend",
+                get = function() return S().fontSet or "lexend" end,
+                set = function(v) S().fontSet = v; T.Rescale(); ns.Fire("TEXT_SCALE_CHANGED") end,
+                fmt = function(v) return T.fontSets[v] and T.fontSets[v].name or v end }),
             Toggle("Talking dwarf portrait", "Coinwright's dwarf appears beside what he says and moves as he talks.",
                 function() return DwarfSettings().portrait ~= false end,
                 function(v) DwarfSettings().portrait = v; ns.Portrait.UpdateAll() end, true),

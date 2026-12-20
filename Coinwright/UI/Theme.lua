@@ -11,11 +11,14 @@ ns.Theme = T
 
 T.media = "Interface\\AddOns\\Coinwright\\Media\\"
 
+-- High contrast on purpose (easy for dyslexic and tired eyes): near-black
+-- text on a plain light cream page, headings in dark brown, no busy
+-- texture behind words.
 T.colors = {
-    parchment = { 0.88, 0.79, 0.60 },
-    ink       = { 0.23, 0.14, 0.06 },
-    inkSoft   = { 0.40, 0.28, 0.15 },
-    gold      = { 0.62, 0.42, 0.05 },
+    parchment = { 0.97, 0.94, 0.86 },
+    ink       = { 0.07, 0.05, 0.03 },
+    inkSoft   = { 0.22, 0.17, 0.11 },
+    gold      = { 0.36, 0.18, 0.02 },
     goldBar   = { 0.80, 0.60, 0.15 },
     green     = { 0.16, 0.40, 0.10 },
     red       = { 0.55, 0.12, 0.08 },
@@ -25,20 +28,39 @@ T.colors = {
     tabActive = { 1.00, 0.82, 0.30 },
 }
 
--- Bundled free fonts (SIL Open Font License, see Media\Fonts): Cinzel for
--- titles, Alegreya Sans for reading. If the game can't load one, the
--- game's own fonts stand in.
-T.fonts = {
-    title = T.media .. "Fonts\\Cinzel-Bold.ttf",
-    body  = T.media .. "Fonts\\AlegreyaSans-Regular.ttf",
-    bold  = T.media .. "Fonts\\AlegreyaSans-Bold.ttf",
+-- Bundled free fonts (SIL Open Font License, see Media\Fonts), picked to
+-- be easy to read with dyslexia: Lexend (made for reading fluency) by
+-- default, Atkinson Hyperlegible (made for low vision) as the other choice.
+-- No decorative lettering anywhere. If the game can't load a font, its
+-- own plain font stands in.
+T.fontSets = {
+    lexend = { title = "Lexend-SemiBold", body = "Lexend-Regular", bold = "Lexend-SemiBold", name = "Lexend" },
+    atkinson = { title = "Atkinson-Bold", body = "Atkinson-Regular", bold = "Atkinson-Bold", name = "Atkinson" },
 }
-T.fallback = { title = "Fonts\\MORPHEUS.TTF", body = "Fonts\\FRIZQT__.TTF", bold = "Fonts\\FRIZQT__.TTF" }
+T.fallback = { title = "Fonts\\FRIZQT__.TTF", body = "Fonts\\FRIZQT__.TTF", bold = "Fonts\\FRIZQT__.TTF" }
+T.fonts = {}
+function T.ApplyFontSet()
+    local id = ns.db and ns.db.settings and ns.db.settings.fontSet or "lexend"
+    local set = T.fontSets[id] or T.fontSets.lexend
+    for _, kind in ipairs({ "title", "body", "bold" }) do
+        T.fonts[kind] = T.media .. "Fonts\\" .. set[kind] .. ".ttf"
+    end
+end
+T.ApplyFontSet()
+ns.On("DB_READY", function()
+    local s = ns.db.settings
+    -- 1.2.1: the text got bigger; older saved sizes start again at the new default
+    if (s.textVersion or 0) < 2 then s.textScale = nil; s.textVersion = 2 end
+    T.ApplyFontSet()
+end)
 
--- Text size from Settings (0.9 to 1.4; 1.1 by default).
+T.DEFAULT_SCALE = 1.3
+T.MIN_SCALE, T.MAX_SCALE = 1.0, 1.8
+
+-- Text size from Settings (100% to 180%; 130% by default).
 function T.Scale()
     local s = ns.db and ns.db.settings and ns.db.settings.textScale
-    return s or 1.1
+    return s or T.DEFAULT_SCALE
 end
 
 -- Sets a font string's font in Coinwright style, at the chosen text size.
@@ -51,6 +73,7 @@ function T.SetFont(fs, kind, size, flags)
     local ok = fs:SetFont(T.fonts[kind] or T.fonts.body, size, flags)
     if not ok then ok = fs:SetFont(T.fallback[kind] or T.fallback.body, size, flags) end
     if not ok then fs:SetFontObject("GameFontNormal") end
+    if fs.SetSpacing then fs:SetSpacing(math.floor(size * 0.3 + 0.5)) end -- roomy lines
     made[fs] = { kind, base, flags }
 end
 
@@ -62,6 +85,7 @@ end
 
 -- After the text size changes: every label made with T.Text follows.
 function T.Rescale()
+    T.ApplyFontSet()
     for fs, info in pairs(made) do T.SetFont(fs, info[1], info[2], info[3]) end
 end
 
@@ -103,7 +127,8 @@ function T.Skin(frame, kind)
         end
     else
         base:SetColorTexture(unpack(T.colors.parchment))
-        if art:SetTexture(T.art.parchment) ~= false then art:SetVertexColor(1, 0.97, 0.9, 1) end
+        -- the page stays plain so words stand out; the frame carries the look
+        art:Hide()
     end
     if frame.SetBackdrop then
         frame:SetBackdrop({ edgeFile = T.art.goldBorder, edgeSize = 24, insets = { left = 4, right = 4, top = 4, bottom = 4 } })

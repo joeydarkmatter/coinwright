@@ -1098,7 +1098,7 @@ do
     assert(J.contentWidth > 600 and CoinwrightDB.settings.journal.size[1] == 1000, "journal resized")
     for _, p in ipairs(J.pages) do J.ShowPage(p.id) end
     J.SetSize(400, 100)
-    assert(CoinwrightDB.settings.journal.size[1] == 720, "never smaller than the minimum")
+    assert(CoinwrightDB.settings.journal.size[1] == 780, "never smaller than the minimum")
     J.ShowPage("hearth")
     J.frame:Hide()
     local G = NS.Guide
