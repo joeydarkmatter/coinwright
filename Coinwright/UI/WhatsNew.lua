@@ -9,8 +9,20 @@ local _, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
-WhatsNew.version = "1.6.1"
+WhatsNew.version = "1.7.0"
 WhatsNew.text = table.concat({
+    "|cff2a6b1aNew in 1.7.0: rotation numbers|r",
+    "- Big coloured numbers on your action buttons show the order to press them: 1 Gold (top priority), 2 Purple (top when Gold is on cooldown or can't be used), 3 Blue, 4 Green.",
+    "- The order comes from your target before the pull: a normal enemy, an elite, a caster (interrupt first), several enemies, or a humanoid that runs away (slow it first). Coinwright picks it for you. It's fixed at the pull and never changes during the fight. These are set orders, not live advice.",
+    "- Your role comes from your spec, or from the Group Finder role in a group. You can override it on the Profile page (\"Rotation numbers role\").",
+    "- A small \"Order: Coinwright\" button sits to the left of your action bar. Click it for the plain default order. Turn the numbers off in Settings or with /cw rotation off.",
+    "- Warriors (Arms, Fury, Protection), priests (Shadow, plus heals in a group) and mages (Frost, Fire, Arcane) have orders so far. Other classes come next and show no numbers yet.",
+    "- The report has a new \"Rotation numbers\" section. Please send one after a few fights: it shows whether Forever lets addons read your target (elite or not, mana, creature type) and count enemy nameplates.",
+    "",
+    "|cff2a6b1aNew in 1.7.0: the Wish List redesign|r",
+    "- Each wish is a card under the quest tracker: the item, who it's for and who makes it, a five-part progress bar, what happens next, and Open and Go now buttons.",
+    "- Open shows the Wish List window: the five steps as cards (done, now, next, last, and whose step each is), every material with how many you have, what's being mailed and what's still needed, with Farm it and Buy it buttons, and other ways to get the item. Pause, Cancel wish and Go now sit at the bottom.",
+    "",
     "|cff2a6b1aFixed in 1.6.1 (from your report)|r",
     "- No more gear you can't use. A weapon whose skill you haven't learned (like a gun) is only suggested once you can train it (level 10, Polearms 20). The arrow then takes you to the right weapon master first: for guns, Buliwyf Stonehand in Ironforge. The item's own steps wait until you've learned it. Weapons your class can never use are left out.",
     "- Every way to get an item now shows, not just the Auction House: quests, dungeon and named drops, vendors, crafting (yours or an alt's), and farming rare drops from ordinary monsters (marked as a long farm).",

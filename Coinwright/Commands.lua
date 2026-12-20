@@ -70,6 +70,16 @@ local function Handle(input)
         for _, l in ipairs(ns.GoldPlan.Breakdown(st)) do ns.Print("  " .. l) end
     elseif command == "professions" or command == "profs" then
         ns.GoldPlan.ShowPick(nil, true)
+    elseif command == "rotation" or command == "numbers" then
+        if rest == "off" then ns.db.settings.rotationNumbers = false; ns.Rotation.Clear(); ns.Print("Rotation numbers off. /cw rotation on brings them back.")
+        elseif rest == "on" then ns.db.settings.rotationNumbers = true; ns.Rotation.Update(); ns.Rotation.ShowToggle(); ns.Print("Rotation numbers on.")
+        elseif rest == "default" then ns.Rotation.SetMode("default")
+        elseif rest == "auto" then ns.Rotation.SetMode("auto")
+        else
+            local lines = {}
+            ns.Rotation.Report(function(fmt, ...) lines[#lines + 1] = string.format(fmt, ...) end)
+            for _, l in ipairs(lines) do ns.Print(l) end
+        end
     elseif command == "bars" then
         if rest == "undo" then ns.Bars.Undo() elseif rest == "reset" then ns.Bars.Reset() else ns.Bars.Setup() end
     elseif command == "gear" then

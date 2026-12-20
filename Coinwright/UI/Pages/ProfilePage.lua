@@ -79,6 +79,17 @@ local function Rows(rec)
           end,
           left = function() P.Set("danger", Cycle(P.dangerOrder, P.Get(rec).danger, -1), rec) end,
           right = function() P.Set("danger", Cycle(P.dangerOrder, P.Get(rec).danger, 1), rec) end },
+        { label = "Rotation numbers role", value = function()
+              local r = P.Get(rec).rotationRole or "auto"
+              if r == "auto" and ns.Rotation then
+                  local role, from = ns.Rotation.Role(rec)
+                  return string.format("Automatic (now %s, from %s)", role, ({ spec = "your spec", group = "your group role", alone = "playing alone", you = "you" })[from] or from)
+              end
+              return r:sub(1, 1):upper() .. r:sub(2)
+          end,
+          left = function() P.Set("rotationRole", Cycle({ "auto", "damage", "tank", "healer" }, P.Get(rec).rotationRole or "auto", -1), rec) end,
+          right = function() P.Set("rotationRole", Cycle({ "auto", "damage", "tank", "healer" }, P.Get(rec).rotationRole or "auto", 1), rec) end,
+          help = "Which numbers go on your action buttons. Automatic uses your spec, or your Group Finder role in a group. A healer playing alone gets the damage numbers." },
         Toggle("autoQuest", "Accept and hand in quests for me", "When you talk to a quest giver. Hold Shift to skip it once. Reward choices are only made for you when one is a clear upgrade."),
         Toggle("abandonPopup", "Suggest dropping quests that aren't worth it", "A pop-up asks first; Coinwright never drops a quest by itself."),
         Toggle("gather", "Gathering steps and detours", "Mining, Herbalism and Skinning steps join the route, and the arrow bends through herb and ore spots up to a minute away when they lie towards your goal."),

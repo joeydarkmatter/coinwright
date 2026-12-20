@@ -544,7 +544,7 @@ function Acquire.Wish(rec, id, option)
         if w.item == id and w.from == ns.currentKey and Active(w) then return w end
     end
     local w = { item = id, name = ns.Items.GetName(id), from = ns.currentKey, fromName = rec.name, crafter = option.crafter,
-        crafterName = option.crafterName, state = "open", at = time() }
+        crafterName = option.crafterName, state = "open", at = time(), slot = rec.gearPlan and rec.gearPlan[id] and rec.gearPlan[id].slot }
     table.insert(Wishes(), w)
     return w
 end
@@ -702,12 +702,68 @@ function Acquire.StageStep(w, n, st, rec)
     return step
 end
 
+-- The materials of a wish, for the window: { itemID, name, need, have
+-- (crafter), coming (the main mails), sent, still (to get), unit price,
+-- where (words) }.
+function Acquire.WishMats(w)
+    local crafter = ns.db.characters[w.crafter]
+    local recipe = CrafterRecipe(crafter, w.item)
+    if not recipe then return {} end
+    local cBags = BagsOf(w.crafter)
+    local coming = {}
+    for _, m in ipairs(ToSend(w)) do coming[m.itemID] = m.count end
+    local sent = {}
+    for _, m in ipairs(w.matsList or {}) do sent[m.itemID] = m.count end
+    local out = {}
+    for _, m in ipairs(Acquire.Mats(recipe, cBags)) do
+        m.coming, m.sent = coming[m.itemID] or 0, sent[m.itemID] or 0
+        m.still = math.max(0, m.short - m.coming)
+        local _, src = MatPlace(m, crafter or {})
+        local map = src and src.map and ns.Places.MapName(src.map)
+        m.where = src and (src.how == "gather" and ("Gather it" .. (map and (" in " .. map) or ""))
+            or src.how == "vendor" and "Sold by vendors"
+            or src.how == "smelt" and "Smelt it from ore"
+            or (src.how == "mob" or src.how == "drop" or src.how == "loot") and ("Loot it from monsters" .. (map and (" in " .. map) or ""))) or nil
+        out[#out + 1] = m
+    end
+    return out
+end
+
+-- A step for one material: "farm" (where it comes from) or "buy" (the
+-- Auction House). Only for the crafter, while it's their turn to gather.
+function Acquire.MatStep(n, itemID, how)
+    local w = Wishes()[n]
+    if not w or w.crafter ~= ns.currentKey then return nil end
+    local rec = ns.Character.GetCurrent()
+    for _, m in ipairs(Acquire.WishMats(w)) do
+        if m.itemID == itemID and m.still > 0 then
+            local need = m.have + m.still
+            local step = { id = string.format("wish%s:%d:%d", how, n, itemID), kind = "wishgather", wish = n, goNow = true,
+                title = string.format("%s %d %s for %s", how == "buy" and "Buy" or "Get", m.still, m.name, w.name or "your wish"),
+                what = string.format("%s needs %d %s. You have %d.", w.name or "It", m.need, m.name, m.have),
+                why = string.format("Wish list: %s for %s.", w.name or "?", w.fromName or "?"), look = m.name,
+                progress = function() return string.format("%d / %d", ns.Items.ReadBags()[itemID] or 0, need) end,
+                done = function() return (ns.Items.ReadBags()[itemID] or 0) >= need end }
+            if how == "buy" then
+                step.place = ns.Places.Find("auction", rec)
+                local price = ns.Prices.GetAuction(itemID)
+                step.how = price and string.format("At the Auction House, search for %s. Last seen for about %s each.", m.name, Money(price))
+                    or string.format("At the Auction House, search for %s.", m.name)
+            else
+                step.place = MatPlace(m, rec)
+                step.how = m.where and (m.where .. ".") or "Gather, loot or buy it."
+            end
+            return step
+        end
+    end
+end
+
 -- Steps for the character you're playing, from every wish list.
 function Acquire.WishSteps(rec)
     Acquire.UpdateWishes()
     local out = {}
     for n, w in ipairs(Wishes()) do
-        if Active(w) and (w.crafter == ns.currentKey or w.from == ns.currentKey) then
+        if Active(w) and not w.paused and (w.crafter == ns.currentKey or w.from == ns.currentKey) then
             for _, st in ipairs(Acquire.Stages(w)) do
                 local step = Acquire.StageStep(w, n, st, rec)
                 if step then out[#out + 1] = step end

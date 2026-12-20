@@ -1680,14 +1680,25 @@ do
     assert(stages[2].ready and not stages[3].ready, "gathering can start, crafting waits")
     NS.WishTracker.Refresh()
     local wbox = _G.CoinwrightWishTracker
-    assert(wbox and wbox._shown and wbox.groups[1].title.text:GetText():find("Wish List: Alt Bracers (0/5)", 1, true), "wish box: " .. tostring(wbox and wbox.groups[1].title.text:GetText()))
+    assert(wbox and wbox._shown and wbox.cards[1].name:GetText() == "Alt Bracers", "wish card: " .. tostring(wbox and wbox.cards[1] and wbox.cards[1].name:GetText()))
+    assert(wbox.cards[1].who:GetText():find("makes it.", 1, true), "card says who makes it")
+    assert(wbox.cards[1].next:GetText() ~= "", "card says what's next")
+    -- the window: five steps, the materials, other ways
+    NS.WishTracker.Open(#A.Wishes())
+    local win = _G.CoinwrightWishWindow
+    assert(win and win._shown and win.title:GetText() == "Wish List: Alt Bracers", "wish window opens")
+    assert(win.steps[1].tag:GetText():find("NOW", 1, true) and win.steps[5].tag:GetText():find("LAST", 1, true), "step cards tagged: " .. tostring(win.steps[1].tag:GetText()))
+    assert(win.matRows[1] and win.matRows[1]._shown, "material rows shown")
+    NS.WishTracker.Pause(#A.Wishes())
+    assert(A.Wishes()[#A.Wishes()].paused and win.pause.label:GetText() == "Carry on", "paused")
+    assert(not Find(A.Steps(me), "wishsend"), "paused wish gives no steps")
+    NS.WishTracker.Pause(#A.Wishes())
+    assert(not A.Wishes()[#A.Wishes()].paused, "carry on")
+    win:Hide()
     local sendStep = Find(A.Steps(me), "wishsend")
     assert(sendStep and sendStep.place and not sendStep.done(), "main: mail the materials")
     NS.WishTracker.Click(#A.Wishes(), 1)
     assert(NS.Guide.step and NS.Guide.step.id == sendStep.id, "clicking the line points the arrow")
-    NS.WishTracker.Fold(#A.Wishes())
-    assert(not wbox.groups[1].lines[1]._shown, "folded away")
-    NS.WishTracker.Fold(#A.Wishes())
     ev(frames[1], "MAIL_SHOW")
     assert(NS.Popup.frame._shown and NS.Popup.frame.text:GetText():find("2 Peacebloom", 1, true), "main is offered to send materials")
     NS.Popup.frame.accept._scripts.OnClick()
@@ -1699,6 +1710,19 @@ do
     local craftStep = Find(A.Steps(NS.db.characters[altKey]), "wishgather")
     assert(craftStep and craftStep.title:find("Silverleaf for Alt Bracers", 1, true), "alt: get the Silverleaf still needed: " .. tostring(craftStep and craftStep.title))
     assert(not Find(A.Steps(NS.db.characters[altKey]), "wishcraft"), "alt: no crafting before the materials")
+    -- the window's Farm it / Buy it buttons, on the alt's turn
+    NS.WishTracker.Open(#A.Wishes())
+    local wwin = _G.CoinwrightWishWindow
+    local silverRow
+    for _, r in ipairs(wwin.matRows) do if r._shown and r.itemID == 765 then silverRow = r end end
+    assert(silverRow and silverRow.buy._shown and silverRow.farm._shown, "alt sees Farm it and Buy it")
+    silverRow.buy._scripts.OnClick()
+    assert(NS.Guide.step and NS.Guide.step.title:find("Buy", 1, true) and NS.Guide.step.title:find("Silverleaf", 1, true) and not NS.Guide.step.done(), "Buy it points the arrow at the AH: " .. tostring(NS.Guide.step and NS.Guide.step.title))
+    assert(A.MatStep(#A.Wishes(), 765, "farm").title:find("Get", 1, true), "Farm it step")
+    NS.currentKey = mainKey
+    assert(not A.MatStep(#A.Wishes(), 765, "farm"), "not the main's step")
+    NS.currentKey = altKey
+    wwin:Hide()
     NS.db.characters[altKey].recipes[333][555].r = { [2447] = 2 }
     assert(Find(A.Steps(NS.db.characters[altKey]), "wishcraft"), "alt: craft it")
     wish.item, wish.name = 9999, "Green Boots" -- now it's in the bags (slot 4)
@@ -1801,4 +1825,104 @@ do
     assert(NS.Places.QuestieAddonSpawns(9) == nil, "none for an unknown object")
     QuestieLoader = nil
     print("1.6.1 CHECK PASSED")
+end
+
+-- 1.7.0: rotation numbers (static presets, locked at the pull)
+do
+    local Rot, Bars = NS.Rotation, NS.Bars
+    local me = NS.Character.GetCurrent()
+    local cls, prof = me.classFile, me.profile
+    me.classFile = "WARRIOR"
+    me.profile = nil
+    NS.Profile.Set("spec", "Arms", me)
+    assert(Rot.Role(me) == "damage", "Arms: damage")
+    local set, key = Rot.Set(me)
+    assert(key == "Arms" and set.normal[1] == "Charge", "Arms presets")
+    NS.Profile.Set("rotationRole", "tank", me)
+    local _, tkey = Rot.Set(me)
+    assert(Rot.Role(me) == "tank" and tkey == "Protection", "role override: tank uses Protection")
+    NS.Profile.Set("rotationRole", "auto", me)
+    -- in a group, the Group Finder role wins
+    local realGroup = IsInGroup
+    IsInGroup = function() return true end
+    UnitGroupRolesAssigned = function() return "TANK" end
+    assert(select(2, Rot.Role(me)) == "group" and Rot.Role(me) == "tank", "group role")
+    IsInGroup = realGroup
+    UnitGroupRolesAssigned = nil
+
+    -- the target picks the preset
+    local tgt = { exists = true, attack = true, class = "normal", ptype = 1, pmax = 100, ctype = "Beast" }
+    UnitExists = function() return tgt.exists end
+    UnitCanAttack = function() return tgt.attack end
+    UnitClassification = function() return tgt.class end
+    UnitPowerType = function(u) if u == "player" then return 1 end return tgt.ptype end
+    UnitPowerMax = function() return tgt.pmax end
+    UnitCreatureType = function() return tgt.ctype end
+    UnitName = function() return "Test Mob" end
+    assert(Rot.PresetFor("target") == "normal", "beast: normal")
+    tgt.class = "elite"
+    assert(Rot.PresetFor("target") == "elite", "elite")
+    tgt.class, tgt.ptype = "normal", 0
+    assert(Rot.PresetFor("target") == "caster", "mana user: caster")
+    tgt.ptype, tgt.ctype = 1, "Humanoid"
+    assert(Rot.PresetFor("target") == "fleeing", "humanoid: fleeing")
+    assert(Rot.PresetFor("target", 3) == "group", "three enemies: group")
+    issecretvalue = function(v) return v == "SECRET" end
+    tgt.class = "SECRET"
+    tgt.ctype = "Beast"
+    assert(Rot.PresetFor("target") == "normal" and Rot.last.classification == nil, "secret values are not read")
+    issecretvalue = nil
+    tgt.class, tgt.ctype = "normal", "Beast"
+
+    -- the numbers on the buttons
+    local realKnown, realSlots, realButton = Bars.KnownSpells, Bars.SlotsFor, Bars.ButtonFor
+    local spells = { { name = "Charge", id = 100 }, { name = "Rend", id = 772 }, { name = "Heroic Strike", id = 78 }, { name = "Hamstring", id = 1715 }, { name = "Overpower", id = 7384 } }
+    Bars.KnownSpells = function() return spells end
+    local onBar = { [100] = { 1 }, [772] = { 2 }, [78] = { 3 }, [1715] = { 4 } }
+    Bars.SlotsFor = function(id) return onBar[id] or {} end
+    local buttons = {}
+    Bars.ButtonFor = function(slot)
+        buttons[slot] = buttons[slot] or CreateFrame("Button", nil, UIParent)
+        buttons[slot].IsVisible = function() return true end
+        return buttons[slot], "main bar", slot
+    end
+    NS.db.settings.rotationNumbers, NS.db.settings.rotationMode = nil, nil
+    Rot.Update()
+    local shown = Rot.state.shown
+    assert(#shown == 3 and shown[1].name == "Charge" and shown[1].tier == 1 and shown[2].name == "Rend" and shown[3].name == "Heroic Strike", "normal: Charge 1, Rend 2, Heroic Strike 3 (Overpower isn't on a bar)")
+    local picks, missing = Rot.Pick(me, "normal")
+    assert(missing[1] == "Overpower", "known but not on bars: Overpower")
+    -- pull a humanoid: Hamstring comes in, and it stays locked
+    tgt.ctype = "Humanoid"
+    C_NamePlate = { GetNamePlates = function() return {} end }
+    ev(frames[1], "PLAYER_REGEN_DISABLED")
+    assert(Rot.state.locked and Rot.state.preset == "fleeing", "locked at the pull: " .. tostring(Rot.state.preset))
+    assert(Rot.state.shown[2].name == "Hamstring", "fleeing: Hamstring second")
+    tgt.class = "elite"
+    ev(frames[1], "PLAYER_TARGET_CHANGED")
+    Rot.Update()
+    assert(Rot.state.preset == "fleeing", "never changes mid-fight")
+    ev(frames[1], "PLAYER_REGEN_ENABLED")
+    assert(not Rot.state.locked and Rot.state.preset == "elite", "unlocked after the fight")
+    -- the side switch: default order
+    Rot.SetMode("default")
+    assert(Rot.ToggleText() == "Order: default" and Rot.state.shown[1].name == "Charge" and Rot.state.shown[2].name == "Rend", "default order is the normal list")
+    Rot.SetMode("auto")
+    -- off
+    NS.db.settings.rotationNumbers = false
+    Rot.Update()
+    assert(#Rot.state.shown == 0, "numbers off")
+    NS.db.settings.rotationNumbers = nil
+    -- a class with no presets yet: nothing, no error
+    me.classFile = "ROGUE"
+    Rot.Update()
+    assert(#Rot.state.shown == 0, "no presets for rogues yet")
+    me.classFile = "WARRIOR"
+    -- the report
+    local report = NS.ErrorReport.FeedbackText()
+    assert(report:find("== Rotation numbers ==", 1, true) and report:find("classification", 1, true) and report:find("Enemies counted at the last pull: 0", 1, true), "rotation report")
+    Bars.KnownSpells, Bars.SlotsFor, Bars.ButtonFor = realKnown, realSlots, realButton
+    C_NamePlate, UnitClassification, UnitCreatureType = nil, nil, nil
+    me.classFile, me.profile = cls, prof
+    print("1.7.0 CHECK PASSED")
 end

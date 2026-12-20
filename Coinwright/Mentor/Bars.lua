@@ -279,6 +279,25 @@ local function FindOnBars(want)
     end
 end
 
+Bars.FindOnBars = FindOnBars
+
+-- Every visible slot (normal bars and the main bar you see) holding a spell.
+function Bars.SlotsFor(spellID)
+    local slots = {}
+    for slot = 1, 72 do slots[#slots + 1] = slot end
+    for _, slot in ipairs(Bars.MainSlots()) do if slot > 72 then slots[#slots + 1] = slot end end
+    local main = {}
+    for _, s in ipairs(Bars.MainSlots()) do main[s] = true end
+    local out = {}
+    local want = { kind = "spell", id = spellID }
+    for _, slot in ipairs(slots) do
+        -- slots 1-24 only show when they are the main bar's page
+        local visible = slot >= 25 or main[slot]
+        if visible and Safe(HasAction, slot) and Same(slot, want) then out[#out + 1] = slot end
+    end
+    return out
+end
+
 local function Holding() return Safe(GetCursorInfo) ~= nil end
 
 local function PickupSpell(sp)

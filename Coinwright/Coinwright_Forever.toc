@@ -2,7 +2,7 @@
 ## Title: |cffd4a017Coinwright|r
 ## Notes: Your dwarf companion from level 1 to raid night: next steps, training, leveling guide, professions and gold.
 ## Author: Joey Dark Matter
-## Version: 1.6.1
+## Version: 1.7.0
 ## X-Date: 2026-12-20
 ## X-Interface: 16001
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
@@ -23,6 +23,7 @@ Data\Travel.lua
 Data\Leveling.lua
 Data\Zones.lua
 Data\Specs.lua
+Data\Rotations.lua
 Data\Training.lua
 Character.lua
 UI\Theme.lua
@@ -55,6 +56,7 @@ Travel\MinimapPath.lua
 Market\ScanReminder.lua
 Mentor\Mentor.lua
 Mentor\Bars.lua
+Mentor\Rotation.lua
 UI\TrainerAdvice.lua
 Wayfinder\Dungeons.lua
 Wayfinder\Profile.lua
