@@ -134,10 +134,19 @@ function Places.Learn(kind, name, title)
     for _, p in ipairs(list) do
         if p.name == name and p.map == map then
             p.x, p.y, p.t = x, y, time()
+            if kind == "inn" and GetSubZoneText and not p.sub then
+                local ok, sub = pcall(GetSubZoneText)
+                if ok and type(sub) == "string" and sub ~= "" then p.sub = sub end
+            end
             return p
         end
     end
     local p = { name = name, title = title, map = map, x = x, y = y, side = Side(rec.faction), t = time() }
+    -- an inn remembers its own name ("Thunderbrew Distillery"): it's what the Hearthstone says
+    if kind == "inn" and GetSubZoneText then
+        local ok, sub = pcall(GetSubZoneText)
+        if ok and type(sub) == "string" and sub ~= "" then p.sub = sub end
+    end
     table.insert(list, p)
     ns.Fire("PLACES_UPDATED")
     return p
@@ -368,11 +377,23 @@ function Places.IndexQuestie()
     if not ns.Try("reading QuestieDB", Step) then questie.state = "failed" end
 end
 
+-- Read the trainers, innkeepers, flight masters and vendors as soon as
+-- QuestieDB is there (1.5.1 and before only did it when the Travels page
+-- was opened, so trainers were guessed at a capital).
+local function AutoIndex() C_Timer.After(4, function() ns.Try("reading QuestieDB", Places.IndexQuestie) end) end
+ns.On("PLAYER_READY", AutoIndex)
+ns.On("QUESTIEDB_FOUND", AutoIndex)
+ns.On("PLACES_UPDATED", function() if ns.Guide and ns.Guide.Invalidate then ns.Guide.Invalidate() end end)
+
 -- Gathering nodes from QuestieDB objects: every spot of these nodes on a map.
+local nodeCache = {}
 function Places.NodeSpots(nodes, map)
     local lib = QDB()
     if not lib or not lib.Object or not lib.Object.IdsByName then return {} end
+    local key = table.concat(nodes, "|") .. ":" .. tostring(map)
+    if nodeCache[key] then return nodeCache[key] end
     local out = {}
+    nodeCache[key] = out
     for _, node in ipairs(nodes) do
         local ok, ids = pcall(lib.Object.IdsByName, node)
         for _, id in ipairs(ok and ids or {}) do
@@ -441,6 +462,28 @@ local function NearestCity(cities, faction, what)
     end
     if #allowed == 0 then return nil end
     return (Nearest(allowed, faction))
+end
+
+-- The nearest friendly NPC that sells one of these items (QuestieDB), as a place.
+function Places.VendorFor(itemIDs, rec)
+    local lib = QDB()
+    if not lib or not lib.Item or not lib.Item.vendors then return nil end
+    rec = rec or ns.Character.GetCurrent() or {}
+    local list = {}
+    for _, item in ipairs(itemIDs) do
+        local ok, npcs = pcall(lib.Item.vendors, item)
+        for _, npc in ipairs(ok and type(npcs) == "table" and npcs or {}) do
+            local okV, v = pcall(lib.Npc.GetAll, npc, { "name", "friendlyToFaction", "spawns", "subName" })
+            if okV and v then
+                for _, sp in ipairs(Spots(v[3])) do
+                    sp.name, sp.side, sp.title, sp.item = v[1], v[2], v[4], item
+                    list[#list + 1] = sp
+                end
+            end
+        end
+    end
+    local best = Nearest(list, rec.faction)
+    if best then return setmetatable({ source = "questie" }, { __index = best }) end
 end
 
 -- Returns a place { map, x, y, name, title, source, note } for a kind.
@@ -524,6 +567,18 @@ function Places.FarmSpot(prof, rank, rec)
     for _, p in ipairs(pool) do
         local rate = ns.Learn and ns.Learn.Rate(prof, p.map)
         if rate and (not bestRate or rate > bestRate) then best, bestRate = p, rate end
+    end
+    -- QuestieDB knows where the nodes grow: the zone with the most of them,
+    -- counting a long trip against it
+    if not best and Places.HasQuestie() and prof ~= "Skinning" and prof ~= "Fishing" then
+        local bestScore
+        for _, p in ipairs(pool) do
+            local n = #Places.NodeSpots(tier.nodes, p.map)
+            local d, same = Places.Measure(p)
+            local score = n / (1 + (d or 3000) / 1500) * (same == false and 0.3 or 1)
+            p.nodeCount = n
+            if n > 0 and (not bestScore or score > bestScore) then best, bestScore = p, score end
+        end
     end
     if not best then best = Nearest(pool, rec.faction) end
     if best then

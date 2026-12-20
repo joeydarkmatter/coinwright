@@ -9,8 +9,17 @@ local _, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
-WhatsNew.version = "1.5.1"
+WhatsNew.version = "1.5.2"
 WhatsNew.text = table.concat({
+    "|cff2a6b1aFixed in 1.5.2|r",
+    "- Trainers, innkeepers, flight masters and vendors now come from Questie from the moment you log in. Before, Coinwright only read them when the Travels page was opened, so a trainer could be \"guessed\" in your capital.",
+    "- \"Make this inn your home\" finishes the moment you bind (the guide now looks again after every game event that can finish a step, and every 3 seconds). Inns are also known by their own name (\"Thunderbrew Distillery\"), and no new hearth step comes within two levels of the last one.",
+    "- Tools first: Mining, Skinning, Fishing, Blacksmithing and Engineering steps check for a Mining Pick, Skinning Knife, Fishing Pole, Blacksmith Hammer or Arclight Spanner. If it's missing, a step takes you to the nearest vendor Questie says sells one. Ore detours wait until you have a pick.",
+    "- Class training finishes once nothing marked Train is left that you can pay for, not just by opening the trainer.",
+    "- Farming goes to the zone where Questie has the most nodes near you.",
+    "",
+    "|cff2a6b1aHow it was checked:|r a new simulation played the whole guide with the real Questie data for all 8 races (one class each) from level 1 to 12: about 220 steps each, every step done and checked to finish. Every trainer, innkeeper and vendor step pointed at a real Questie NPC and the nearest one: no guesses, no step that failed to finish. Not covered by the simulation: farming loops, selling, mail and crafting (those still need you in game).",
+    "",
     "|cff2a6b1aFixed in 1.5.1 (from your report)|r",
     "- Gear no longer comes from other races' starting zones (no Northshire or Zephras Isle gear for a dwarf), from Forever's library book quests, or from holiday vendors. Other races' capitals count from level 12, and a zone counts from about its own level.",
     "- Items the Auction House has never shown you are no longer called \"best\": they count once a scan sees them.",

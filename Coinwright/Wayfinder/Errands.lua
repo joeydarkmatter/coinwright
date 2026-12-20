@@ -97,7 +97,9 @@ function Errands.Steps(rec)
     local inn = Exact(Places.Find("inn", rec))
     local d = Dist(inn)
     local here = Quests.Here()
-    if inn and d and d < 250 and here and level >= 3 then
+    -- not again within two levels of the last time you bound (no back and forth)
+    local recent = rec.boundAtLevel and level < rec.boundAtLevel + 2
+    if inn and d and d < 250 and here and level >= 3 and not recent then
         local bindFar = not bind or (Quests.Distance(bind, here) or 99999) > 1500
         local fit = ns.ZoneData.Fit(Places.MapName(here.map), level, rec.faction, rec.raceFile)
         if bindFar and fit >= 0.9 then

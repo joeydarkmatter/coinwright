@@ -89,7 +89,7 @@ function Detours.Find(rec, dest)
     local best, bestExtra
     for _, prof in ipairs(rec.professions or {}) do
         local key = prof.key or prof.name
-        if NODE_PROFS[key] then
+        if NODE_PROFS[key] and (not ns.Guide.HasTool or ns.Guide.HasTool(key)) then
             for _, s in ipairs(SpotsOn(key, prof.rank, pmap)) do
                 if s.cont == pc and not (visited[SpotKey(s)] and time() - visited[SpotKey(s)] < Detours.REVISIT) then
                     local reach = Dist(pwx, pwy, s.wx, s.wy)

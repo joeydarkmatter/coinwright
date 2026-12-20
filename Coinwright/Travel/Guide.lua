@@ -136,7 +136,13 @@ local function TrainSteps(rec, steps)
                 progress = function() return "Level " .. level end,
                 done = function()
                     local r = ns.Character.GetCurrent()
-                    return r and (r.classTrainedAt or 0) >= level
+                    if not r or (r.classTrainedAt or 0) < level then return false end
+                    -- visited: done once nothing marked Train is left that you can pay for
+                    local money = GetMoney and GetMoney() or 0
+                    for _, sp in ipairs(ns.Mentor and ns.Mentor.Available(r, true) or {}) do
+                        if (sp.cost or 0) <= money then return false end
+                    end
+                    return true
                 end,
             }
         end
@@ -182,7 +188,61 @@ local function MailStep(rec, steps)
     }
 end
 
+---------------------------------------------------------------------------
+-- Tools: gathering and some crafting need one in your bags
+---------------------------------------------------------------------------
+-- ids: any of these will do; buy: what a vendor sells for it
+Guide.TOOLS = {
+    Mining = { name = "Mining Pick", ids = { 2901, 20723, 40772, 40892 }, buy = { 2901 } },
+    Skinning = { name = "Skinning Knife", ids = { 7005, 12709, 19901, 40772, 40893 }, buy = { 7005 } },
+    Fishing = { name = "Fishing Pole", ids = { 6256, 6365, 6366, 6367, 12225, 19022, 19970, 25978, 44050 }, buy = { 6256 } },
+    Blacksmithing = { name = "Blacksmith Hammer", ids = { 5956, 40772, 40893 }, buy = { 5956 } },
+    Engineering = { name = "Arclight Spanner", ids = { 6219, 40772 }, buy = { 6219 } },
+}
+
+function Guide.HasTool(key)
+    local t = Guide.TOOLS[key]
+    if not t then return true end
+    local count = C_Item and C_Item.GetItemCount or GetItemCount
+    local equipped = C_Item and C_Item.IsEquippedItem or IsEquippedItem
+    for _, id in ipairs(t.ids) do
+        local okC, n = pcall(count, id)
+        if okC and type(n) == "number" and n > 0 then return true end
+        if equipped then
+            local okE, e = pcall(equipped, id)
+            if okE and e then return true end
+        end
+    end
+    return false
+end
+
+-- A step to buy the tool first, when it's missing. Returns the step (also added to steps).
+local function ToolStep(rec, key, steps)
+    local t = Guide.TOOLS[key]
+    if not t or Guide.HasTool(key) then return nil end
+    for _, st in ipairs(steps) do if st.id == "tool:" .. key then return st end end
+    local place = Places.VendorFor and Places.VendorFor(t.buy, rec)
+    if not place then place = Places.Find("supplies", rec) end
+    local step = {
+        id = "tool:" .. key, kind = "tool", place = place, profKey = key,
+        title = "Buy a " .. t.name,
+        what = string.format("Buy a %s from %s%s.", t.name, place and place.name or "a trade supplies vendor",
+            place and place.title and (" <" .. place.title .. ">") or ""),
+        why = string.format("%s needs a %s in your bags. Without it the %s does nothing.", key, t.name,
+            key == "Fishing" and "fishing spell" or key == "Mining" and "ore vein" or key == "Skinning" and "skinning" or "recipe"),
+        how = "Talk to the vendor, find it in their list and right-click it to buy one. It stays in your bags; you never need a second.",
+        look = place and place.name and (place.name .. (place.title and (", with <" .. place.title .. "> under the name") or ""))
+            or "a vendor with <Trade Supplies> under the name; any city guard can mark one on your map",
+        progress = function() return "" end,
+        done = function() return Guide.HasTool(key) end,
+    }
+    steps[#steps + 1] = step
+    return step
+end
+Guide.ToolStep = ToolStep
+
 local function GatherStep(rec, prof, key, steps)
+    ToolStep(rec, key, steps)
     local tierPlace, tier = Places.FarmSpot(key, prof.rank, rec)
     if not tierPlace then return end
     local target = math.min(prof.maxRank or 75, tier.max)
@@ -685,6 +745,7 @@ end
 
 local function CraftStep(rec, prof, key, steps)
     if (prof.rank or 0) >= (prof.maxRank or 0) then return end
+    if ToolStep(rec, key, steps) then return end -- the tool first; the crafting plan comes after
     local book = rec.recipes and rec.recipes[prof.skillLine]
     if not book or not next(book) then
         steps[#steps + 1] = {
@@ -907,7 +968,11 @@ function Guide.GoldFarmStep(rec)
     if not prof then return nil end -- no gathering: the route leans to gold instead (Leveling weights)
     local tmp = {}
     GatherStep(rec, prof, key, tmp)
-    local step = tmp[1]
+    local step
+    for _, st in ipairs(tmp) do
+        if st.kind == "tool" then st.goldFarm = true return st end -- buy the tool first, then farm
+        step = step or st
+    end
     if not step then return nil end
     step.id = "goldfarm:" .. key
     step.goldFarm = true
@@ -1072,9 +1137,20 @@ local function QueueCheck()
     queued = true
     C_Timer.After(1, function() queued = false; Guide.Check() end)
 end
-for _, m in ipairs({ "CHARACTER_UPDATED", "RECIPES_UPDATED", "PRICES_UPDATED", "LEARNED" }) do ns.On(m, QueueCheck) end
-ns.RegisterEvent("BAG_UPDATE_DELAYED", QueueCheck)
-ns.RegisterEvent("PLAYER_MONEY", QueueCheck)
+for _, m in ipairs({ "CHARACTER_UPDATED", "RECIPES_UPDATED", "PRICES_UPDATED", "LEARNED", "PLACES_UPDATED", "TRAINING_UPDATED" }) do ns.On(m, QueueCheck) end
+-- every game event that can finish a step
+for _, e in ipairs({ "BAG_UPDATE_DELAYED", "PLAYER_MONEY", "HEARTHSTONE_BOUND", "TAXIMAP_OPENED", "TAXIMAP_CLOSED",
+    "TRAINER_CLOSED", "SKILL_LINES_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE", "MERCHANT_CLOSED", "MAIL_CLOSED", "MAIL_INBOX_UPDATE",
+    "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_LOG_UPDATE", "PLAYER_LEVEL_UP", "UPDATE_INVENTORY_DURABILITY",
+    "PLAYER_EQUIPMENT_CHANGED", "AUCTION_HOUSE_CLOSED", "ZONE_CHANGED", "ZONE_CHANGED_NEW_AREA" }) do
+    ns.RegisterEvent(e, QueueCheck)
+end
+-- and a steady look every 3 seconds, for anything no event announces
+local checkTicker
+ns.On("PLAYER_READY", function()
+    if checkTicker or not (C_Timer and C_Timer.NewTicker) then return end
+    checkTicker = C_Timer.NewTicker(3, function() if Guide.IsRunning() then QueueCheck() end end)
+end)
 
 -- Time spent farming counts towards how good each zone is for you.
 local farmTicker

@@ -165,9 +165,17 @@ end
 ns.RegisterEvent("HEARTHSTONE_BOUND", function()
     if not ns.db then return end
     local map, x, y = Places.PlayerPos()
+    if not map then
+        -- no position here: the innkeeper you're talking to is
+        local inn = Places.Find("inn")
+        if inn and inn.source ~= "guess" then map, x, y = inn.map, inn.x, inn.y end
+    end
     if map then
         Learned().binds[ns.currentKey or "?"] = { name = GetBindLocation and GetBindLocation() or "?", map = map, x = x, y = y }
     end
+    local rec = ns.Character.GetCurrent()
+    if rec then rec.boundAtLevel = rec.level end
+    ns.Fire("PLACES_UPDATED")
 end)
 
 -- Where your Hearthstone takes you, if Coinwright knows (nil otherwise).
@@ -176,6 +184,10 @@ function Route.Bind()
     local saved = ns.db and Learned().binds[ns.currentKey or "?"]
     if saved and (not name or saved.name == name) then return saved end
     if not name then return nil end
+    -- an inn you've visited, by its name
+    for _, p in ipairs(ns.db and ns.db.places and ns.db.places.inn or {}) do
+        if p.sub == name then return { name = name, map = p.map, x = p.x, y = p.y } end
+    end
     -- a capital's name is enough to know where
     for map, info in pairs(ns.PlaceData.maps) do
         if info.name == name and ns.PlaceData.cityCentre[map] then

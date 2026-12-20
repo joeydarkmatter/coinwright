@@ -1374,3 +1374,28 @@ do
     NS.GoldPlan.Invalidate()
     print("1.5.1 CHECK PASSED")
 end
+
+-- 1.5.2: tools first, inns by name, steps finish
+do
+    local me = NS.Character.GetCurrent()
+    local G = NS.Guide
+    local realCount = C_Item.GetItemCount
+    local have = {}
+    C_Item.GetItemCount = function(id) return have[id] or 0 end
+    assert(not G.HasTool("Mining") and G.HasTool("Herbalism"), "mining needs a pick, herbalism nothing")
+    local steps = {}
+    local st = G.ToolStep(me, "Mining", steps)
+    assert(st and st.kind == "tool" and st.title == "Buy a Mining Pick" and not st.done(), "buy the pick first")
+    have[2901] = 1
+    assert(st.done(), "pick bought: done")
+    C_Item.GetItemCount = realCount
+    -- an inn you've talked to is known by its own name
+    NS.db.places.inn = { { name = "Innkeeper Belm", map = 1426, x = 0.47, y = 0.52, sub = "Thunderbrew Distillery" } }
+    local realBind = GetBindLocation
+    GetBindLocation = function() return "Thunderbrew Distillery" end
+    NS.db.learn.binds = {}
+    local b = NS.Route.Bind()
+    assert(b and b.map == 1426, "bind found by the inn's name")
+    GetBindLocation = realBind
+    print("1.5.2 CHECK PASSED")
+end
