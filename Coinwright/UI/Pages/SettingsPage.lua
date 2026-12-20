@@ -1,6 +1,8 @@
 --[[
   Coinwright - Settings
-  Which hub modules are on, then every selling rule and option.
+  Six sections, each option with a plain title and one sentence on what
+  it does. A search box at the top filters the list as you type, and
+  every section has its own "Reset" back to the recommended values.
 ]]
 
 local _, ns = ...
@@ -13,27 +15,15 @@ local page = {
     module = "settings",
     title = "Settings",
     order = 60,
-    tooltip = "Adjust the selling rules and other options.",
+    tooltip = "Every option, in plain words, with a search box.",
     voice = "settings",
 }
 
-local function Money(v) return ns.FormatMoney(v) end
-
--- Steppers read the selling rules unless they bring their own get/set.
-local function GetValue(def)
-    if def.get then return def.get() end
-    return Rules.Get(def.key)
-end
-local function SetValue(def, v)
-    if def.set then
-        def.set(v)
-        ns.Fire("RULES_CHANGED")
-    else
-        Rules.Set(def.key, v)
-    end
-end
-
+local function S() return ns.db.settings end
 local function DwarfSettings() return ns.db.settings.dwarf end
+local function Money(v) return ns.FormatMoney(v) end
+local function Pct(v) return v .. "%" end
+
 local function VoiceIndex()
     local voices = ns.Dwarf.GetVoices()
     local current = ns.Dwarf.GetVoice()
@@ -43,220 +33,371 @@ local function VoiceIndex()
     return 1
 end
 
-local STEPPERS = {
-    { key = "minMargin", label = "List it: lowest profit margin", step = 5, min = 0, max = 300, fmt = function(v) return v .. "%" end },
-    { key = "minProfit", label = "List it: lowest profit per item", step = 1000, min = 0, max = 10000000, fmt = Money },
-    { key = "vendorMultiple", label = "List it: must beat the vendor price by", step = 0.25, min = 1, max = 5, fmt = function(v) return string.format("%.2fx", v) end },
-    { key = "thinMargin", label = "Thin: lowest margin still shown", step = 1, min = 0, max = 50, fmt = function(v) return v .. "%" end },
-    { key = "maxExpires", label = "Vendor it after this many expired auctions", step = 1, min = 1, max = 20, fmt = tostring },
-    { key = "deMargin", label = "Disenchant when it beats selling by", step = 5, min = 0, max = 200, fmt = function(v) return v .. "%" end },
-    { key = "batchGold", label = "Hide crafts earning less per batch than", step = 1, min = 0, max = 500, fmt = function(v) return v == 0 and "off" or (v .. "g") end },
-    { key = "batchSize", label = "Batch size (how many you craft at once)", step = 1, min = 1, max = 50, fmt = tostring },
-    { key = "postHours", label = "Your usual auction length", cycle = { 2, 8, 24 }, fmt = function(v) return v .. " hours" end },
-    { key = "repairLimit", label = "Repair by myself only below (0 = always)", step = 5, min = 0, max = 500,
-      get = function() return ns.db.settings.repairLimit or 0 end,
-      set = function(v) ns.db.settings.repairLimit = v end,
-      fmt = function(v) return v == 0 and "always" or (v .. "g") end },
-    { key = "feedbackMinutes", label = "Feedback pop-up for Claude every", cycle = { 30, 60, 120, 0, 15 },
-      get = function() return ns.db.settings.feedbackMinutes or 0 end,
-      set = function(v) ns.db.settings.feedbackMinutes = v end,
-      fmt = function(v) return v == 0 and "off" or (v .. " min") end },
-    { key = "undercut", label = "Undercut the cheapest listing by", step = 1, min = 0, max = 10000, fmt = Money },
-    { key = "voiceMode", label = "Coinwright's voice", cycle = { "coinwright", "game", "tts", "off" },
-      get = function() return ns.Dwarf.VoiceMode() end,
-      set = function(v) DwarfSettings().voiceMode = v; ns.Dwarf.Say("greeting", true) end,
-      fmt = function(v) return ({ coinwright = "His own", game = "Game clips", tts = "Read aloud", off = "Silent" })[v] or v end },
-    { key = "voice", label = "Read-aloud voice (from your computer)", step = 1, min = 1, max = 20,
-      get = VoiceIndex,
-      set = function(i)
-          local voices = ns.Dwarf.GetVoices()
-          local v = voices[math.min(i, #voices)]
-          if v then DwarfSettings().voice = v.voiceID end
-          ns.Dwarf.Say("greeting", true)
-      end,
-      fmt = function(i)
-          local v = ns.Dwarf.GetVoices()[i]
-          return v and (v.name or ("Voice " .. i)):gsub("^Microsoft ", ""):sub(1, 14) or "none"
-      end },
-    { key = "rate", label = "Speaking speed (lower is deeper and slower)", step = 1, min = -10, max = 10,
-      get = function() return DwarfSettings().rate or -2 end,
-      set = function(v) DwarfSettings().rate = v; ns.Dwarf.Say("greeting", true) end,
-      fmt = tostring },
-}
-
-local TOGGLES = {
-    { label = "Sell grey junk when I open a vendor",
-      get = function() return ns.db.settings.autoSellJunk end,
-      set = function(v) ns.db.settings.autoSellJunk = v end },
-    { label = "Repair my gear when I open a vendor",
-      get = function() return ns.db.settings.autoRepair end,
-      set = function(v) ns.db.settings.autoRepair = v end },
-    { label = "Show the level-up card (what's new at your trainer)",
-      get = function() return ns.db.settings.levelCard end,
-      set = function(v) ns.db.settings.levelCard = v end },
-    { label = "Add a Train all button to the class trainer",
-      get = function() return ns.db.settings.trainAllButton end,
-      set = function(v) ns.db.settings.trainAllButton = v end },
-    { label = "Show Train / Later / Skip advice beside the class trainer",
-      get = function() return ns.db.settings.trainerAdvice ~= false end,
-      set = function(v) ns.db.settings.trainerAdvice = v end },
-    { label = "Coinwright talks like a dwarf",
-      get = function() return DwarfSettings().text end,
-      set = function(v) DwarfSettings().text = v end },
-
-    { label = "Let Mastercraft give levelling advice (when installed)",
-      get = function() return Rules.Get("deferMastercraft") end,
-      set = function(v) Rules.Set("deferMastercraft", v) end },
-    { label = "Show crafts that are not worth it on the Market page",
-      get = function() return Rules.Get("showAllCrafts") end,
-      set = function(v) Rules.Set("showAllCrafts", v) end },
-    { label = "Fill in Coinwright's price when you right-click to sell",
-      get = function() return ns.db.settings.fillPrice end,
-      set = function(v) ns.db.settings.fillPrice = v end },
-    { label = "Show Coinwright prices on item tooltips",
-      get = function() return ns.db.settings.tooltip end,
-      set = function(v) ns.db.settings.tooltip = v end },
-    { label = "Remind me to scan in Auction House towns (every 15 min)",
-      get = function() return ns.db.settings.scanReminders end,
-      set = function(v) ns.db.settings.scanReminders = v end },
-    { label = "Remind me to check for a Coinwright update after a game patch",
-      get = function() return ns.db.settings.updateReminders ~= false end,
-      set = function(v) ns.db.settings.updateReminders = v end },
-    { label = "Travel arrow also puts a pin on the world map",
-      get = function() return ns.db.settings.travel.pin end,
-      set = function(v) ns.db.settings.travel.pin = v end },
-    { label = "Show the minimap button",
-      get = function() return not ns.db.settings.minimap.hide end,
-      set = function(v) ns.db.settings.minimap.hide = not v; ns.MinimapButton.UpdateVisibility() end },
-}
-
-local function SmallButton(parent, text, onClick)
-    local b = ns.Widgets.Button(parent, text, 26, onClick)
-    b:SetHeight(22)
-    return b
+-- Shorthand for options stored straight in ns.db.settings.
+local function Setting(key, default)
+    return function() local v = S()[key]; if v == nil then return default end return v end,
+           function(v) S()[key] = v end, default
+end
+local function Rule(key)
+    return function() return Rules.Get(key) end, function(v) Rules.Set(key, v) end, Rules.DEFAULTS[key]
+end
+local function ProfileFlag(key)
+    return function() local p = ns.Profile.Get(); return p and p[key] end,
+           function(v) ns.Profile.Set(key, v) end
 end
 
-function page:Build(content, width)
-    -- Hub modules: one switch each; planned ones are listed as coming soon
-    local mh = T.Heading(content, "Modules", width)
-    mh:SetPoint("TOPLEFT", 4, -2)
-    local y = -32
-    self.modules = {}
+local function Toggle(title, desc, get, set, default)
+    return { kind = "toggle", title = title, desc = desc, get = get, set = set, default = default }
+end
+local function Stepper(def)
+    def.kind = "stepper"
+    if def.rule then
+        def.get, def.set = Rule(def.rule)
+        def.default = Rules.DEFAULTS[def.rule]
+    end
+    return def
+end
+
+local SECTIONS = {
+    {
+        title = "Guide & route",
+        rows = {
+            Toggle("Resume-guide tab", "When you close or pause the guide, a green tab on the left edge of the screen takes you straight back to your step.",
+                function() return S().resumeTabOn ~= false end,
+                function(v) S().resumeTabOn = v; ns.ResumeTab.Update() end, true),
+            { kind = "info", title = "Resume key", desc = "Press this key to pause or resume the guide. Change it under Esc > Options > Keybindings > AddOns > Coinwright.",
+              text = function() return ns.ResumeTab.KeyText() end },
+            Toggle("Map pin", "The travel arrow also puts a pin on the world map where it is taking you.",
+                function() return S().travel.pin end, function(v) S().travel.pin = v end, true),
+            Toggle("Accept and hand in quests for me", "Talking to a quest giver accepts the route's quests and hands in finished ones. Hold Shift to do it yourself. This character only.",
+                ProfileFlag("autoQuest")),
+            Toggle("Suggest quests to abandon", "A pop-up names quests in your log that are no longer worth your time. Nothing is ever abandoned without your click. This character only.",
+                ProfileFlag("abandonPopup")),
+        },
+    },
+    {
+        title = "Looks & text",
+        rows = {
+            { kind = "slider", title = "Text size", desc = "Makes every Coinwright text bigger or smaller. 110% is the recommended size.",
+              min = 0.9, max = 1.4, step = 0.05, default = 1.1,
+              get = function() return T.Scale() end,
+              set = function(v) S().textScale = v; T.Rescale(); ns.Fire("TEXT_SCALE_CHANGED") end,
+              fmt = function(v) return math.floor(v * 100 + 0.5) .. "%" end },
+            Toggle("Talking dwarf portrait", "Coinwright's dwarf appears beside what he says and moves as he talks.",
+                function() return DwarfSettings().portrait ~= false end,
+                function(v) DwarfSettings().portrait = v; ns.Portrait.UpdateAll() end, true),
+            Toggle("Dwarf wording", "Coinwright talks like a dwarf (\"Aye, lad\"). Off gives plain wording.",
+                function() return DwarfSettings().text end, function(v) DwarfSettings().text = v end, true),
+            Toggle("Minimap button", "The coin by the minimap. Left-click opens the journal, or resumes a paused guide.",
+                function() return not S().minimap.hide end,
+                function(v) S().minimap.hide = not v; ns.MinimapButton.UpdateVisibility() end, true),
+        },
+    },
+    {
+        title = "Pop-ups & sounds",
+        rows = {
+            Stepper({ title = "Coinwright's voice", desc = "His own recorded voice, the game's dwarf clips, your computer reading aloud, or silent.",
+                cycle = { "coinwright", "game", "tts", "off" }, default = "coinwright",
+                get = function() return ns.Dwarf.VoiceMode() end,
+                set = function(v) DwarfSettings().voiceMode = v; ns.Dwarf.Say("greeting", true) end,
+                fmt = function(v) return ({ coinwright = "His own", game = "Game clips", tts = "Read aloud", off = "Silent" })[v] or v end }),
+            Stepper({ title = "Read-aloud voice", desc = "Which of your computer's voices reads aloud (only used with \"Read aloud\").",
+                step = 1, min = 1, max = 20, default = 1,
+                get = VoiceIndex,
+                set = function(i)
+                    local voices = ns.Dwarf.GetVoices()
+                    local v = voices[math.min(i, #voices)]
+                    if v then DwarfSettings().voice = v.voiceID end
+                    ns.Dwarf.Say("greeting", true)
+                end,
+                fmt = function(i)
+                    local v = ns.Dwarf.GetVoices()[i]
+                    return v and (v.name or ("Voice " .. i)):gsub("^Microsoft ", ""):sub(1, 14) or "none"
+                end }),
+            Stepper({ title = "Read-aloud speed", desc = "Lower is deeper and slower.", step = 1, min = -10, max = 10, default = -2,
+                get = function() return DwarfSettings().rate or -2 end,
+                set = function(v) DwarfSettings().rate = v; ns.Dwarf.Say("greeting", true) end,
+                fmt = tostring }),
+            Toggle("Level-up card", "When you level up, a card shows what's new at your trainer.", Setting("levelCard", true)),
+            Toggle("Game patch reminder", "After a game patch, reminds you to check for a new Coinwright.",
+                function() return S().updateReminders ~= false end, function(v) S().updateReminders = v end, true),
+            Stepper({ title = "Feedback reminder", desc = "How often a pop-up offers to copy a report for Claude. Never in combat.",
+                cycle = { 30, 60, 120, 0, 15 }, default = 30,
+                get = function() return S().feedbackMinutes or 0 end,
+                set = function(v) S().feedbackMinutes = v end,
+                fmt = function(v) return v == 0 and "off" or (v .. " min") end }),
+        },
+    },
+    {
+        title = "Gold & auction house",
+        rows = {
+            Stepper({ rule = "minMargin", title = "List it: lowest profit margin", desc = "\"List it!\" needs at least this much profit over the cost of the materials.", step = 5, min = 0, max = 300, fmt = Pct }),
+            Stepper({ rule = "minProfit", title = "List it: lowest profit per item", desc = "\"List it!\" also needs at least this much profit on each item.", step = 1000, min = 0, max = 10000000, fmt = Money }),
+            Stepper({ rule = "vendorMultiple", title = "List it: beat the vendor by", desc = "Only list when the auction price is this many times what a vendor pays.", step = 0.25, min = 1, max = 5, fmt = function(v) return string.format("%.2fx", v) end }),
+            Stepper({ rule = "thinMargin", title = "Thin margin shown from", desc = "Crafts with a margin between this and the List-it margin are marked \"Thin\".", step = 1, min = 0, max = 50, fmt = Pct }),
+            Stepper({ rule = "maxExpires", title = "Vendor after expired auctions", desc = "After this many auctions expire unsold, Coinwright says to vendor the item.", step = 1, min = 1, max = 20, fmt = tostring }),
+            Stepper({ rule = "deMargin", title = "Disenchant when it beats selling by", desc = "Say \"Disenchant\" when the enchanting materials are worth this much more than the item.", step = 5, min = 0, max = 200, fmt = Pct }),
+            Stepper({ rule = "batchGold", title = "Hide crafts earning less per batch", desc = "Crafts whose whole batch earns less than this are hidden from the Market page.", step = 1, min = 0, max = 500, fmt = function(v) return v == 0 and "off" or (v .. "g") end }),
+            Stepper({ rule = "batchSize", title = "Batch size", desc = "How many you usually craft at once.", step = 1, min = 1, max = 50, fmt = tostring }),
+            Stepper({ rule = "postHours", title = "Auction length", desc = "Your usual auction length (it changes the deposit).", cycle = { 2, 8, 24 }, fmt = function(v) return v .. " hours" end }),
+            Stepper({ rule = "undercut", title = "Undercut by", desc = "How much below the cheapest listing Coinwright suggests posting.", step = 1, min = 0, max = 10000, fmt = Money }),
+            Toggle("Show crafts not worth it", "The Market page also lists crafts that lose money, greyed out.", Rule("showAllCrafts")),
+            Toggle("Fill in the sell price", "When you right-click an item to sell at the Auction House, Coinwright's price is filled in.", Setting("fillPrice", true)),
+            Toggle("Prices on tooltips", "Item tooltips show Coinwright's price and advice.", Setting("tooltip", true)),
+            Toggle("Scan reminders", "In Auction House towns, reminds you to scan prices every 15 minutes.", Setting("scanReminders", true)),
+            Toggle("Let Mastercraft lead levelling", "If Mastercraft is installed, its profession levelling advice is used instead of Coinwright's.", Rule("deferMastercraft")),
+        },
+    },
+    {
+        title = "Trainer, vendors & bars",
+        rows = {
+            Toggle("Train / Later / Skip advice", "Beside the class trainer, each spell gets a verdict and a one-line reason.",
+                function() return S().trainerAdvice ~= false end, function(v) S().trainerAdvice = v end, true),
+            Toggle("Train button", "Adds a button to the class trainer that buys only the spells marked Train.", Setting("trainAllButton", true)),
+            Toggle("Sell grey junk", "Grey items are sold when you open a vendor.", Setting("autoSellJunk", true)),
+            Toggle("Repair at vendors", "Your gear is repaired when you open a vendor that can.", Setting("autoRepair", true)),
+            Stepper({ title = "Repair only below", desc = "Ask first when a repair costs more than this (always = never ask).", step = 5, min = 0, max = 500, default = 0,
+                get = function() return S().repairLimit or 0 end, set = function(v) S().repairLimit = v end,
+                fmt = function(v) return v == 0 and "always" or (v .. "g") end }),
+            { kind = "button", title = "Set up my bars", desc = "Puts your spells in empty action bar slots: main attacks first, cooldowns next. Out of combat only; it never moves your own buttons.",
+              label = "Set up", run = function() ns.Bars.Setup() end },
+        },
+    },
+    { title = "Modules", modules = true, rows = {} },
+}
+
+-- Modules become rows when the page is built (they're registered by then).
+local function ModuleRows(section)
+    section.rows = {}
     for _, module in ipairs(ns.Modules.All()) do
         if not module.core then
-            local label = T.Text(content, 12, "body", module.planned and C.inkSoft or C.ink)
-            label:SetPoint("TOPLEFT", 8, y - 4)
-            label:SetWidth(width - 110)
-            label:SetText(string.format("%s  ·  %s", module.title, module.plain or ""))
-            if module.planned then
-                local soon = T.Text(content, 11, "body", C.inkSoft)
-                soon:SetPoint("TOPRIGHT", -8, y - 5)
-                soon:SetJustifyH("RIGHT")
-                soon:SetText("coming soon")
-            else
-                local button = ns.Widgets.Button(content, "", 70, nil)
-                button:SetHeight(22)
-                button:SetPoint("TOPRIGHT", -4, y)
-                button:SetScript("OnClick", function()
-                    ns.Modules.SetEnabled(module.id, not ns.Modules.IsEnabled(module.id))
-                    page:Refresh()
-                end)
-                table.insert(self.modules, { id = module.id, button = button })
-            end
-            y = y - 28
+            local id = module.id
+            table.insert(section.rows, {
+                kind = module.planned and "info" or "toggle",
+                title = module.title,
+                desc = module.plain or "",
+                text = module.planned and function() return "coming soon" end or nil,
+                get = function() return ns.Modules.IsEnabled(id) end,
+                set = function(v) ns.Modules.SetEnabled(id, v) end,
+                default = true,
+            })
         end
     end
+end
 
-    local heading = T.Heading(content, "Selling Rules", width)
-    heading:SetPoint("TOPLEFT", 4, y - 8)
-    y = y - 40
-    self.rows = {}
-    for _, def in ipairs(STEPPERS) do
-        local label = T.Text(content, 12, "body", C.ink)
-        label:SetPoint("TOPLEFT", 8, y - 4)
-        label:SetWidth(width - 170)
-        label:SetText(def.label)
-
-        local plus = SmallButton(content, "+", function()
-            local v = GetValue(def)
-            if def.cycle then
-                for i, c in ipairs(def.cycle) do
-                    if c == v then v = def.cycle[i % #def.cycle + 1] break end
-                end
-                if v == GetValue(def) then v = def.cycle[1] end
-            else
-                v = math.min(def.max, v + def.step)
-            end
-            SetValue(def, v)
-        end)
-        plus:SetPoint("TOPRIGHT", -4, y)
-        local value = T.Text(content, 12, "body", C.ink)
-        value:SetPoint("RIGHT", plus, "LEFT", -6, 0)
-        value:SetWidth(90)
-        value:SetJustifyH("CENTER")
-        local minus = SmallButton(content, "-", function()
-            local v = GetValue(def)
-            if def.cycle then
-                for i, c in ipairs(def.cycle) do
-                    if c == v then v = def.cycle[(i - 2) % #def.cycle + 1] break end
-                end
-            else
-                v = math.max(def.min, v - def.step)
-            end
-            SetValue(def, v)
-        end)
-        minus:SetPoint("RIGHT", value, "LEFT", -6, 0)
-        table.insert(self.rows, { def = def, value = value })
-        y = y - 28
+local function Cycle(def, dir)
+    local v = def.get()
+    for i, c in ipairs(def.cycle) do
+        if c == v then return def.cycle[(i - 1 + dir) % #def.cycle + 1] end
     end
+    return def.cycle[1]
+end
 
-    local heading2 = T.Heading(content, "Options", width)
-    heading2:SetPoint("TOPLEFT", 4, y - 8)
-    y = y - 40
-    self.toggles = {}
-    for _, def in ipairs(TOGGLES) do
-        local label = T.Text(content, 12, "body", C.ink)
-        label:SetPoint("TOPLEFT", 8, y - 4)
-        label:SetWidth(width - 110)
-        label:SetText(def.label)
-        local button = ns.Widgets.Button(content, "", 70, nil)
-        button:SetHeight(22)
-        button:SetPoint("TOPRIGHT", -4, y)
-        button:SetScript("OnClick", function()
+local function ResetSection(section)
+    for _, def in ipairs(section.rows) do
+        if def.set and def.default ~= nil then def.set(def.default) end
+    end
+    ns.Fire("RULES_CHANGED")
+    page:Refresh()
+end
+
+local CONTROL = 190
+
+local function BuildRow(content, width, def)
+    local row = CreateFrame("Frame", nil, content)
+    row:SetSize(width, 40)
+    row.shade = row:CreateTexture(nil, "BACKGROUND")
+    row.shade:SetAllPoints()
+    row.shade:SetColorTexture(C.ink[1], C.ink[2], C.ink[3], 0.06)
+    row.title = T.Text(row, 13, "bold", C.ink)
+    row.title:SetPoint("TOPLEFT", 8, -6)
+    row.title:SetWidth(width - CONTROL - 16)
+    row.title:SetText(def.title)
+    row.desc = T.Text(row, 11, "body", C.inkSoft)
+    row.desc:SetPoint("TOPLEFT", row.title, "BOTTOMLEFT", 0, -2)
+    row.desc:SetWidth(width - CONTROL - 16)
+    row.desc:SetText(def.desc or "")
+    row.def = def
+
+    if def.kind == "toggle" then
+        row.button = ns.Widgets.Button(row, "", 70, function()
             def.set(not def.get())
             ns.Fire("RULES_CHANGED")
             page:Refresh()
         end)
-        table.insert(self.toggles, { def = def, button = button })
-        y = y - 28
+        row.button:SetHeight(22)
+        row.button:SetPoint("RIGHT", -6, 0)
+    elseif def.kind == "button" then
+        row.button = ns.Widgets.Button(row, def.label, 100, def.run)
+        row.button:SetHeight(22)
+        row.button:SetPoint("RIGHT", -6, 0)
+    elseif def.kind == "stepper" then
+        local function Step(dir)
+            local v
+            if def.cycle then v = Cycle(def, dir)
+            else v = math.max(def.min, math.min(def.max, def.get() + dir * def.step)) end
+            def.set(v)
+            ns.Fire("RULES_CHANGED")
+            page:Refresh()
+        end
+        local plus = ns.Widgets.Button(row, "+", 26, function() Step(1) end)
+        plus:SetHeight(22)
+        plus:SetPoint("RIGHT", -6, 0)
+        row.value = T.Text(row, 12, "body", C.ink)
+        row.value:SetPoint("RIGHT", plus, "LEFT", -4, 0)
+        row.value:SetWidth(110)
+        row.value:SetJustifyH("CENTER")
+        local minus = ns.Widgets.Button(row, "-", 26, function() Step(-1) end)
+        minus:SetHeight(22)
+        minus:SetPoint("RIGHT", row.value, "LEFT", -4, 0)
+    elseif def.kind == "slider" then
+        local slider = CreateFrame("Slider", nil, row)
+        slider:SetOrientation("HORIZONTAL")
+        slider:SetSize(120, 14)
+        slider:SetPoint("RIGHT", -60, 0)
+        slider:SetMinMaxValues(def.min, def.max)
+        slider:SetValueStep(def.step)
+        if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
+        local track = slider:CreateTexture(nil, "BACKGROUND")
+        track:SetPoint("LEFT"); track:SetPoint("RIGHT")
+        track:SetHeight(4)
+        track:SetColorTexture(C.ink[1], C.ink[2], C.ink[3], 0.35)
+        local thumb = slider:CreateTexture(nil, "OVERLAY")
+        thumb:SetSize(12, 18)
+        thumb:SetColorTexture(0.75, 0.55, 0.12, 1)
+        slider:SetThumbTexture(thumb)
+        row.value = T.Text(row, 12, "bold", C.ink)
+        row.value:SetPoint("LEFT", slider, "RIGHT", 8, 0)
+        row.slider = slider
+        slider:SetScript("OnValueChanged", function(_, v)
+            if page.syncing then return end
+            v = math.floor(v / def.step + 0.5) * def.step
+            row.value:SetText(def.fmt(v))
+            row.pending = v
+        end)
+        -- Apply when the mouse lets go, so the page doesn't re-flow mid-drag.
+        slider:SetScript("OnMouseUp", function()
+            if row.pending then def.set(row.pending); row.pending = nil; page:Layout() end
+        end)
+    elseif def.kind == "info" then
+        row.value = T.Text(row, 11, "bold", C.ink)
+        row.value:SetPoint("RIGHT", -8, 0)
+        row.value:SetWidth(CONTROL - 10)
+        row.value:SetJustifyH("RIGHT")
+    end
+    return row
+end
+
+function page:Build(content, width)
+    self.content, self.width = content, width
+    local intro = T.Text(content, 12, "body", C.inkSoft)
+    intro:SetPoint("TOPLEFT", 4, -2)
+    intro:SetWidth(width - 230)
+    intro:SetText("Type to find an option. Every option says what it does.")
+    local search = CreateFrame("EditBox", nil, content, "InputBoxTemplate")
+    search:SetSize(200, 22)
+    search:SetPoint("TOPRIGHT", -8, 0)
+    search:SetAutoFocus(false)
+    search:SetScript("OnTextChanged", function(box) page.filter = (box:GetText() or ""):lower(); page:Layout() end)
+    search:SetScript("OnEscapePressed", function(box) box:SetText(""); box:ClearFocus() end)
+    self.search = search
+    self.searchHint = T.Text(search, 11, "body", C.inkSoft)
+    self.searchHint:SetPoint("LEFT", 4, 0)
+    self.searchHint:SetText("Search settings...")
+
+    self.sections = {}
+    for _, section in ipairs(SECTIONS) do
+        if section.modules then ModuleRows(section) end
+        local s = { def = section, rows = {} }
+        s.heading, s.line = T.Heading(content, section.title, width)
+        s.reset = ns.Widgets.Button(content, "Reset", 70, function() ResetSection(section) end)
+        s.reset:SetHeight(20)
+        for _, def in ipairs(section.rows) do
+            table.insert(s.rows, BuildRow(content, width, def))
+        end
+        table.insert(self.sections, s)
     end
 
-    local reset = ns.Widgets.Button(content, "Reset to recommended", 200, function()
-        ns.db.settings.rules = {}
-        Rules.Set("minMargin", Rules.DEFAULTS.minMargin)
-    end)
-    reset:SetPoint("TOPLEFT", 8, y - 10)
-    local feedback = ns.Widgets.Button(content, "Send feedback to Claude", 220, function() ns.ErrorReport.ShowFeedback() end)
-    feedback:SetPoint("TOPRIGHT", -4, y - 10)
-    y = y - 48
+    self.none = T.Text(content, 12, "body", C.inkSoft)
+    self.none:SetWidth(width - 16)
+    self.feedback = ns.Widgets.Button(content, "Send feedback to Claude", 220, function() ns.ErrorReport.ShowFeedback() end)
+    self.note = T.Text(content, 10, "body", C.inkSoft)
+    self.note:SetWidth(width - 16)
+    self.note:SetText("The recommended money numbers suit a level 60 economy. Lower the profit per item while you are levelling if too few crafts show.")
+end
 
-    local note = T.Text(content, 10, "body", C.inkSoft)
-    note:SetPoint("TOPLEFT", 8, y)
-    note:SetWidth(width - 16)
-    note:SetText("The recommended numbers suit a level 60 economy. Lower the profit per item while you are levelling if too few crafts show.")
-    content:SetHeight(-y + 40)
+local function Matches(def, filter)
+    if not filter or filter == "" then return true end
+    return ((def.title or "") .. " " .. (def.desc or "")):lower():find(filter, 1, true) ~= nil
+end
+
+-- Places the visible rows top to bottom (after a search or a text size change).
+function page:Layout()
+    local content, filter = self.content, self.filter
+    if not content then return end
+    self.searchHint:SetShown((self.search:GetText() or "") == "")
+    local y = -34
+    local any = false
+    for _, s in ipairs(self.sections) do
+        local shown = {}
+        for _, row in ipairs(s.rows) do
+            if Matches(row.def, filter) then shown[#shown + 1] = row else row:Hide() end
+        end
+        local visible = #shown > 0
+        s.heading:SetShown(visible); s.line:SetShown(visible); s.reset:SetShown(visible and not s.def.modules)
+        if visible then
+            any = true
+            s.heading:ClearAllPoints()
+            s.heading:SetPoint("TOPLEFT", 4, y - 6)
+            s.reset:ClearAllPoints()
+            s.reset:SetPoint("TOPRIGHT", -6, y - 6)
+            y = y - 38
+            for i, row in ipairs(shown) do
+                local h = 12 + (row.title:GetStringHeight() or 14) + 2 + (row.desc:GetStringHeight() or 12)
+                row:SetHeight(math.max(40, h))
+                row.shade:SetShown(i % 2 == 1)
+                row:ClearAllPoints()
+                row:SetPoint("TOPLEFT", 0, y)
+                row:Show()
+                y = y - row:GetHeight() - 2
+            end
+            y = y - 8
+        end
+    end
+    self.none:SetShown(not any)
+    if not any then
+        self.none:ClearAllPoints()
+        self.none:SetPoint("TOPLEFT", 8, y - 6)
+        self.none:SetText("No option matches \"" .. (filter or "") .. "\". Try a shorter word.")
+        y = y - 30
+    end
+    self.feedback:ClearAllPoints()
+    self.feedback:SetPoint("TOPLEFT", 8, y - 6)
+    self.note:ClearAllPoints()
+    self.note:SetPoint("TOPLEFT", 8, y - 40)
+    content:SetHeight(-y + 80)
 end
 
 function page:Refresh()
-    for _, row in ipairs(self.rows or {}) do
-        row.value:SetText(row.def.fmt(GetValue(row.def)))
+    self.syncing = true
+    for _, s in ipairs(self.sections or {}) do
+        for _, row in ipairs(s.rows) do
+            local def = row.def
+            if def.kind == "toggle" then
+                row.button.label:SetText(def.get() and "On" or "Off")
+            elseif def.kind == "stepper" then
+                row.value:SetText(def.fmt(def.get()))
+            elseif def.kind == "slider" then
+                local v = def.get()
+                row.slider:SetValue(v)
+                row.value:SetText(def.fmt(v))
+            elseif def.kind == "info" then
+                row.value:SetText(def.text and def.text() or "")
+            end
+        end
     end
-    for _, t in ipairs(self.toggles or {}) do
-        t.button.label:SetText(t.def.get() and "On" or "Off")
-    end
-    for _, m in ipairs(self.modules or {}) do
-        m.button.label:SetText(ns.Modules.IsEnabled(m.id) and "On" or "Off")
-    end
+    self.syncing = false
+    self:Layout()
 end
 
 ns.Journal.RegisterPage(page)

@@ -9,8 +9,23 @@ local _, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
-WhatsNew.version = "1.1.1"
+WhatsNew.version = "1.2.0"
 WhatsNew.text = table.concat({
+    "|cff2a6b1aNew in 1.2.0: a new look|r",
+    "- New lettering: Cinzel for titles, Alegreya Sans for reading. Text starts at 110%; change it with the Text size slider (Settings > Looks & text, 90% to 140%).",
+    "- The game's own parchment and gold-trimmed frames on the journal, pop-ups and panels.",
+    "- The journal's sections are now a side rail on the left, each with an icon. Drag the bottom-right corner to resize the window (/cw reset puts it back).",
+    "- Coinwright's dwarf now talks: a small 3D dwarf from the game's own models moves as he speaks, on pop-ups, beside the guide's step and at the top of the journal. Switch it off under Settings > Looks & text.",
+    "- Settings has six sections, a search box, a one-line explanation for every option and a Reset for each section.",
+    "",
+    "|cff2a6b1aClosed the guide by accident? Four ways back:|r",
+    "- The green \"Resume guide\" tab on the left edge of your screen.",
+    "- Left-click the coin by the minimap (Shift-click opens the journal).",
+    "- Press Ctrl+G (if nothing else uses it; change it under Keybindings > AddOns).",
+    "- Type /cw guide. The Hearth also has a big Resume card.",
+    "",
+    "|cff8a2a1aNot checked in the game yet:|r the dwarf model and its talking gestures, the resize grip, and Ctrl+G. If something looks wrong, a feedback report tells me what.",
+    "",
     "|cff2a6b1aNew in 1.1.1:|r every Coinwright window fits on your screen. Long text scrolls (mouse wheel or the bar on the right), and every window has a close button (X, or Escape).",
     "",
     "|cff2a6b1aNew in 1.1.0: trainer advice and your bars|r",

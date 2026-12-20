@@ -73,12 +73,40 @@ function page:Build(content, width)
     self.paceText:SetPoint("TOPLEFT", self.roadBar, "BOTTOMLEFT", 0, -4)
     self.paceText:SetWidth(width - 8)
 
+    -- Your guide: always here, so a closed guide is one click away.
+    local card = CreateFrame("Frame", nil, content, "BackdropTemplate")
+    card:SetSize(width - 4, 62)
+    card:SetPoint("TOPLEFT", 2, -104)
+    if card.SetBackdrop then
+        card:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+        card:SetBackdropBorderColor(0.75, 0.55, 0.12, 1)
+    end
+    card.shade = card:CreateTexture(nil, "BACKGROUND")
+    card.shade:SetPoint("TOPLEFT", 3, -3); card.shade:SetPoint("BOTTOMRIGHT", -3, 3)
+    card.shade:SetColorTexture(0.16, 0.45, 0.16, 0.14)
+    card.icon = card:CreateTexture(nil, "ARTWORK")
+    card.icon:SetSize(40, 40)
+    card.icon:SetPoint("LEFT", 10, 0)
+    card.icon:SetTexture("Interface\\Icons\\INV_Misc_Map_01")
+    card.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    card.button = ns.Widgets.Button(card, "", 150, function() ns.Guide.Toggle() end)
+    card.button:SetHeight(28)
+    card.button:SetPoint("RIGHT", -10, 0)
+    card.title = T.Text(card, 16, "title", C.ink)
+    card.title:SetPoint("TOPLEFT", card.icon, "TOPRIGHT", 10, 0)
+    card.title:SetPoint("RIGHT", card.button, "LEFT", -8, 0)
+    card.status = T.Text(card, 12, "body", C.inkSoft)
+    card.status:SetPoint("TOPLEFT", card.title, "BOTTOMLEFT", 0, -3)
+    card.status:SetPoint("RIGHT", card.button, "LEFT", -8, 0)
+    card.status:SetMaxLines(2)
+    self.guideCard = card
+
     self.bestHeading = T.Heading(content, "Coinwright Says", width)
-    self.bestHeading:SetPoint("TOPLEFT", 4, -108)
+    self.bestHeading:SetPoint("TOPLEFT", 4, -180)
     self.best = StepRow(content, width, true)
-    self.best:SetPoint("TOPLEFT", 0, -138)
+    self.best:SetPoint("TOPLEFT", 0, -210)
     self.quiet = T.Text(content, 13, "body", C.ink)
-    self.quiet:SetPoint("TOPLEFT", 8, -142)
+    self.quiet:SetPoint("TOPLEFT", 8, -214)
     self.quiet:SetWidth(width - 16)
 
     self.moreHeading, self.moreLine = T.Heading(content, "Also Worth Doing", width)
@@ -123,18 +151,34 @@ function page:Refresh(content, width)
         end
     end
 
+    local card = self.guideCard
+    local G = ns.Guide
+    if G.IsRunning() then
+        card.title:SetText("Your guide is running")
+        card.status:SetText("Now: " .. (G.step and G.step.title or "?"))
+        card.button.label:SetText("Pause guide")
+    elseif G.Paused() then
+        card.title:SetText("Your guide is paused")
+        card.status:SetText("You stopped at: " .. (G.Paused().title or "?") .. ". Press Resume to carry on.")
+        card.button.label:SetText("Resume guide")
+    else
+        card.title:SetText("Your guide")
+        card.status:SetText("Step-by-step: where to go, what to do and why. Just follow the arrow.")
+        card.button.label:SetText("Start guide")
+    end
+
     local steps = ns.Hearth.Steps(rec)
     local y
     if steps[1] then
         self.best:Set(steps[1])
         self.best:Show()
         self.quiet:Hide()
-        y = -138 - self.best:GetHeight() - 16
+        y = -210 - self.best:GetHeight() - 16
     else
         self.best:Hide()
         self.quiet:SetText(DwarfQuote())
         self.quiet:Show()
-        y = -170
+        y = -242
     end
 
     for _, row in ipairs(self.rows) do row:Hide() end

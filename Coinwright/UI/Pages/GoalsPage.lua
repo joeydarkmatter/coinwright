@@ -25,7 +25,7 @@ local function Money(c) return ns.FormatMoney(math.floor(c or 0)) end
 local function SmallButton(parent, text, width, onClick)
     local b = ns.Widgets.Button(parent, text, width, onClick)
     b:SetHeight(22)
-    b.label:SetFont(T.fonts.title, 12, "")
+    T.SetFont(b.label, "title", 12)
     return b
 end
 

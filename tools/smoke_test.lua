@@ -1078,3 +1078,41 @@ assert(pf:GetHeight() <= UIParent:GetHeight(), "patch notes fit the screen")
 pf.close._scripts.OnClick(pf.close)
 assert(not pf._shown, "close button closes it")
 print("WINDOW CHECK PASSED")
+
+-- 1.2: settings search, text size, resize, ways back to the guide
+do
+    local J = NS.Journal
+    J.Open("settings")
+    local sp
+    for _, p in ipairs(J.pages) do if p.id == "settings" then sp = p end end
+    sp.search:SetText("auction length")
+    sp.search._scripts.OnTextChanged(sp.search)
+    local shown = 0
+    for _, s in ipairs(sp.sections) do for _, r in ipairs(s.rows) do if r:IsShown() then shown = shown + 1 end end end
+    assert(shown == 1, "search finds exactly one option, got " .. shown)
+    sp.search:SetText(""); sp.search._scripts.OnTextChanged(sp.search)
+    CoinwrightDB.settings.textScale = 1.3; NS.Theme.Rescale()
+    assert(NS.Theme.Scale() == 1.3)
+    CoinwrightDB.settings.textScale = nil; NS.Theme.Rescale()
+    J.SetSize(1000, 700)
+    assert(J.contentWidth > 600 and CoinwrightDB.settings.journal.size[1] == 1000, "journal resized")
+    for _, p in ipairs(J.pages) do J.ShowPage(p.id) end
+    J.SetSize(400, 100)
+    assert(CoinwrightDB.settings.journal.size[1] == 720, "never smaller than the minimum")
+    J.ShowPage("hearth")
+    J.frame:Hide()
+    local G = NS.Guide
+    if G.Start() then
+        G.Stop(true)
+        assert(G.Paused() and NS.ResumeTab.frame:IsShown(), "paused guide shows the resume tab")
+        J.Open("hearth")
+        NS.ResumeTab.frame._scripts.OnClick(NS.ResumeTab.frame, "LeftButton")
+        assert(G.IsRunning() and not G.Paused() and not NS.ResumeTab.frame:IsShown(), "resume tab resumes")
+        G.Stop()
+        assert(not G.Paused(), "a finished guide is not paused")
+        print("resume tab ok")
+    else
+        print("guide had nothing to do: resume tab not checked")
+    end
+    print("1.2 CHECK PASSED")
+end

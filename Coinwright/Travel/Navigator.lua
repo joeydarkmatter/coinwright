@@ -118,10 +118,14 @@ local function Create()
     f.stepText:SetSpacing(2)
     f.stepBg:SetPoint("TOPLEFT", f.stepText, "TOPLEFT", -6, 5)
     f.stepBg:SetPoint("BOTTOMRIGHT", f.stepText, "BOTTOMRIGHT", 6, -32)
+    -- the dwarf beside the step, talking whenever he speaks
+    f.portrait = ns.Portrait.Create(f, 52)
+    f.portrait:SetPoint("TOPRIGHT", f.stepBg, "TOPLEFT", -4, 0)
+    f.portrait.wanted = false -- shown with the step box only
     local function Small(text, onClick)
         local b = ns.Widgets.Button(f, text, 76, onClick)
         b:SetHeight(20)
-        b.label:SetFont(T.fonts.title, 11, "")
+        T.SetFont(b.label, "title", 11)
         return b
     end
     f.skip = Small("Skip", function()
@@ -137,14 +141,13 @@ local function Create()
     -- the one-click action for a step: open the profession, craft one
     f.action = ns.Widgets.Button(f, "Craft", 160, function() ns.Crafting.Click(Nav.guideStep) ; C_Timer.After(0.3, Nav.Layout) end)
     f.action:SetHeight(22)
-    f.action.label:SetFont(T.fonts.title, 12, "")
+    T.SetFont(f.action.label, "title", 12)
     f.action:SetPoint("TOP", f.stepText, "BOTTOM", 0, -6)
     f.action:Hide()
 
     -- dark outlines so the words read on snow, sand or night skies alike
     for _, fs in ipairs({ f.north, f.title, f.info, f.stepText }) do
-        local font, size = fs:GetFont()
-        fs:SetFont(font or T.fonts.body, size or 12, "OUTLINE")
+        T.Outline(fs)
         fs:SetShadowOffset(1, -1)
         fs:SetShadowColor(0, 0, 0, 0.9)
     end
@@ -153,7 +156,7 @@ local function Create()
     close:SetSize(24, 24)
     close:SetPoint("TOPRIGHT", 2, 2)
     close:SetScript("OnClick", function()
-        if ns.Guide.IsRunning() then ns.Guide.Stop(); ns.Dwarf.Say("travelStop", true) else Nav.Stop(true) end
+        if ns.Guide.IsRunning() then ns.Guide.Stop(true); ns.Dwarf.Say("travelStop", true) else Nav.Stop(true) end
     end)
 
     f:SetScript("OnEnter", function(self)
@@ -227,6 +230,7 @@ function Nav.Layout()
     local multi = Nav.legs and #Nav.legs > 1
     local show = step ~= nil or multi
     for _, w in ipairs({ f.stepBg, f.stepText }) do w:SetShown(show) end
+    f.portrait:SetShown(show and ns.db.settings.dwarf.portrait ~= false)
     f.skip:SetShown(step ~= nil)
     f.plan:SetShown(step ~= nil)
     local label, enabled = ns.Crafting.ButtonFor(step)
@@ -561,7 +565,7 @@ end
 
 function Nav.Start(place)
     if not place or not place.map then return end
-    if Nav.guideStep then ns.Guide.Stop() end
+    if Nav.guideStep then ns.Guide.Stop(true) end
     Nav.route = {}
     ns.Dwarf.Say("travelStart", true)
     Nav.Go(place)
@@ -572,7 +576,7 @@ function Nav.StartRoute(places)
     local left = {}
     for _, p in ipairs(places) do if p and p.map then left[#left + 1] = p end end
     if #left == 0 then return end
-    if Nav.guideStep then ns.Guide.Stop() end
+    if Nav.guideStep then ns.Guide.Stop(true) end
     local ordered = {}
     local _, px, py = Places.PlayerPos()
     local pmap = Places.PlayerPos()

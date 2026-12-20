@@ -146,7 +146,8 @@ end
 function Dwarf.Say(key, force)
     local text, file = Pick(key)
     if not text then return nil end
-    Voice(key, text, file, force)
+    local played = Voice(key, text, file, force)
+    if played or Dwarf.Enabled() then ns.Fire("DWARF_TALK", text) end
     return Dwarf.Enabled() and text or nil
 end
 
@@ -160,7 +161,9 @@ end
 -- Just the voice, no text.
 function Dwarf.PlayClip(key, force)
     local text, file = Pick(key)
-    return Voice(key, text, file, force)
+    local played = Voice(key, text, file, force)
+    if played then ns.Fire("DWARF_TALK", text) end
+    return played
 end
 
 ---------------------------------------------------------------------------

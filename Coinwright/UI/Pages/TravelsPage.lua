@@ -24,7 +24,7 @@ local ROW_HEIGHT = 46
 local function SmallButton(parent, text, width, onClick)
     local b = ns.Widgets.Button(parent, text, width, onClick)
     b:SetHeight(22)
-    b.label:SetFont(T.fonts.title, 12, "")
+    T.SetFont(b.label, "title", 12)
     return b
 end
 
@@ -121,7 +121,7 @@ function page:Build(content, width)
     self.width = width
     self.planHeading = T.Heading(content, "Coinwright's Plan for You", width)
     self.guideButton = SmallButton(content, "Start the guide", 140, function()
-        if ns.Guide.IsRunning() then ns.Guide.Stop() else ns.Guide.Start() end
+        ns.Guide.Toggle()
     end)
     self.planIntro = T.Text(content, 11, "body", C.inkSoft)
     self.planIntro:SetWidth(width - 16)

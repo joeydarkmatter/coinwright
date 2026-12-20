@@ -74,13 +74,13 @@ local function Handle(input)
     elseif command == "plan" then
         ns.ErrorReport.ShowText("Coinwright's plan: press Ctrl+C to copy, then paste it to your helper", ns.Guide.Dump())
     elseif command == "guide" then
-        if ns.Guide.IsRunning() then ns.Guide.Stop() else ns.Guide.Start() end
+        ns.Guide.Toggle()
     elseif command == "replan" then
         ns.Guide.Reset()
     elseif command == "skip" then
         ns.Guide.Skip()
     elseif command == "stop" then
-        if ns.Guide.IsRunning() then ns.Guide.Stop() end
+        if ns.Guide.IsRunning() then ns.Guide.Stop(true) end
         ns.Navigator.Stop(true)
     elseif command == "goals" then
         ns.Journal.Open("goals")

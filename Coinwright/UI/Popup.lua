@@ -21,7 +21,7 @@ ns.Popup = Popup
 local WIDTH = 400
 
 local function Create()
-    local f = CreateFrame("Frame", "CoinwrightPopup", UIParent)
+    local f = CreateFrame("Frame", "CoinwrightPopup", UIParent, "BackdropTemplate")
     f:SetWidth(WIDTH)
     f:SetPoint("CENTER", 0, 120)
     f:SetFrameStrata("DIALOG")
@@ -35,23 +35,10 @@ local function Create()
     shade:SetTexture(T.media .. "Shadow")
     shade:SetPoint("TOPLEFT", -30, 26)
     shade:SetPoint("BOTTOMRIGHT", 30, -36)
-    local base = f:CreateTexture(nil, "BACKGROUND", nil, -7)
-    base:SetPoint("TOPLEFT", 16, -4)
-    base:SetPoint("BOTTOMRIGHT", -16, 4)
-    base:SetColorTexture(unpack(C.parchment))
-    local paper = f:CreateTexture(nil, "BACKGROUND", nil, -6)
-    paper:SetAllPoints()
-    paper:SetTexture(T.media .. "Parchment")
-    for _, point in ipairs({ "TOP", "BOTTOM" }) do
-        local roller = f:CreateTexture(nil, "ARTWORK", nil, 2)
-        roller:SetTexture(T.media .. "Roller")
-        roller:SetSize(WIDTH + 60, 60)
-        roller:SetPoint("CENTER", f, point, 0, 0)
-    end
-    local seal = f:CreateTexture(nil, "ARTWORK", nil, 3)
-    seal:SetTexture(T.media .. "WaxSeal")
-    seal:SetSize(46, 46)
-    seal:SetPoint("CENTER", f, "TOPLEFT", 40, -40)
+    T.Skin(f, "parchment") -- the game's parchment in a gold-trimmed frame
+    -- Coinwright himself, just outside the left edge, talking as he speaks
+    f.portrait = ns.Portrait.Create(f, 84)
+    f.portrait:SetPoint("TOPRIGHT", f, "TOPLEFT", 10, -6)
 
     f.title = T.Text(f, 22, "title", C.gold)
     f.title:SetPoint("TOP", 0, -30)

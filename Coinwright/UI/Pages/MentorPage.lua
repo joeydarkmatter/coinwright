@@ -22,7 +22,7 @@ local function Line(self, content, text, size, color, indent)
         fs = T.Text(content, 12, "body", C.ink)
         self.lines[self.used] = fs
     end
-    fs:SetFont(T.fonts.body, size or 12, "")
+    T.SetFont(fs, "body", size or 12)
     fs:SetTextColor(unpack(color or C.ink))
     fs:SetWidth(self.width - 8 - (indent or 0))
     fs:ClearAllPoints()

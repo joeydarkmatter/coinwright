@@ -20,28 +20,96 @@ T.colors = {
     green     = { 0.16, 0.40, 0.10 },
     red       = { 0.55, 0.12, 0.08 },
     highlight = { 0.55, 0.36, 0.12 },
-    tabText   = { 0.86, 0.76, 0.58 }, -- parchment-coloured text on leather tabs
-    tabHover  = { 1.00, 0.92, 0.70 },
+    tabText   = { 1.00, 0.82, 0.10 }, -- gold text on the game's red buttons and the leather rail
+    tabHover  = { 1.00, 1.00, 1.00 },
     tabActive = { 1.00, 0.82, 0.30 },
 }
 
--- Morpheus is the game's own medieval quest-title font.
+-- Bundled free fonts (SIL Open Font License, see Media\Fonts): Cinzel for
+-- titles, Alegreya Sans for reading. If the game can't load one, the
+-- game's own fonts stand in.
 T.fonts = {
-    title = "Fonts\\MORPHEUS.TTF",
-    body  = "Fonts\\FRIZQT__.TTF",
+    title = T.media .. "Fonts\\Cinzel-Bold.ttf",
+    body  = T.media .. "Fonts\\AlegreyaSans-Regular.ttf",
+    bold  = T.media .. "Fonts\\AlegreyaSans-Bold.ttf",
 }
+T.fallback = { title = "Fonts\\MORPHEUS.TTF", body = "Fonts\\FRIZQT__.TTF", bold = "Fonts\\FRIZQT__.TTF" }
+
+-- Text size from Settings (0.9 to 1.4; 1.1 by default).
+function T.Scale()
+    local s = ns.db and ns.db.settings and ns.db.settings.textScale
+    return s or 1.1
+end
+
+-- Sets a font string's font in Coinwright style, at the chosen text size.
+local made = setmetatable({}, { __mode = "k" })
+function T.SetFont(fs, kind, size, flags)
+    kind = kind or "body"
+    flags = flags or (made[fs] and made[fs][3]) or ""
+    local base = size or 12
+    size = math.floor(base * T.Scale() + 0.5)
+    local ok = fs:SetFont(T.fonts[kind] or T.fonts.body, size, flags)
+    if not ok then ok = fs:SetFont(T.fallback[kind] or T.fallback.body, size, flags) end
+    if not ok then fs:SetFontObject("GameFontNormal") end
+    made[fs] = { kind, base, flags }
+end
+
+-- Keeps a label's dark outline (for text over the game world).
+function T.Outline(fs)
+    local info = made[fs]
+    if info then T.SetFont(fs, info[1], info[2], "OUTLINE") end
+end
+
+-- After the text size changes: every label made with T.Text follows.
+function T.Rescale()
+    for fs, info in pairs(made) do T.SetFont(fs, info[1], info[2], info[3]) end
+end
 
 -- Creates a text label in the journal style.
--- kind: "title" (medieval) or "body"
+-- kind: "title" (engraved), "bold" or "body"
 function T.Text(parent, size, kind, color, layer)
     local fs = parent:CreateFontString(nil, layer or "OVERLAY")
-    local ok = fs:SetFont(kind == "title" and T.fonts.title or T.fonts.body, size or 12, "")
-    if not ok then fs:SetFontObject("GameFontNormal") end
+    T.SetFont(fs, kind, size)
     fs:SetTextColor(unpack(color or T.colors.ink))
     fs:SetShadowOffset(0, 0)
     fs:SetJustifyH("LEFT")
     fs:SetWordWrap(true)
     return fs
+end
+
+-- The game's own art (built into the client): parchment, gold-trimmed
+-- dialog borders and dark stone. A plain colour sits underneath, so a
+-- texture a future patch removes leaves a clean panel, never a hole.
+T.art = {
+    parchment = "Interface\\AchievementFrame\\UI-Achievement-Parchment-Horizontal",
+    goldBorder = "Interface\\DialogFrame\\UI-DialogBox-Gold-Border",
+    border = "Interface\\DialogFrame\\UI-DialogBox-Border",
+    stone = "Interface\\FrameGeneral\\UI-Background-Rock",
+}
+
+-- Dresses a frame: "parchment" (pages, pop-ups) or "leather" (side rail).
+function T.Skin(frame, kind)
+    local base = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
+    base:SetPoint("TOPLEFT", 4, -4)
+    base:SetPoint("BOTTOMRIGHT", -4, 4)
+    local art = frame:CreateTexture(nil, "BACKGROUND", nil, -7)
+    art:SetPoint("TOPLEFT", 4, -4)
+    art:SetPoint("BOTTOMRIGHT", -4, 4)
+    if kind == "leather" then
+        base:SetColorTexture(0.24, 0.14, 0.07, 1)
+        if art:SetTexture(T.art.stone, "REPEAT", "REPEAT") ~= false then
+            art:SetHorizTile(true); art:SetVertTile(true)
+            art:SetVertexColor(0.55, 0.36, 0.22, 0.55)
+        end
+    else
+        base:SetColorTexture(unpack(T.colors.parchment))
+        if art:SetTexture(T.art.parchment) ~= false then art:SetVertexColor(1, 0.97, 0.9, 1) end
+    end
+    if frame.SetBackdrop then
+        frame:SetBackdrop({ edgeFile = T.art.goldBorder, edgeSize = 24, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
+    end
+    frame.skinBase, frame.skinArt = base, art
+    return base, art
 end
 
 -- An inked divider line with a small gold diamond in the middle.

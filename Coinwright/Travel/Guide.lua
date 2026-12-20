@@ -945,17 +945,42 @@ function Guide.Start()
         return false
     end
     State().running = true
+    State().paused = nil
     ns.Dwarf.Say("guideStart", true)
     Follow(plan[1])
     return true
 end
 
-function Guide.Stop()
-    State().running = false
+-- byUser: the player closed or paused the guide (not finished), so the
+-- ways back (edge tab, minimap, Ctrl+G, Hearth card) offer to resume it.
+function Guide.Stop(byUser)
+    local st = State()
+    if byUser and st.running and Guide.step then
+        st.paused = { title = Guide.step.title, at = time() }
+        if not ns.db.settings.closeHintShown then
+            ns.db.settings.closeHintShown = true
+            ns.Print("Guide paused. To pick it up again: click the green \"Resume guide\" tab, left-click the coin by the minimap, press Ctrl+G, or type /cw guide.")
+        end
+    elseif not byUser then
+        st.paused = nil
+    end
+    st.running = false
     Guide.step = nil
     ns.Navigator.guideStep = nil
     ns.Navigator.Stop()
     ns.Fire("GUIDE_CHANGED")
+end
+
+-- The step the player paused at, or nil when the guide isn't paused.
+function Guide.Paused()
+    if Guide.IsRunning() then return nil end
+    return State().paused
+end
+
+function Guide.Resume() return Guide.Start() end
+
+function Guide.Toggle()
+    if Guide.IsRunning() then Guide.Stop(true) else Guide.Start() end
 end
 
 function Guide.Skip()

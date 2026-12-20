@@ -35,7 +35,7 @@ function page:Build(content, width)
     self.status:SetPoint("TOPLEFT", 4, -32)
     self.status:SetWidth(width - 8)
     self.start = ns.Widgets.Button(content, "Start the route", 160, function()
-        if ns.Guide.IsRunning() then ns.Guide.Stop() else ns.Guide.Start() end
+        ns.Guide.Toggle()
         page:Refresh()
     end)
     self.skip = ns.Widgets.Button(content, "Skip this step", 140, function() ns.Guide.Skip(); page:Refresh() end)

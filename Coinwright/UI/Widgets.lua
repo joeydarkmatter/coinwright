@@ -11,24 +11,23 @@ local C = T.colors
 local W = {}
 ns.Widgets = W
 
--- Stitched-leather button. onClick runs on a real mouse click.
+-- The game's own red-and-gold button, with Coinwright's readable label.
+-- onClick runs on a real mouse click.
+local GOLD, WHITE = { 1, 0.82, 0.1 }, { 1, 1, 1 }
 function W.Button(parent, text, width, onClick)
-    local b = CreateFrame("Button", nil, parent)
+    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     b:SetSize(width or 180, 28)
-    b.bg = b:CreateTexture(nil, "BACKGROUND")
-    b.bg:SetAllPoints()
-    b.bg:SetTexture(T.media .. "Tab")
-    b.label = T.Text(b, 14, "title", C.tabText)
-    b.label:SetPoint("CENTER", 0, 1)
+    if b.SetText then b:SetText("") end
+    b.label = T.Text(b, 14, "bold", GOLD)
+    b.label:SetPoint("CENTER", 0, 0)
     b.label:SetJustifyH("CENTER")
+    b.label:SetWordWrap(false)
     b.label:SetText(text)
-    b:SetScript("OnEnter", function(self) self.label:SetTextColor(unpack(C.tabHover)) end)
-    b:SetScript("OnLeave", function(self) self.label:SetTextColor(unpack(C.tabText)) end)
-    b:SetScript("OnMouseDown", function(self) self.label:SetPoint("CENTER", 1, 0) end)
-    b:SetScript("OnMouseUp", function(self) self.label:SetPoint("CENTER", 0, 1) end)
+    b:HookScript("OnEnter", function(self) self.label:SetTextColor(unpack(WHITE)) end)
+    b:HookScript("OnLeave", function(self) self.label:SetTextColor(unpack(GOLD)) end)
     b:SetScript("OnClick", onClick)
     function b:SetDimmed(dim)
-        self.bg:SetVertexColor(dim and 0.6 or 1, dim and 0.6 or 1, dim and 0.6 or 1)
+        self:SetAlpha(dim and 0.6 or 1)
     end
     return b
 end
