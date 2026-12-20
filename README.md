@@ -28,7 +28,7 @@ when you open a vendor (each with an on/off switch, plus a repair limit).
 or `/coinwright report`, opens one box with everything a helper needs:
 your note, versions, character, trainer list, suggestions, what Coinwright
 said lately, errors and the guide plan. Type a note, press Select all,
-Ctrl+C, and paste it in the chat.
+Ctrl+C, and paste it in the chat. From 0.9.2 a pop-up offers the report every 30 minutes (Settings: 15, 30, 60, 120 or off; never in combat). The report opens already selected, so it is one click plus Ctrl+C: addons are not allowed to write to the clipboard themselves.
 
 Armory (gear), War Council (raid prep), Battlefield (PvP) and Standing
 (reputation and Legacy) are planned and listed in Settings as coming soon.

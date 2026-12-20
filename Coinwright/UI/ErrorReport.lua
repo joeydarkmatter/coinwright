@@ -159,12 +159,45 @@ function Report.FeedbackText()
     return table.concat(out, "\n")
 end
 
+-- Everything is selected the moment the box opens: just press Ctrl+C.
+-- (Addons aren't allowed to put text on your clipboard themselves; the
+-- game keeps that for its own windows.)
 function Report.ShowFeedback()
-    local text = Report.FeedbackText()
-    local cursor = #"Coinwright feedback report\n" + #NOTE
-    Report.ShowText("Send feedback to Claude", text,
-        "1. Type what happened after \"My note:\" (optional).  2. Press Select all, then Ctrl+C.  3. Paste it in your chat with Claude.", cursor)
+    Report.ShowText("Send feedback to Claude", Report.FeedbackText(),
+        "It's all selected: press Ctrl+C now (Cmd+C on a Mac), then paste it in your chat with Claude. Add a line about what happened if you like.")
+    Report.lastShown = GetTime()
 end
+
+---------------------------------------------------------------------------
+-- The feedback reminder: every N minutes (30 by default, 0 = off), never
+-- in combat, a pop-up with a one-click "Copy report" button.
+---------------------------------------------------------------------------
+function Report.Remind()
+    if ns.Popup.frame and ns.Popup.frame:IsShown() then return false end
+    ns.Popup.Show({
+        title = "How's Coinwright Doing?",
+        text = "Anything odd, missing or great? One click opens your report, already selected: press Ctrl+C and paste it in your chat with Claude.",
+        accept = "Copy report", onAccept = Report.ShowFeedback,
+        cancel = "Not now",
+    })
+    return true
+end
+
+local sinceLast = 0
+function Report.Tick(seconds)
+    local minutes = ns.db and ns.db.settings.feedbackMinutes or 0
+    if minutes <= 0 then sinceLast = 0 return end
+    sinceLast = sinceLast + (seconds or 60)
+    if sinceLast < minutes * 60 then return end
+    if InCombatLockdown and InCombatLockdown() then return end
+    if UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then return end
+    if Report.frame and Report.frame:IsShown() then sinceLast = 0 return end
+    if Report.Remind() then sinceLast = 0 end
+end
+
+ns.On("PLAYER_READY", function()
+    if C_Timer.NewTicker then C_Timer.NewTicker(60, function() ns.Try("feedback reminder", Report.Tick, 60) end) end
+end)
 
 function Report.Show()
     Report.ShowText("Coinwright problems: press Ctrl+C to copy, then paste them to your helper", ErrorsText())

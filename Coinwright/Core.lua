@@ -225,6 +225,7 @@ local DEFAULTS = {
         repairLimit = 0,     -- gold; 0 = no limit
         levelCard = true,    -- the "Level N!" card with what's new
         trainAllButton = true, -- "Train all" on the class trainer window
+        feedbackMinutes = 30,  -- feedback pop-up every N minutes; 0 = off
         tooltip = true,
         professionPanel = true,
         lastFullScan = 0,

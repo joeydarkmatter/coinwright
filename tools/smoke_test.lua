@@ -820,4 +820,20 @@ local hp2
 for _, pg in ipairs(NS.Journal.pages) do if pg.id == "hearth" then hp2 = pg end end
 NS.Journal.ShowPage("hearth")
 hp2.feedback._scripts.OnClick()
+-- the 30-minute feedback pop-up, one click to the selected report
+NS.ErrorReport.frame:Hide(); NS.Popup.frame:Hide()
+for _ = 1, 29 do NS.ErrorReport.Tick(60) end
+assert(not NS.Popup.frame._shown, "not before 30 minutes")
+InCombatLockdown = function() return true end
+NS.ErrorReport.Tick(60)
+assert(not NS.Popup.frame._shown, "never in combat")
+InCombatLockdown = function() return false end
+NS.ErrorReport.Tick(60)
+assert(NS.Popup.frame._shown and NS.Popup.frame.accept.label:GetText() == "Copy report", "feedback pop-up")
+NS.Popup.frame.accept._scripts.OnClick()
+assert(NS.ErrorReport.frame._shown and NS.ErrorReport.frame.box:GetText():find("My note:"), "one click opens the report")
+CoinwrightDB.settings.feedbackMinutes = 0
+NS.Popup.frame:Hide()
+for _ = 1, 40 do NS.ErrorReport.Tick(60) end
+assert(not NS.Popup.frame._shown, "off means off")
 print("SMOKE TEST PASSED")
