@@ -62,15 +62,21 @@ function page.SlotLines(slot, rec)
     if st == "best" then
         lines[#lines + 1] = { string.format("Coinwright: the best I can find for your %s at level %d.", rec.bis.spec or "spec", rec.bis.level or 1), 0.3, 1, 0.3 }
     elseif st == "twohand" then
-        lines[#lines + 1] = { "Coinwright: free, because your best main hand is a two-hander.", 0.8, 0.8, 0.8 }
+        lines[#lines + 1] = { (e and e.holdingTwo) and "Coinwright: free, because you hold a two-hander."
+            or "Coinwright: nothing needed here: your best main hand is a two-hander.", 0.8, 0.8, 0.8 }
     elseif best then
         lines[#lines + 1] = { string.format("Coinwright: better for your %s: %s", rec.bis.spec or "spec", best.name or "?"), 1, 0.82, 0.2 }
         lines[#lines + 1] = { "  From: " .. (best.where or "?"), 0.9, 0.9, 0.9 }
+    elseif e and e.firstAt then
+        lines[#lines + 1] = { string.format("Coinwright: nothing for this slot yet. The first comes at level %d:", e.firstAt), 0.8, 0.8, 0.8 }
+        lines[#lines + 1] = { string.format("  %s (%s)", e.first.name or "?", e.first.where or "?"), 0.9, 0.9, 0.9 }
     else
-        lines[#lines + 1] = { "Coinwright: nothing found for this slot at your level yet.", 0.8, 0.8, 0.8 }
+        lines[#lines + 1] = { string.format("Coinwright: nothing for this slot within the next %d levels.", BiS.AHEAD), 0.8, 0.8, 0.8 }
     end
-    if e and e.untilLevel and e.next then
-        lines[#lines + 1] = { string.format("  Best until level %d, then %s at %d (%s).", e.untilLevel, e.next.name or "?", e.next.at, e.next.where or "?"), 0.75, 0.85, 1 }
+    local swap = e and BiS.SwapText(e)
+    if swap then lines[#lines + 1] = { "  " .. swap, 0.75, 0.85, 1 } end
+    if e and e.twoHandMain and not e.holdingTwo and st ~= "twohand" then
+        lines[#lines + 1] = { string.format("  Your best main hand is the two-hander %s. Once you hold it, this slot stays empty.", e.twoHandMain.name or "?"), 0.75, 0.85, 1 }
     end
     return lines
 end
@@ -249,7 +255,7 @@ function page:Refresh()
                 local text = BiS.Describe(slot, rec)
                 if text and (n == 1 or st ~= "best") then
                     local tag = st == "best" and "|cff2a6b1a[best]|r " or st == "upgrade" and "|cff8a5a00[upgrade]|r "
-                        or st == "empty" and "|cff8a2a1a[empty]|r " or ""
+                        or st == "empty" and "|cff8a2a1a[empty]|r " or st == "later" and "[later] " or ""
                     lines[#lines + 1] = tag .. text
                 end
             end

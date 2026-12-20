@@ -81,6 +81,8 @@ ns.SafeScript(processor, "OnUpdate", "auction scan", function()
     if index >= total then Finish() end
 end)
 
+local lastCount -- the last result count seen while waiting for a scan
+
 function Scanner.Start()
     local ok, reason = Scanner.CanStart()
     if not ok then
@@ -120,7 +122,6 @@ ns.RegisterEvent("REPLICATE_ITEM_LIST_UPDATE", BeginProcessing)
 
 -- Some game versions don't send the "list ready" event reliably: look for
 -- the results ourselves every few seconds, and start once the count stops growing.
-local lastCount
 function Scanner.Poll()
     if Scanner.state ~= "waiting" then return end
     local ok, n = pcall(AH.GetNumReplicateItems)

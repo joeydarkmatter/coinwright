@@ -100,7 +100,7 @@ function page:Refresh(content, width)
         if rec.bis and rec.bis.slots and ns.BiS then
             local good, total = 0, 0
             for _, e in pairs(rec.bis.slots) do
-                if e.status ~= "unknown" and e.status ~= "twohand" then total = total + 1; if e.status == "best" then good = good + 1 end end
+                if e.status ~= "unknown" and e.status ~= "twohand" and e.status ~= "later" and e.status ~= "none" then total = total + 1; if e.status == "best" then good = good + 1 end end
             end
             gearText = string.format(", gear: %d of %d slots best at level %d", good, total, rec.bis.level or 0)
         end

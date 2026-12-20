@@ -606,6 +606,18 @@ function Lev.PlanNow(rec)
 
     -- 1. finished quests near you and quests to pick up here
     local first, objectives, turnins = {}, {}, {}
+    -- an objective in a city you're not in waits for the trip there, and
+    -- the quest's hand-in follows it straight away (often the same person)
+    local cityObjs = {}
+    local function AddObjective(item, qid)
+        local c = item.spot
+        item.qid = qid
+        if here and c and IsCity(c.map) and c.map ~= here.map then
+            cityObjs[#cityObjs + 1] = item
+        else
+            objectives[#objectives + 1] = item
+        end
+    end
     for _, id in ipairs(order) do
         local entry, q = log[id], Quests.byId[id]
         if q then
@@ -626,11 +638,11 @@ function Lev.PlanNow(rec)
                             local centre, patch = Quests.Centre(o.spots, here)
                             local d = centre and here and Quests.Distance(here, centre)
                             if centre and (not here or (d and d < Lev.LOCAL_RADIUS * 2)) then
-                                objectives[#objectives + 1] = { step = ObjectiveStep(q, entry, li or 0, o, centre, patch, rec), spot = centre }
+                                AddObjective({ step = ObjectiveStep(q, entry, li or 0, o, centre, patch, rec), spot = centre }, id)
                             end
                         end
                     end
-                    if fin then turnins[#turnins + 1] = { step = TurnInStep(q, fin, rec), spot = fin, later = true } end
+                    if fin then turnins[#turnins + 1] = { step = TurnInStep(q, fin, rec), spot = fin, later = true, qid = id } end
                 end
             end
         end
@@ -659,11 +671,11 @@ function Lev.PlanNow(rec)
                 for i, o in ipairs(Quests.Objectives(p.q)) do
                     local centre, patch = Quests.Centre(o.spots, p.spot)
                     if centre then
-                        objectives[#objectives + 1] = { step = ObjectiveStep(p.q, nil, i, o, centre, patch, rec), spot = centre }
+                        AddObjective({ step = ObjectiveStep(p.q, nil, i, o, centre, patch, rec), spot = centre }, p.q.id)
                     end
                 end
                 local fin = Nearest(Quests.Finishers(p.q, rec), p.spot)
-                if fin then turnins[#turnins + 1] = { step = TurnInStep(p.q, fin, rec), spot = fin, later = true } end
+                if fin then turnins[#turnins + 1] = { step = TurnInStep(p.q, fin, rec), spot = fin, later = true, qid = p.q.id } end
             end
         end
     end
@@ -686,21 +698,49 @@ function Lev.PlanNow(rec)
     -- 3. this trip: pick-ups here, objectives nearest first, then hand-ins
     local from = here
     for _, it in ipairs(NNOrder(pickups, from)) do steps[#steps + 1] = it.step; from = it.spot end
-    local objOrder = NNOrder(objectives, from)
-    for _, it in ipairs(objOrder) do steps[#steps + 1] = it.step; from = it.spot end
     -- hand-ins in another zone wait until the work here is done, so you
     -- don't walk a zone over and back for one quest
     local near, far = {}, {}
+    local waiting = {}
+    for _, it in ipairs(cityObjs) do waiting[it.qid] = true far[#far + 1] = it end
     for _, it in ipairs(turnins) do
+        if it.qid and waiting[it.qid] then
+            -- goes right after its city objective
+            for _, o in ipairs(cityObjs) do
+                if o.qid == it.qid then o.after = o.after or {} table.insert(o.after, it.step) break end
+            end
+        else
         local d = here and Quests.Distance(here, it.spot)
         -- a city hand-in waits too, so one trip there covers them all
         local cityTrip = here and IsCity(it.spot.map) and it.spot.map ~= here.map
         if here and (not d or d > Lev.LOCAL_RADIUS * 2 or cityTrip) then far[#far + 1] = it
         else near[#near + 1] = it end
+        end
     end
-    for _, it in ipairs(NNOrder(near, from)) do steps[#steps + 1] = it.step; from = it.spot end
+    local function Emit(it)
+        steps[#steps + 1] = it.step
+        for _, s2 in ipairs(it.after or {}) do steps[#steps + 1] = s2 end
+    end
+    local function EmitAll(list) for _, it in ipairs(NNOrder(list, from)) do Emit(it); from = it.spot end end
+    if hereCity then
+        -- in a city: finish everything in it before walking out, so you
+        -- don't leave and come back for the same quest
+        local outside = {}
+        for _, it in ipairs(objectives) do if it.spot.map ~= here.map and it.qid then outside[it.qid] = true end end
+        local cObj, rObj, cTurn, rTurn = {}, {}, {}, {}
+        for _, it in ipairs(objectives) do
+            if it.spot.map == here.map then cObj[#cObj + 1] = it else rObj[#rObj + 1] = it end
+        end
+        for _, it in ipairs(near) do
+            if it.spot.map == here.map and not (it.qid and outside[it.qid]) then cTurn[#cTurn + 1] = it else rTurn[#rTurn + 1] = it end
+        end
+        EmitAll(cObj) EmitAll(cTurn) EmitAll(rObj) EmitAll(rTurn)
+    else
+        EmitAll(objectives)
+        EmitAll(near)
+    end
     if #steps > 0 then
-        for _, it in ipairs(NNOrder(far, from)) do steps[#steps + 1] = it.step end
+        for _, it in ipairs(NNOrder(far, from)) do Emit(it) end
     elseif #far > 0 then
         -- nothing left here: hand in on the way, unless a hub on this map beats it
         hubs = hubs or Lev.Hubs(rec, prof, here)
@@ -716,7 +756,7 @@ function Lev.PlanNow(rec)
             if not toHub and toFar then onWay = true end -- the hub is overseas: hand in first
         end
         if onWay then
-            for _, it in ipairs(farFirst) do steps[#steps + 1] = it.step end
+            for _, it in ipairs(farFirst) do Emit(it) end
             Lev.why = "Handing in finished quests in the next zone, on the way to new work."
         end
     end

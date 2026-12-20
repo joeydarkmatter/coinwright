@@ -78,7 +78,12 @@ function Guide.FarmLoop(prof, map, tier)
         learned = learned + 1
     end
     if Places.HasQuestie() then
-        for _, s in ipairs(Places.NodeSpots(tier.nodes, map)) do points[#points + 1] = { x = s.x, y = s.y, n = 1 } end
+        if prof == "Skinning" then
+            local rec = ns.Character.GetCurrent() or {}
+            for _, s in ipairs(Places.BeastSpots(map, (rec.level or 1) + 2, rec.faction)) do points[#points + 1] = { x = s.x, y = s.y, n = 1 } end
+        elseif prof ~= "Fishing" then
+            for _, s in ipairs(Places.NodeSpots(tier.nodes, map)) do points[#points + 1] = { x = s.x, y = s.y, n = 1 } end
+        end
     end
     local loop = OrderLoop(Cluster(points, 8))
     local source = learned > 0 and "learned" or (#loop > 0 and "questie" or "guess")
@@ -265,8 +270,11 @@ local function GatherStep(rec, prof, key, steps)
     if source == "guess" then
         how = how .. " I don't know the best patches here yet: I'll learn them from every node you gather."
     end
+    local why_ = Places.nodeWhy or {}
+    local nodeInfo = (why_.last or "not asked") .. (why_.ownIndex and string.format("; own name index of %d objects", why_.ownIndex) or "")
+        .. (why_.error and ("; QuestieDB error: " .. why_.error) or "")
     steps[#steps + 1] = {
-        id = "gather:" .. key, kind = "gather", loop = loop, prof = prof.skillLine, map = tierPlace.map, profKey = key,
+        id = "gather:" .. key, kind = "gather", loop = loop, nodeInfo = nodeInfo, tier = tier, prof = prof.skillLine, map = tierPlace.map, profKey = key,
         title = string.format("%s in %s", key == "Skinning" and "Skin beasts" or key == "Fishing" and "Fish" or ("Gather " .. tier.nodes[1]), tierPlace.name),
         what = capped and string.format("Farm %s in %s for gold.", table.concat(tier.nodes, " and "), tierPlace.name)
             or string.format("Gather in %s until %s reaches %d.", tierPlace.name, prof.name or key, target),
@@ -1119,6 +1127,11 @@ end
 function Guide.Check()
     if not Guide.IsRunning() then return end
     local step = Guide.step
+    -- a loop made before QuestieDB was ready: ask again for the real patches
+    if step.kind == "gather" and step.loop and step.loop[1] and step.loop[1].source == "guess" and step.tier and step.map then
+        local loop, source = Guide.FarmLoop(step.profKey, step.map, step.tier)
+        if source ~= "guess" then step.loop = loop ns.Fire("GUIDE_CHANGED") end
+    end
     if step.done() then
         Guide.Invalidate()
         Guide.Next(step.kind == "detour")
@@ -1235,7 +1248,10 @@ function Guide.Dump()
         Add("   what: %s", step.what or "")
         Add("   look: %s", step.look or "")
         if step.place then Add("   place: %s", PlaceText(step.place)) end
-        if step.loop then Add("   loop: %d spots in %s (%s)", #step.loop, Places.MapName(step.loop[1].map), step.loop[1].source or "?") end
+        if step.loop then
+            Add("   loop: %d spots in %s (%s)", #step.loop, Places.MapName(step.loop[1].map), step.loop[1].source or "?")
+            if step.nodeInfo then Add("   nodes: %s", step.nodeInfo) end
+        end
         local p = step.place or (step.loop and step.loop[1])
         if p and i <= 3 then
             local legs = ns.Route.Plan(p, { learnFlight = step.loop ~= nil })

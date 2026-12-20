@@ -386,23 +386,126 @@ ns.On("QUESTIEDB_FOUND", AutoIndex)
 ns.On("PLACES_UPDATED", function() if ns.Guide and ns.Guide.Invalidate then ns.Guide.Invalidate() end end)
 
 -- Gathering nodes from QuestieDB objects: every spot of these nodes on a map.
-local nodeCache = {}
+local nodeCache, emptyAt = {}, {}
+-- Object ids by name. QuestieDB's own IdsByName is used when it has one;
+-- older QuestieDB releases don't, so we read every object's name once
+-- ourselves (about 7,500 objects, a fraction of a second).
+local objectNames
+local nodeWhy = {}
+Places.nodeWhy = nodeWhy
+local function ObjectIds(lib, name)
+    if lib.Object.IdsByName then
+        local ok, ids = pcall(lib.Object.IdsByName, name)
+        if ok then return type(ids) == "table" and ids or {}, "questie" end
+        nodeWhy.error = tostring(ids)
+    end
+    if not objectNames and lib.Object.GetAllIds and lib.Object.name then
+        local ok, all = pcall(lib.Object.GetAllIds)
+        if ok and type(all) == "table" and #all > 0 then
+            local index = {}
+            for _, id in ipairs(all) do
+                local okN, n = pcall(lib.Object.name, id)
+                if okN and type(n) == "string" then
+                    index[n] = index[n] or {}
+                    table.insert(index[n], id)
+                end
+            end
+            objectNames = index
+            nodeWhy.ownIndex = #all
+        end
+    end
+    return objectNames and objectNames[name] or {}, "own"
+end
+Places.ObjectIds = function(name)
+    local lib = QDB()
+    if not lib or not lib.Object then return {} end
+    return (ObjectIds(lib, name))
+end
+
+-- Where QuestieDB says these herbs or ores grow on one map. An empty answer
+-- is never kept, so a call made while QuestieDB is still starting up is
+-- simply asked again later.
 function Places.NodeSpots(nodes, map)
     local lib = QDB()
-    if not lib or not lib.Object or not lib.Object.IdsByName then return {} end
+    if not lib or not lib.Object or not lib.Object.spawns then nodeWhy.last = "QuestieDB not ready" return {} end
     local key = table.concat(nodes, "|") .. ":" .. tostring(map)
-    if nodeCache[key] then return nodeCache[key] end
-    local out = {}
-    nodeCache[key] = out
+    if nodeCache[key] then
+        nodeWhy.last = string.format("%s on map %s: %d spots (read earlier)", table.concat(nodes, "/"), tostring(map), #nodeCache[key])
+        return nodeCache[key]
+    end
+    local now = GetTime and GetTime() or 0
+    if emptyAt[key] and now - emptyAt[key] < 30 then return {} end
+    local out, ids, total = {}, 0, 0
     for _, node in ipairs(nodes) do
-        local ok, ids = pcall(lib.Object.IdsByName, node)
-        for _, id in ipairs(ok and ids or {}) do
+        for _, id in ipairs(ObjectIds(lib, node)) do
+            ids = ids + 1
             local okS, spawns = pcall(lib.Object.spawns, id)
             for _, s in ipairs(Spots(okS and spawns)) do
+                total = total + 1
                 if s.map == map then out[#out + 1] = s end
             end
         end
     end
+    nodeWhy.last = string.format("%s on map %s: %d objects, %d spawns in all, %d on this map",
+        table.concat(nodes, "/"), tostring(map), ids, total, #out)
+    if #out > 0 then nodeCache[key] = out else emptyAt[key] = now end
+    return out
+end
+
+-- Beasts you can skin, from QuestieDB's monsters: hostile animals with
+-- plenty of spawns (named NPCs, mounts and vendors are left out).
+local BEAST_WORDS = { "boar", "wolf", "worg", "coyote", "cat", "lion", "lynx", "leopard", "panther", "tiger", "saber",
+    "bear", "grizzly", "stag", "raptor", "strider", "kodo", "hyena", "crocolisk", "gorilla", "prowler", "stalker",
+    "yeti", "devilsaur", "chimaera", "basilisk", "hippogryph", "thunder lizard", "threshadon", "duskbat", "darkhound", "mastiff" }
+local NOT_BEAST = { "quilboar", "shaman", "riding", "swift", "spectral", "spirit", "ghost", "skeletal", "mystic",
+    "geomancer", "warrior", "brave", "runner", "seer", "mystic", "thornweaver", "trapper", "hunter", "pup" }
+local beastIndex
+local function BeastIndex(lib)
+    if beastIndex then return beastIndex end
+    local ok, ids = pcall(lib.Npc.GetAllIds)
+    if not ok or type(ids) ~= "table" or #ids == 0 then return nil end
+    local list = {}
+    for _, id in ipairs(ids) do
+        local okN, name = pcall(lib.Npc.name, id)
+        local low = okN and type(name) == "string" and name:lower()
+        if low then
+            local hit = false
+            for _, w in ipairs(BEAST_WORDS) do if low:find(w, 1, true) then hit = true break end end
+            if hit then for _, w in ipairs(NOT_BEAST) do if low:find(w, 1, true) then hit = false break end end end
+            if hit then
+                local okT, sub = pcall(lib.Npc.subName, id)
+                if not (okT and type(sub) == "string" and sub ~= "") then
+                    local okS, spawns = pcall(lib.Npc.spawns, id)
+                    local spots = Spots(okS and spawns)
+                    if #spots >= 5 then
+                        local okF, friendly = pcall(lib.Npc.friendlyToFaction, id)
+                        local okL, minL = pcall(lib.Npc.minLevel, id)
+                        list[#list + 1] = { id = id, name = name, spots = spots, side = okF and friendly or nil, min = okL and minL or 1 }
+                    end
+                end
+            end
+        end
+    end
+    beastIndex = list
+    return list
+end
+
+-- { {map, x, y, name}, ... } of beasts to skin on one map, up to maxLevel.
+function Places.BeastSpots(map, maxLevel, faction)
+    local lib = QDB()
+    if not lib or not lib.Npc or not lib.Npc.GetAllIds then return {} end
+    local list = BeastIndex(lib)
+    local own = Side(faction)
+    local out = {}
+    for _, b in ipairs(list or {}) do
+        local friendly = own and type(b.side) == "string" and b.side ~= "" and b.side:find(own, 1, true)
+        if not friendly and (b.min or 1) <= (maxLevel or 60) then
+            for _, s in ipairs(b.spots) do
+                if s.map == map then out[#out + 1] = { map = map, x = s.x, y = s.y, name = b.name } end
+            end
+        end
+    end
+    nodeWhy.last = string.format("beasts on map %s up to level %d: %d spots", tostring(map), maxLevel or 60, #out)
     return out
 end
 
@@ -412,11 +515,10 @@ local function QuestieObjects(kind)
     if questie.kinds[kind] then return questie.kinds[kind] end
     local lib = QDB()
     local names = OBJECT_KINDS[kind]
-    if not lib or not names or not lib.Object or not lib.Object.IdsByName then return nil end
+    if not lib or not names or not lib.Object then return nil end
     local list = {}
     for _, name in ipairs(names) do
-        local ok, ids = pcall(lib.Object.IdsByName, name)
-        for _, id in ipairs(ok and ids or {}) do
+        for _, id in ipairs(ObjectIds(lib, name)) do
             local okS, spawns = pcall(lib.Object.spawns, id)
             for _, s in ipairs(Spots(okS and spawns)) do
                 s.name, s.title = name, name
@@ -424,7 +526,7 @@ local function QuestieObjects(kind)
             end
         end
     end
-    questie.kinds[kind] = list
+    if #list > 0 then questie.kinds[kind] = list end
     return list
 end
 
@@ -500,6 +602,11 @@ function Places.Find(kind, rec)
         q, qDist = Nearest(questie.kinds[kind], faction)
     end
     local qMuchNearer = q and qDist and learnedDist and qDist + 300 < learnedDist
+    -- one on the map you're standing in (a city, say) beats walking out of it
+    local pmap = Places.PlayerPos()
+    if q and learned and pmap and q.map == pmap and learned.map ~= pmap and qDist and learnedDist and qDist <= learnedDist then
+        qMuchNearer = true
+    end
     if learned and (learnedDist or not qDist) and not qMuchNearer then
         return setmetatable({ source = "learned" }, { __index = learned })
     end
@@ -561,6 +668,18 @@ function Places.FarmSpot(prof, rank, rec)
                 levels = lv, note = "Ride a loop around the zone and watch your minimap." }
             if not lv or lv[1] <= level + 3 then safe[#safe + 1] = place else risky[#risky + 1] = place end
         end
+    end
+    -- below level 20 nobody sails to another continent to gather: keep to yours
+    if level < 20 then
+        local function Here(list)
+            local out = {}
+            for _, p in ipairs(list) do
+                local _, same = Places.Measure(p)
+                if same ~= false then out[#out + 1] = p end
+            end
+            return out
+        end
+        safe, risky = Here(safe), Here(risky)
     end
     local pool = #safe > 0 and safe or risky
     local best, bestRate

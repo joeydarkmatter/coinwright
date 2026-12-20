@@ -122,6 +122,8 @@ local function LogEntry(id) for i, e in ipairs(QUEST_LOG) do if e.id == id then 
 local PROF_LINES = { Mining = 186, Herbalism = 182, Skinning = 393 }
 
 local seen, steps = {}, 0
+local guessSeen, cityWork, visited = {}, {}, {}
+local CITY = { [1453] = true, [1454] = true, [1455] = true, [1456] = true, [1457] = true, [1458] = true }
 local counts = {}
 while rec.level < MAXLEVEL and steps < 900 do
     Q.ForgetLog(); Q.completed = nil
@@ -142,15 +144,38 @@ while rec.level < MAXLEVEL and steps < 900 do
     seen[step.id] = (seen[step.id] or 0) + 1
     if seen[step.id] > 3 then Problem("loop on %s (%s): it never finishes", step.id, step.title) break end
     local place = step.place or (step.loop and step.loop[1])
+    -- 0. gather loops come from Questie (or your own spots), never a made-up ring
+    for _, s2 in ipairs(plan) do
+        if s2.loop and s2.loop[1] and s2.loop[1].source == "guess" and not guessSeen[s2.id] then
+            guessSeen[s2.id] = true
+            Problem("%s: loop is a guess (%s)", s2.title, tostring(s2.nodeInfo))
+        end
+    end
+    -- 0b. no walking out of a city and back for the same quest
+    if place and step.quest and CITY[place.map] then
+        local p0 = cityWork[step.quest]
+        if step.kind == "objective" then cityWork[step.quest] = { map = place.map, at = steps }
+        elseif step.kind == "turnin" and p0 and p0.map == place.map then
+            for n = p0.at + 1, steps - 1 do
+                if visited[n] and visited[n] ~= place.map then
+                    Problem("%s: left %s after the objective and came back for the hand-in", step.title, MAPNAMES[place.map] or place.map)
+                    break
+                end
+            end
+        end
+    end
+    visited[steps] = place and place.map
     -- 1. a real NPC, and the nearest one
     if NPC_KINDS[step.kind] then
         if not place then Problem("%s has no place", step.title)
         elseif place.source == "guess" then Problem("%s: guessed place %s (%s)", step.title, tostring(place.name), MAPNAMES[place.map] or place.map) end
         local kf = KIND_OF[step.kind]
-        if kf and place and place.source ~= "learned" then
+        if kf and place then
             local real, rd = NearestReal(kf(step))
             local d = Places.Measure(place)
-            if real and d and rd and d > rd + 60 then Problem("%s: %s is %d yards away, %s is nearer (%d)", step.title, tostring(place.name), d, real.name, rd) end
+            -- a place you've been to may win, but not when Questie knows one much nearer
+            local slack = place.source == "learned" and 300 or 60
+            if real and rd and (d and d > rd + slack or (not d and place.source == "learned")) then Problem("%s: %s is %d yards away, %s is nearer (%d)", step.title, tostring(place.name), d, real.name, rd) end
         end
     end
     if place then PLAYER_MAP, PLAYER_X, PLAYER_Y = place.map, place.x, place.y end

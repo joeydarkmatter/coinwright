@@ -4,7 +4,8 @@
 -- made up from QuestieDB's item level: this checks sources and timing, not scores.
 local CLASS = arg[1] or "WARRIOR"
 local LEVEL = tonumber(arg[2] or "20")
-local RACES = { Dwarf = { 3, "Alliance" }, Human = { 1, "Alliance" }, Orc = { 2, "Horde" }, Troll = { 8, "Horde" }, Gnome = { 7, "Alliance" } }
+local RACES = { Dwarf = { 3, "Alliance" }, Human = { 1, "Alliance" }, Orc = { 2, "Horde" }, Troll = { 8, "Horde" }, Gnome = { 7, "Alliance" },
+    Undead = { 5, "Horde" }, Tauren = { 6, "Horde" }, NightElf = { 4, "Alliance" } }
 local RACE = arg[3] or "Orc"
 local RID, FACTION = RACES[RACE][1], RACES[RACE][2]
 local client = dofile("emulator/client.lua")

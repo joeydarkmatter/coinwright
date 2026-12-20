@@ -306,9 +306,30 @@ local function BestAt(byGroup, rec, level)
             if e.loc ~= "INVTYPE_2HWEAPON" and e.at <= level and ns.Gear.CanUse(e.info, rec, level) then one = e break end
         end
         local off = out["Off hand"][1]
+        if off and one and off.id == one.id then
+            -- the same item can't be in both hands: the next best off hand
+            off = nil
+            local dual = ns.Gear.CanDualWield({ classFile = rec.classFile, level = level })
+            local function Try(list, oneHandOnly)
+                for _, e in ipairs(list or {}) do
+                    if e.id ~= one.id and e.at <= level and ns.Gear.CanUse(e.info, rec, level)
+                        and (not oneHandOnly or e.loc == "INVTYPE_WEAPON")
+                        and not (e.loc == "INVTYPE_WEAPON" and not dual) then
+                        if not off or e.score > off.score then off = e end
+                        break
+                    end
+                end
+            end
+            Try(byGroup["Off hand"])
+            if dual then Try(byGroup["Main hand"], true) end
+        end
         local pair = (one and one.score or 0) + (off and off.score or 0)
-        if one and pair > main.score then out["Main hand"] = { one }
-        else out["Off hand"] = {} out.twoHand = true end
+        if one and pair > main.score then out["Main hand"] = { one } out["Off hand"] = off and { off } or {}
+        else
+            -- keep the one-hand setup too: it's what you use until you hold the two-hander
+            out.pairMain, out.pairOff = one, off
+            out["Off hand"] = {} out.twoHand = true
+        end
     end
     return out
 end
@@ -387,10 +408,20 @@ function BiS.Build(rec, onDone, tries)
     local ahead = {}
     for L = level + 1, math.min(60, level + BiS.AHEAD) do ahead[L] = BestAt(byGroup, rec, L) end
     local worn = WornScores(rec)
+    local wornMain = worn["Main hand"] and worn["Main hand"][1] and worn["Main hand"][1].info
+    local holdingTwo = wornMain and wornMain.equipLoc == "INVTYPE_2HWEAPON"
+    -- best is a two-hander you don't hold yet: the off hand is judged against
+    -- the one-hand setup until you do
+    local offNow = now.twoHand and not holdingTwo and now.pairOff
     local result = { level = level, spec = ns.Profile.Get(rec).spec, at = time(), slots = {}, twoHand = now.twoHand, unloaded = missing }
     for _, g in ipairs(BiS.GROUPS) do
         local best = now[g.key] or {}
+        if g.key == "Off hand" and offNow then best = { offNow } end
         local entry = { best = {}, worn = {} }
+        if g.key == "Off hand" and now.twoHand and now["Main hand"][1] then
+            entry.twoHandMain = { id = now["Main hand"][1].id, name = now["Main hand"][1].name, where = now["Main hand"][1].where }
+            entry.holdingTwo = holdingTwo and true or false
+        end
         for n, b in ipairs(best) do
             local plain = {}
             for k, v in pairs(b) do if k ~= "info" then plain[k] = v end end
@@ -409,7 +440,8 @@ function BiS.Build(rec, onDone, tries)
                 local later = ahead[L][g.key]
                 local nb = later and later[1]
                 if nb and nb.id ~= best[1].id and nb.score > best[1].score * 1.03 then
-                    entry.untilLevel, entry.next = L - 1, { id = nb.id, name = nb.name, at = L, where = nb.where, kind = nb.kind }
+                    entry.untilLevel, entry.swapAt = L - 1, L
+                    entry.next = { id = nb.id, name = nb.name, at = L, where = nb.where, kind = nb.kind }
                     break
                 end
             end
@@ -419,14 +451,14 @@ function BiS.Build(rec, onDone, tries)
         for n, w in ipairs(worn[g.key] or {}) do
             entry.worn[n] = { slot = w.slot, id = w.info and w.info.id, name = w.info and w.info.name, score = w.score }
             local target = best[n] or best[1]
-            if g.key == "Off hand" and now.twoHand then
+            if g.key == "Off hand" and now.twoHand and not offNow then
                 -- holding a two-hander: nothing to put here
             elseif target and w.score < target.score * BiS.GOOD and not (w.info and w.info.id == target.id) then
                 status = w.info and "upgrade" or "empty"
             end
         end
-        if not best[1] then status = (worn[g.key][1] and worn[g.key][1].info) and "best" or "unknown" end
-        if g.key == "Off hand" and now.twoHand then status = "twohand" end
+        if not best[1] then status = (worn[g.key][1] and worn[g.key][1].info) and "best" or (entry.firstAt and "later" or "none") end
+        if g.key == "Off hand" and now.twoHand and not offNow then status = "twohand" end
         entry.status = status
         result.slots[g.key] = entry
     end
@@ -450,12 +482,17 @@ function BiS.ForSlot(slot, rec)
     return e, e.best[n] or e.best[1], g
 end
 
--- Is the item in this inventory slot your best? "best", "upgrade", "empty", "twohand", "unknown".
+-- Is the item in this inventory slot your best? "best", "upgrade", "empty", "twohand",
+-- "later" (nothing yet, the first comes at e.firstAt), "none" (nothing in the next
+-- levels) or "unknown" (not checked yet).
 function BiS.SlotStatus(slot, rec)
     local e, best = BiS.ForSlot(slot, rec)
     if not e then return "unknown" end
     if e.status == "twohand" then return "twohand" end
-    if not best then return "unknown" end
+    if not best then
+        if e.status == "best" then return "best" end
+        return e.firstAt and "later" or "none"
+    end
     for _, w in ipairs(e.worn) do
         if w.slot == slot then
             if w.id == best.id or (w.score or 0) >= (best.score or 0) * BiS.GOOD then return "best" end
@@ -470,7 +507,7 @@ function BiS.Count(rec)
     for _, g in ipairs(BiS.GROUPS) do
         for _, slot in ipairs(g.slots) do
             local st = BiS.SlotStatus(slot, rec)
-            if st ~= "unknown" and st ~= "twohand" then
+            if st ~= "unknown" and st ~= "twohand" and st ~= "later" and st ~= "none" then
                 total = total + 1
                 if st == "best" then good = good + 1 end
             end
@@ -483,27 +520,38 @@ local KIND_TEXT = { quest = "Quest", ["dungeon quest"] = "Dungeon quest", dungeo
     vendor = "Vendor", craft = "Craft", auction = "Auction House" }
 BiS.KIND_TEXT = KIND_TEXT
 
--- "Head: Tunic of X (reward of the quest Y), the best until level 27, then Z at 28."
+-- "Head: Tunic of X (reward of the quest Y). Swap at level 28 for Z (...)."
+function BiS.SwapText(e)
+    if not (e and e.next) then return nil end
+    local at = e.swapAt or e.next.at or ((e.untilLevel or 0) + 1)
+    return string.format("Swap at level %d for %s (%s).", at, e.next.name or "?", e.next.where or "?")
+end
+
 function BiS.Describe(slot, rec)
     rec = rec or ns.Character.GetCurrent()
     local e, best, g = BiS.ForSlot(slot, rec)
     if not e then return nil end
     if e.status == "twohand" and g == "Off hand" then
-        local main = rec.bis.slots["Main hand"] and rec.bis.slots["Main hand"].best[1]
-        return string.format("Off hand: nothing needed, because your best main hand%s is a two-hander. Put your off-hand item away when you switch.",
-            main and (" (" .. (main.name or "?") .. ")") or "")
+        local main = e.twoHandMain or (rec.bis.slots["Main hand"] and rec.bis.slots["Main hand"].best[1])
+        if e.holdingTwo then
+            return string.format("Off hand: free, because you hold a two-hander%s.", main and (" (" .. (main.name or "?") .. " is your best)") or "")
+        end
+        return string.format("Off hand: nothing needed. Your best main hand is the two-hander %s (%s), and it uses both hands.",
+            main and main.name or "?", main and main.where or "?")
     end
     if not best then
         if e.firstAt then
             return string.format("%s: nothing for this slot at your level yet. The first comes at level %d: %s (%s).", g, e.firstAt, e.first.name or "?", e.first.where or "?")
         end
-        return g .. ": nothing for this slot at your level yet."
+        if e.status == "best" then return g .. ": what you wear is the best I can find." end
+        return string.format("%s: nothing for this slot within the next %d levels.", g, BiS.AHEAD)
     end
-    local text = string.format("%s: %s (%s)", g, best.name or "?", best.where or "?")
-    if e.untilLevel then
-        text = text .. string.format(". The best until level %d, then %s at %d (%s).", e.untilLevel, e.next.name or "?", e.next.at, e.next.where or "?")
-    else
-        text = text .. "."
+    local text = string.format("%s: %s (%s).", g, best.name or "?", best.where or "?")
+    local swap = BiS.SwapText(e)
+    if swap then text = text .. " " .. swap end
+    if g == "Off hand" and e.twoHandMain and not e.holdingTwo then
+        text = text .. string.format(" Keep it until you get %s (%s): that two-hander beats a one-hander and %s together, and then the off hand stays empty.",
+            e.twoHandMain.name or "?", e.twoHandMain.where or "?", best.name or "this")
     end
     return text
 end

@@ -1326,7 +1326,7 @@ do
     assert(me.bis.slots["Main hand"].best[1].id == 9002 and me.bis.slots["Main hand"].best[1].where:find("Wailing Caverns"), "dungeon blade")
     assert(NS.BiS.SlotStatus(17, me) == "twohand", "off hand free with a two-hander")
     assert(NS.BiS.SlotStatus(1, me) == "empty", "empty head slot")
-    assert(NS.BiS.Describe(1, me):find("best until level 25"), "describe says how long it lasts")
+    assert(NS.BiS.Describe(1, me):find("Swap at level 26 for Future Helm", 1, true), "describe says how long it lasts")
     local missing = NS.BiS.Missing(me)
     assert(#missing >= 2, "missing slots listed")
     NS.BiS.Remind(me)
@@ -1398,4 +1398,93 @@ do
     assert(b and b.map == 1426, "bind found by the inn's name")
     GetBindLocation = realBind
     print("1.5.2 CHECK PASSED")
+end
+
+-- 1.5.3: the shield until you hold the two-hander, "swap at", first item
+-- for empty slots, and Questie node spots that aren't lost if read too early
+do
+    local me = NS.Character.GetCurrent()
+    me.level = 23
+    local lib = NS.Places.QDB()
+    local FAKE = {
+        [9101] = { "Short Sword", 2, 7, "INVTYPE_WEAPON", 20, { ITEM_MOD_STRENGTH_SHORT = 5 }, vendor = { 2 } },
+        [9102] = { "Round Shield", 4, 6, "INVTYPE_SHIELD", 20, { ITEM_MOD_STRENGTH_SHORT = 2 }, vendor = { 2 } },
+        [9103] = { "Big Claymore", 2, 8, "INVTYPE_2HWEAPON", 21, { ITEM_MOD_STRENGTH_SHORT = 30 }, vendor = { 2 } },
+        [9104] = { "Later Ring", 4, 0, "INVTYPE_FINGER", 27, { ITEM_MOD_STRENGTH_SHORT = 6 }, vendor = { 2 } },
+    }
+    local saved = {}
+    for _, k in ipairs({ "GetAllIds", "class", "subClass", "name", "requiredLevel", "itemLevel", "questRewards", "npcDrops", "vendors", "IdsByName" }) do saved[k] = lib.Item[k] end
+    lib.Item.GetAllIds = function() return { 9101, 9102, 9103, 9104 } end
+    lib.Item.class = function(id) return FAKE[id] and FAKE[id][2] end
+    lib.Item.subClass = function(id) return FAKE[id] and FAKE[id][3] end
+    lib.Item.name = function(id) return FAKE[id] and FAKE[id][1] or saved.name(id) end
+    lib.Item.requiredLevel = function(id) return FAKE[id] and FAKE[id][5] or saved.requiredLevel(id) end
+    lib.Item.itemLevel = function(id) return FAKE[id] and FAKE[id][5] + 5 or 0 end
+    lib.Item.questRewards = function() return nil end
+    lib.Item.npcDrops = function() return nil end
+    lib.Item.vendors = function(id) return FAKE[id] and FAKE[id].vendor end
+    lib.Item.IdsByName = function() return nil end
+    local realInfo, realInstant, realStats, realLink = C_Item.GetItemInfo, C_Item.GetItemInfoInstant, C_Item.GetItemStats, GetInventoryItemLink
+    local function Id(x) if type(x) == "string" then return tonumber(x:match("item:(%d+)")) end return x end
+    C_Item.GetItemInfo = function(x)
+        local id = Id(x); local f = FAKE[id]
+        if not f then return realInfo(x) end
+        return f[1], "|Hitem:" .. id .. "|h[" .. f[1] .. "]|h", 2, f[5] + 5, f[5], "", "", 1, f[4], 134400, 100, f[2], f[3]
+    end
+    C_Item.GetItemInfoInstant = function(x)
+        local id = Id(x); local f = FAKE[id]
+        if not f then return realInstant(x) end
+        return id, "", "", f[4], 134400, f[2], f[3]
+    end
+    C_Item.GetItemStats = function(link) local f = FAKE[Id(link)]; return f and f[6] or {} end
+    local wear = { [16] = 9101, [17] = 9102 }
+    GetInventoryItemLink = function(_, slot) local id = wear[slot]; return id and ("|Hitem:" .. id .. "|h[" .. FAKE[id][1] .. "]|h") end
+    local function Build()
+        NS.BiS.Reset(); NS.BiS.Index(me)
+        local r; NS.BiS.Build(me, function(x) r = x end)
+        assert(r, "gear built")
+    end
+    Build()
+    -- wearing a one-hander and a shield, best is a two-hander
+    assert(me.bis.slots["Main hand"].best[1].id == 9103, "the two-hander is the best main hand")
+    assert(NS.BiS.SlotStatus(17, me) == "best", "your shield is still right until you hold the two-hander: " .. NS.BiS.SlotStatus(17, me))
+    local offText = NS.BiS.Describe(17, me)
+    assert(offText:find("Round Shield", 1, true) and offText:find("Keep it until you get Big Claymore", 1, true), "off hand says keep the shield: " .. offText)
+    -- now holding the two-hander: the off hand is free
+    wear = { [16] = 9103 }
+    Build()
+    assert(NS.BiS.SlotStatus(17, me) == "twohand", "holding the two-hander: off hand free")
+    assert(NS.BiS.Describe(17, me):find("you hold a two-hander", 1, true), "off hand text when holding it")
+    -- an empty ring slot: the first ring comes at 27
+    assert(NS.BiS.SlotStatus(11, me) == "later", "ring: nothing yet, one comes later: " .. NS.BiS.SlotStatus(11, me))
+    assert(NS.BiS.Describe(11, me):find("The first comes at level 27: Later Ring", 1, true), "ring says when the first comes")
+    local lines = NS.GearPage.SlotLines(11, me)
+    assert(lines[1][1]:find("first comes at level 27", 1, true), "ring tooltip says when the first comes")
+    local report = NS.ErrorReport.FeedbackText()
+    assert(report:find("Ring: later", 1, true) and report:find("The first comes at level 27", 1, true), "report says when the first ring comes")
+    assert(not report:find("Ring: unknown", 1, true), "no unknown rings in the report")
+    for k, f in pairs(saved) do lib.Item[k] = f end
+    C_Item.GetItemInfo, C_Item.GetItemInfoInstant, C_Item.GetItemStats, GetInventoryItemLink = realInfo, realInstant, realStats, realLink
+    NS.BiS.Reset()
+
+    -- herb spots: a QuestieDB without Object.IdsByName, and one that fails while starting up
+    local P = NS.Places
+    local oSaved = { IdsByName = lib.Object.IdsByName, GetAllIds = lib.Object.GetAllIds, name = lib.Object.name, spawns = lib.Object.spawns }
+    local area = nil
+    for a, m in pairs({ [1] = 1426 }) do area = a end
+    lib.Object.GetAllIds = function() return { 7001, 7002 } end
+    lib.Object.name = function(id) return id == 7001 and "Peacebloom" or "Mailbox" end
+    lib.Object.spawns = function(id) if id == 7001 then return { [1519] = { { 10, 10 }, { 20, 20 }, { 30, 30 }, { 40, 40 } } } end end
+    local starting = true
+    lib.Object.IdsByName = function(n) if starting then error("still loading") end return n == "Peacebloom" and { 7001 } or nil end
+    local first = P.NodeSpots({ "Peacebloom" }, 1453)
+    starting = false
+    lib.Object.IdsByName = nil -- an older QuestieDB: no name lookup at all
+    local realTime = GetTime
+    GetTime = function() return realTime() + 60 end
+    local spots = P.NodeSpots({ "Peacebloom" }, 1453)
+    GetTime = realTime
+    assert(#spots == 4, "herb spots read from Questie even without IdsByName, and not lost after an early failure: " .. #spots .. " (first " .. #first .. ")")
+    for k, f in pairs(oSaved) do lib.Object[k] = f end
+    print("1.5.3 CHECK PASSED")
 end

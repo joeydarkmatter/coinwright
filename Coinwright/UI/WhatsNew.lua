@@ -9,8 +9,16 @@ local _, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
-WhatsNew.version = "1.5.2"
+WhatsNew.version = "1.5.3"
 WhatsNew.text = table.concat({
+    "|cff2a6b1aFixed in 1.5.3 (from your report)|r",
+    "- Off hand: while you still use a one-hander, your shield is judged against the best shield for you. It says to keep it until you get the two-hander. Once you hold the two-hander, the off hand shows as free.",
+    "- \"Until 6\" at level 6 now reads \"Swap at level 7 for ...\". Those next items need level 7, so nothing was out of date.",
+    "- Head, Neck, Shoulders, Rings and Trinkets say when the first item comes (\"The first comes at level 13: ...\"). This shows in the report, on the Gear page and in the tooltips.",
+    "- Gather loops use Questie's herb and ore spots. If Coinwright asked before Questie was ready at login, the empty answer was kept until you reloaded. Now it asks again, it reads the spots itself if your Questie can't look them up by name, and the plan report shows how many it found (\"nodes:\" line). Skinning loops now use Questie's beasts.",
+    "- Below level 20, gathering stays on your own continent.",
+    "- Quests in a city: anything there waits until you go there, then the talk and the hand-in happen in one visit. While you're in a city, everything there is done before you walk out. A trainer in the city you're in beats one outside it.",
+    "",
     "|cff2a6b1aFixed in 1.5.2|r",
     "- Trainers, innkeepers, flight masters and vendors now come from Questie from the moment you log in. Before, Coinwright only read them when the Travels page was opened, so a trainer could be \"guessed\" in your capital.",
     "- \"Make this inn your home\" finishes the moment you bind (the guide now looks again after every game event that can finish a step, and every 3 seconds). Inns are also known by their own name (\"Thunderbrew Distillery\"), and no new hearth step comes within two levels of the last one.",

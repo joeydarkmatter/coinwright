@@ -217,9 +217,10 @@ function Report.FeedbackText()
                 local e, best = B.ForSlot(slot, rec)
                 local worn
                 for _, w in ipairs(e and e.worn or {}) do if w.slot == slot then worn = w end end
-                Add("  %s: %s | wear %s (%.1f) | best %s (%.1f, %s)%s", g.key, B.SlotStatus(slot, rec), tostring(worn and worn.name),
-                    worn and worn.score or 0, tostring(best and best.name), best and best.score or 0, tostring(best and best.kind),
-                    e and e.untilLevel and string.format(" until %d then %s", e.untilLevel, tostring(e.next.name)) or "")
+                Add("  %s: %s | wear %s (%.1f) | best %s (%.1f, %s)", g.key, B.SlotStatus(slot, rec), tostring(worn and worn.name),
+                    worn and worn.score or 0, tostring(best and best.name), best and best.score or 0, tostring(best and best.kind))
+                local text = B.Describe(slot, rec)
+                if text then Add("     %s", text) end
             end
         end
     end)
