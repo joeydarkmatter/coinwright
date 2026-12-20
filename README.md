@@ -3,6 +3,35 @@
 *A Ledger of Coin & Craft* — a World of Warcraft: Forever addon that helps you
 make gold with your professions, shown as an old parchment scroll.
 
+## The leveling route (1.0.0)
+
+Pick your spec once and Coinwright leads you from level 1 to 60, blending
+quests, dungeons, gear, errands and gold. **Needs the free Questie addon from
+CurseForge** (it installs QuestieDB, the quest database Coinwright reads while
+you play; Coinwright never ships that data).
+
+- **Wayfinder > Route**: the current trip step by step, Start/Pause, Skip, and
+  "Review quests to drop".
+- **Wayfinder > Profile** (per character): leveling spec (read from your
+  talents), end-game spec, mode (Blended, Dungeons only, Solo questing),
+  Speed / Gold / Gear sliders (equal by default), danger, auto accept and
+  hand-in (off by default; hold Shift to skip once), drop-quest pop-ups,
+  gathering steps, and stat weights.
+- **Armory**: what you wear scored for your spec, and the wanted list:
+  upgrades any Auction House scan saw (world drops too), with price and who can
+  craft them. Item tooltips show "+12% for Shadow".
+- The route: hand in and pick up everything here, objectives nearest first
+  (with a loop of spots on the arrow), hand-ins, then the best next hub, scored
+  by XP, gold and gear per minute and nudged towards the zones your faction's
+  guides use at your level (Data/Zones.lua). Dungeons that beat questing get a
+  trip of their own: collect the quests, get ready, an LFG line to copy, go in,
+  clear it. Errands fit around it: repair, food and water, hearth, flight
+  paths, class training, selling, mail.
+- Reward advice on every quest with a choice of rewards.
+- Not built yet: talent picks per level, boss/loot notes, gathering detours,
+  quest log and map marks; "craftable" only knows professions your characters
+  have opened. `/coinwright new` lists this in game.
+
 ## The hub (0.9.0)
 
 Coinwright is now a hub of modules. Each module is a bookmark tab down the
@@ -233,6 +262,17 @@ Coming in the last chapter (V): help posting auctions.
 | `/coinwright help` | List these commands in chat |
 
 ## Testing checklist
+
+Leveling route (1.0.0), best on a fresh level 1 character with Questie installed:
+
+1. Log in. A pop-up lists what's in 1.0, then "Your Leveling Route Is Ready": press Lead the way.
+2. The arrow points at the first quest giver, with what to do and what to look for.
+   Accept the quest: the step ticks off and the next one appears.
+3. Kill or collect: the arrow walks a loop around the spots and the counter goes up.
+4. Hand in a quest with a choice of rewards: chat says which to take, and a green tick marks it.
+5. Wayfinder > Profile: switch to Solo questing, and the route drops elite and dungeon quests.
+6. At an Auction House, scan once: upgrades for your spec pop up, and show in the Armory.
+7. Send feedback (`/coinwright report`): the "Leveling route" section shows the profile and plan.
 
 Hub (0.9.0), best tried on a fresh level 1 character:
 

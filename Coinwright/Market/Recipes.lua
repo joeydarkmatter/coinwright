@@ -55,8 +55,17 @@ function Recipes.Scan()
     rec.recipes = rec.recipes or {}
     local book = {}
     local count = 0
+    -- every recipe the window lists, learned or not: what this profession can make
+    rec.makes = rec.makes or {}
+    local makes = {}
     for _, recipeID in ipairs(TS.GetAllRecipeIDs() or {}) do
         local info = TS.GetRecipeInfo(recipeID)
+        if info and TS.GetRecipeSchematic then
+            local okS, sch = pcall(TS.GetRecipeSchematic, recipeID, false)
+            if okS and sch and sch.outputItemID then
+                makes[sch.outputItemID] = { n = info.name, l = info.learned and true or false }
+            end
+        end
         if info and info.learned then
             local output, qty, reagents = ReadSchematic(recipeID)
             if output then
@@ -65,6 +74,7 @@ function Recipes.Scan()
             end
         end
     end
+    if next(makes) then rec.makes[skillLine] = makes end
     if count > 0 then
         rec.recipes[skillLine] = book
         rec.recipeProfessions = rec.recipeProfessions or {}
@@ -102,6 +112,24 @@ function Recipes.All(onlyKey)
         end
     end
     return list
+end
+
+-- Who can craft an item: list of { char = name, prof = profession name,
+-- learned = true/false }, from every character's profession windows.
+function Recipes.WhoMakes(itemID)
+    local out = {}
+    if not ns.db or not itemID then return out end
+    for _, rec in pairs(ns.db.characters) do
+        for skillLine, makes in pairs(rec.makes or {}) do
+            local m = makes[itemID]
+            if m then
+                out[#out + 1] = { char = rec.name, prof = (rec.recipeProfessions or {})[skillLine] or "a profession",
+                    learned = m.l, recipe = m.n }
+            end
+        end
+    end
+    table.sort(out, function(a, b) return (a.learned and 1 or 0) > (b.learned and 1 or 0) end)
+    return out
 end
 
 function Recipes.HasAny()

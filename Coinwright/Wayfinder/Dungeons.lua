@@ -61,7 +61,31 @@ ns.RegisterEvent("PLAYER_ENTERING_WORLD", function()
 end)
 
 local W = ns.Modules.Get("wayfinder")
+-- The leveling route comes first on the Hearth.
+local function RouteSteps(rec)
+    if (rec.level or 1) >= D.maxLevel then return nil end
+    local state = ns.Leveling and ns.Leveling.Status()
+    if state == "missing" then
+        return { score = 70, icon = "Interface\\Icons\\INV_Misc_Book_09", text = "Install Questie for your leveling route",
+            why = "Coinwright reads the quest database from the free Questie addon (CurseForge installs QuestieDB with it). Without it the route can't see quests.",
+            button = "Show me", action = function() ns.Journal.Open("route") end }
+    end
+    if state ~= "ready" then return nil end
+    if ns.Guide.IsRunning() then return nil end -- the Hearth already shows "Carry on"
+    return { score = 90, icon = "Interface\\Icons\\INV_Misc_Map_01", text = "Start your leveling route",
+        why = "Coinwright plans quests, dungeons, errands and upgrades for your spec, and the arrow walks you through each step.",
+        button = "Start", action = function() ns.Guide.Start() end }
+end
+
 function W.NextSteps(rec)
+    local level = rec.level or 1
+    local route = RouteSteps(rec)
+    local list = W.DungeonSteps(rec)
+    if route then table.insert(list, 1, route) end
+    return list
+end
+
+function W.DungeonSteps(rec)
     local level = rec.level or 1
     if level < 12 or level >= D.maxLevel then return {} end
     local fits = Dungeons.For(rec)
@@ -77,3 +101,21 @@ function W.NextSteps(rec)
         text = "Dungeon for your level: " .. d.name, why = why,
         button = "See dungeons", action = function() ns.Journal.Open("dungeons") end } }
 end
+
+-- The first time the quest database is ready, offer to start the route.
+ns.On("QUESTS_READY", function()
+    local rec = ns.Character.GetCurrent()
+    if not rec or rec.routeOffered or (rec.level or 1) >= D.maxLevel or ns.Guide.IsRunning() then return end
+    rec.routeOffered = true
+    C_Timer.After(3, function()
+        if InCombatLockdown() then return end
+        ns.Popup.Show({
+            title = "Your Leveling Route Is Ready",
+            text = "I've read every quest you can do. Shall I lead the way? I'll plan quests, dungeons and errands for your "
+                .. (ns.Profile.Get(rec).spec or "spec") .. ", and the arrow shows each step.\n\nYou can change spec, mode and priorities on the Wayfinder tab, Profile page.",
+            dwarf = "guideStart",
+            accept = "Lead the way", onAccept = function() ns.Guide.Start() end,
+            cancel = "Not now",
+        })
+    end)
+end)

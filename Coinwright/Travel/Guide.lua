@@ -836,12 +836,49 @@ function Guide.BuildPlanNow()
     for _, g in ipairs(gathering) do GatherStep(rec, g[1], g[2], steps) end
     for _, c in ipairs(crafting) do CraftStep(rec, c[1], c[2], steps) end
     local s = State()
-    local out = {}
-    for _, step in ipairs(steps) do
+    local function Keep(step)
         local skippedAt = s.skipped[step.id]
-        if not (skippedAt and time() - skippedAt < 3600) and not step.done() then out[#out + 1] = step end
+        return not (skippedAt and time() - skippedAt < 3600) and not step.done()
+    end
+    local out = {}
+    -- the leveling route leads; errands and profession steps fit around it
+    local route = Guide.LevelingActive(rec) and ns.Leveling.Plan(rec) or {}
+    if #route > 0 then
+        local near, later = {}, {}
+        for _, step in ipairs(ns.Errands.Steps(rec)) do
+            if Keep(step) then if step.near then near[#near + 1] = step else later[#later + 1] = step end end
+        end
+        local gather = ns.Profile.Get(rec).gather
+        for _, step in ipairs(steps) do
+            if Keep(step) and (gather or step.kind ~= "gather") then
+                local d = step.place and Places.Measure(step.place)
+                local close = d and d < 400
+                -- class training on an even level is worth a short trip
+                if close or (step.kind == "train" and step.id:find("class", 1, true) and d and d < 2500) then
+                    near[#near + 1] = step
+                else
+                    later[#later + 1] = step
+                end
+            end
+        end
+        for _, step in ipairs(near) do out[#out + 1] = step end
+        for _, step in ipairs(route) do if Keep(step) then out[#out + 1] = step end end
+        for _, step in ipairs(later) do out[#out + 1] = step end
+        return out
+    end
+    for _, step in ipairs(steps) do
+        if Keep(step) then out[#out + 1] = step end
     end
     return out
+end
+
+-- The leveling route runs while you're under the level cap, the Wayfinder
+-- module is on and the quest database is ready.
+function Guide.LevelingActive(rec)
+    if not ns.Leveling or not ns.Quests or ns.Quests.state ~= "ready" then return false end
+    if ns.Modules and ns.Modules.IsEnabled and not ns.Modules.IsEnabled("wayfinder") then return false end
+    rec = rec or ns.Character.GetCurrent()
+    return rec and (rec.level or 1) < ns.LevelingData.maxLevel and true or false
 end
 
 ---------------------------------------------------------------------------

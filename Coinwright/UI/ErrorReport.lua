@@ -161,6 +161,28 @@ function Report.FeedbackText()
         Add("Journal page: %s", tostring(ns.Journal.currentPage))
     end)
 
+    Section("Leveling route")
+    Try("route", function()
+        local rec = ns.Character.GetCurrent() or {}
+        local p = ns.Profile.Get(rec) or {}
+        local w = p.weights or {}
+        Add("Status: %s, %d quests indexed, rewards read: %s", tostring(ns.Leveling.Status()), ns.Quests.count or 0, tostring(ns.Leveling.RewardsState()))
+        Add("Profile: spec %s (%s), end-game %s, mode %s, speed/gold/gear %d/%d/%d%%, danger %s, auto quests %s",
+            tostring(p.spec), tostring(p.specFrom), tostring(p.endSpec), tostring(p.mode), math.floor((w.speed or 0) * 100 + 0.5),
+            math.floor((w.gold or 0) * 100 + 0.5), math.floor((w.gear or 0) * 100 + 0.5), tostring(p.danger), p.autoQuest and "on" or "off")
+        Add("Talents read as: %s", tostring((ns.Profile.ReadSpec(rec.classFile))))
+        local count, max = ns.Quests.LogSize()
+        Add("Quest log: %d of %d", count, max)
+        if ns.Leveling.why then Add("Why: %s", ns.Leveling.why) end
+        local unknown = {}
+        for id, name in pairs(ns.Quests.unknownSeen) do unknown[#unknown + 1] = string.format("%s (%d)", name, id) end
+        if #unknown > 0 then Add("Quests Questie doesn't know: %s", table.concat(unknown, ", ")) end
+        local drop = ns.Leveling.AbandonCandidates(rec)
+        for _, c in ipairs(drop) do Add("  could drop: %s (%s)", tostring(c.name), c.reason) end
+        local wanted = ns.Gear.Wanted(rec)
+        for i = 1, math.min(#wanted, 5) do Add("  wanted: %s %s %s", tostring(wanted[i].name), ns.Gear.UpgradeText(wanted[i].pct), wanted[i].price and ns.FormatMoney(wanted[i].price) or "?") end
+    end)
+
     Section("Class trainer")
     Try("trainer", function()
         local rec = ns.Character.GetCurrent() or {}

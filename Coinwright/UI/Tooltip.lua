@@ -12,6 +12,10 @@ local GOLD = { 0.83, 0.63, 0.09 }
 local function AddLines(tooltip, itemID)
     if not ns.db or not ns.db.settings.tooltip or not itemID then return end
     if not ns.IsReadable(itemID) then return end
+    if ns.Gear then
+        local okG, errG = pcall(ns.Gear.AddTooltip, tooltip, itemID)
+        if not okG then ns.Log("gear tooltip: " .. tostring(errG)) end
+    end
 
     local market, lowest, qty, stamp = ns.Prices.GetAuction(itemID)
     local vendorBuy = ns.Prices.GetVendorBuy(itemID)

@@ -119,6 +119,24 @@ PlaySound = noop
 local clipsPlayed = {}
 PlaySoundFile = function(id) table.insert(clipsPlayed, id) return true end
 GetTime = function() return os.clock() * 1000 end
+InCombatLockdown = function() return false end
+IsInInstance = function() return false end
+IsInGroup = function() return false end
+GetNumGroupMembers = function() return 0 end
+IsShiftKeyDown = function() return false end
+GetInventoryItemLink = function() return nil end
+GetBindLocation = function() return "Orgrimmar" end
+QUEST_LOG = {}       -- { {questID, title, level, complete, objectives} }
+COMPLETED = { [102] = true }
+C_QuestLog = {
+    GetNumQuestLogEntries = function() return #QUEST_LOG end,
+    GetInfo = function(i) local q = QUEST_LOG[i]; return q and { questID = q.id, title = q.title, level = q.level, isHeader = false } end,
+    IsComplete = function(id) for _, q in ipairs(QUEST_LOG) do if q.id == id then return q.complete end end return false end,
+    GetQuestObjectives = function(id) for _, q in ipairs(QUEST_LOG) do if q.id == id then return q.objectives or {} end end return {} end,
+    GetAllCompletedQuestIDs = function() local t = {} for id in pairs(COMPLETED) do t[#t + 1] = id end return t end,
+    IsQuestFlaggedCompleted = function(id) return COMPLETED[id] or false end,
+    GetMaxNumQuestsCanAccept = function() return 20 end,
+}
 C_VoiceChat = { GetTtsVoices = function() return { { voiceID = 0, name = "Microsoft David" } } end,
     SpeakText = function(...) TTS_ARGS = { ... } end, StopSpeakingText = noop }
 SetPortraitTexture = noop
@@ -155,6 +173,17 @@ local QNPC = {
     [3] = { "Bob", "Alchemy Trainer", 16, "A", { [1519] = { { 50, 50 } } } },
     [4] = { "Grunt", nil, 0, "H", {} },
     [5] = { "Bristleback Quilboar", nil, 0, nil, { [14] = { { 40, 30 }, { 42, 31 }, { 44, 33 }, { 60, 60 } } }, 18, 22 },
+    [6] = { "Gornek", nil, 2, "H", { [1637] = { { 51, 51 } } } },
+    [7] = { "Ogre Brute", nil, 0, nil, { [14] = { { 70, 20 }, { 71, 21 } } }, 24, 25, 1 },
+}
+-- quests: name, level, required level, startedBy, finishedBy, preGroup, zoneOrSort, objectives
+local QQUEST = {
+    [101] = { "Quilboar Trouble", 22, 18, { { 6 } }, { { 6 } }, nil, 14, { { { 5, "Bristleback Quilboar slain" } } } },
+    [102] = { "An Old Errand", 20, 15, { { 6 } }, { { 6 } }, nil, 14, {} },
+    [103] = { "The Next Errand", 23, 18, { { 6 } }, { { 6 } }, { 102 }, 14, { { { 5 } } } },
+    [104] = { "Into the Caverns", 22, 17, { { 6 } }, { { 6 } }, nil, 718, { { { 5 } } } },
+    [105] = { "Ogre Menace", 23, 20, { { 6 } }, { { 6 } }, nil, 14, { { { 7, "Ogre Brute slain" } } } },
+    [106] = { "Too Soon", 30, 28, { { 6 } }, { { 6 } }, nil, 14, {} },
 }
 wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
 GetLibQuestieDB = function(contract, who)
@@ -171,6 +200,25 @@ GetLibQuestieDB = function(contract, who)
             return out
         end,
     }
+    Npc.name = function(id) return QNPC[id] and QNPC[id][1] end
+    Npc.spawns = function(id) return QNPC[id] and QNPC[id][5] end
+    Npc.friendlyToFaction = function(id) return QNPC[id] and QNPC[id][4] end
+    Npc.rank = function(id) return QNPC[id] and QNPC[id][8] or 0 end
+    Npc.minLevel = function(id) return QNPC[id] and QNPC[id][6] or 5 end
+    Npc.maxLevel = function(id) return QNPC[id] and QNPC[id][7] or 5 end
+    local QF = { name = 1, questLevel = 2, requiredLevel = 3, startedBy = 4, finishedBy = 5, preQuestGroup = 6, zoneOrSort = 7 }
+    FAKE_QUEST = {
+        GetAllIds = function() local t = {} for id in pairs(QQUEST) do t[#t + 1] = id end table.sort(t) return t end,
+        GetAll = function(id, keys)
+            local q = QQUEST[id]
+            if not q then return nil end
+            local out = { n = #keys }
+            for i, k in ipairs(keys) do if QF[k] then out[i] = q[QF[k]] end end
+            return out
+        end,
+        objectives = function(id) return QQUEST[id] and QQUEST[id][8] or {} end,
+        triggerEnd = function() return nil end,
+    }
     local Object = {
         IdsByName = function(name) return name == "Mageroyal" and { 77 } or nil end,
         spawns = function() return { [17] = { { 40, 40 }, { 41, 41 }, { 42, 40 }, { 70, 70 } } } end,
@@ -180,9 +228,14 @@ GetLibQuestieDB = function(contract, who)
         npcDrops = function(id) return id == 769 and { 5 } or nil end,
         objectDrops = function() return nil end,
         vendors = function(id) return id == 3371 and { 2 } or nil end,
+        GetAllIds = function() return { 9999 } end,
+        questRewards = function(id) return id == 9999 and { 101 } or nil end,
+        requiredLevel = function() return 20 end,
+        name = function(id) return id == 769 and "Quilboar Tusk" or "Thing" end,
     }
-    return { Npc = Npc, Object = Object, Item = Item, Enum = { npcFlags = { TRAINER = 16, VENDOR = 4 } },
-        Support = { Get = function() return { private = { areaIdToUiMapId = "return { [1637] = 1454, [1519] = 1453, [17] = 1413, [14] = 1411 }" } } end } }
+    return { Npc = Npc, Object = Object, Item = Item, Enum = { npcFlags = { TRAINER = 16, VENDOR = 4, REPAIR = 4096 } },
+        Support = { Get = function() return { private = { areaIdToUiMapId = "return { [1637] = 1454, [1519] = 1453, [17] = 1413, [14] = 1411 }",
+            dungeons = { [718] = { "Wailing Caverns", nil, 17, { { 17, 46, 36.5 } } } } } } end } }
 end
 function GetNormalizedRealmName() return nil end
 function UnitClass() return "Warrior", "WARRIOR" end
@@ -717,7 +770,7 @@ NS.Journal.ShowPage("market")
 assert(NS.Journal.currentPage == "hearth", "pages of a switched-off module don't open")
 Mods.SetEnabled("ledger", true)
 Mods.SetEnabled("hearth", false)
-assert(Mods.IsEnabled("hearth") and not Mods.IsEnabled("armory"), "core stays on, planned stays off")
+assert(Mods.IsEnabled("hearth") and not Mods.IsEnabled("warcouncil"), "core stays on, planned stays off")
 NS.Journal.ShowPage("settings")
 -- the class trainer: learned by talking to them
 local SERVICES = {
@@ -881,4 +934,97 @@ CoinwrightDB.settings.feedbackMinutes = 0
 NS.Popup.frame:Hide()
 for _ = 1, 40 do NS.ErrorReport.Tick(60) end
 assert(not NS.Popup.frame._shown, "off means off")
+-- 1.0: the leveling route
+IsInInstance = function() return false end
+GetInstanceInfo = function() return "Orgrimmar", "none" end
+PLAYER_MAP, PLAYER_X, PLAYER_Y = 1454, 0.5, 0.5
+local Q, L = NS.Quests, NS.Leveling
+assert(Q.state == "missing", "no quest data until QuestieDB has quests")
+NS.Places.QDB().Quest = FAKE_QUEST -- now the quest database "loads"
+Q.state = "none"
+Q.Index()
+assert(Q.state == "ready", "quests indexed: " .. tostring(Q.state))
+assert(Q.byId[101] and Q.byId[104].dungeon == "Wailing Caverns", "dungeon quest tagged")
+local me = NS.Character.GetCurrent()
+me.level = 23
+local prof = NS.Profile.Get(me)
+assert(prof.spec == "Arms" and prof.mode == "blended" and math.abs(prof.weights.speed - 1 / 3) < 1e-9, "profile defaults")
+assert(prof.autoQuest == false, "auto quests off by default")
+NS.Profile.SetWeight("speed", 0.5, me)
+assert(math.abs(prof.weights.gold - 0.25) < 1e-9 and math.abs(prof.weights.gear - 0.25) < 1e-9, "weights stay at 100%")
+NS.Profile.ResetWeights(me)
+local avail = Q.Available(me)
+local ids = {}
+for _, q in ipairs(avail) do ids[q.id] = true end
+assert(ids[101] and ids[103] and not ids[102] and not ids[106], "availability: done, prerequisites and level")
+assert(Q.XP({ level = 10, xp = 1000 }, 16) == 800 and Q.XP({ level = 10, xp = 1000 }, 25) == 100, "XP falls off above the quest")
+assert(Q.IsGrey({ level = 15 }, 23) and not Q.IsGrey({ level = 20 }, 23), "grey quests")
+local ok, why = L.Worth(Q.byId[105], me)
+NS.Profile.Set("mode", "solo", me)
+local okSolo = L.Worth(Q.byId[105], me)
+assert(not okSolo and not L.Worth(Q.byId[104], me), "solo mode skips elites and dungeon quests")
+NS.Profile.Set("mode", "blended", me)
+L.Changed()
+local plan = L.Plan(me)
+assert(#plan > 0 and plan[1].kind == "pickup", "the route starts by picking up quests here: " .. tostring(plan[1] and plan[1].kind))
+local kinds = {}
+for _, st in ipairs(plan) do kinds[st.kind] = (kinds[st.kind] or 0) + 1; assert(st.title and st.what and st.why and st.done, "step shape " .. st.id) end
+assert(kinds.objective and kinds.turnin, "objectives and hand-ins follow")
+-- accept 101: its pick-up is done, its objective comes first in the trip
+QUEST_LOG = { { id = 101, title = "Quilboar Trouble", level = 22, complete = false, objectives = { { text = "Bristleback Quilboar slain: 2/8", finished = false, numFulfilled = 2, numRequired = 8 } } } }
+NS.Quests.ForgetLog(); L.Changed()
+plan = L.Plan(me)
+local sawObj
+for _, st in ipairs(plan) do
+    assert(st.id ~= "pick:101", "picked-up quest not offered again")
+    if st.id == "obj:101:1" then sawObj = st end
+end
+assert(sawObj and sawObj.progress() == "2/8" and sawObj.loop, "objective with progress and a loop of spots")
+QUEST_LOG[1].complete = true
+NS.Quests.ForgetLog(); L.Changed()
+local turn
+for _, st in ipairs(L.Plan(me)) do if st.id == "turn:101" then turn = st end end
+assert(turn and turn.place and turn.place.name == "Gornek", "hand in to the finisher")
+-- the guide runs the route with errands around it
+NS.Guide.Invalidate()
+local gplan = NS.Guide.BuildPlanNow()
+assert(#gplan > 0, "guide plan has the route")
+-- dungeons-only mode plans a dungeon
+QUEST_LOG = {}
+NS.Quests.ForgetLog()
+NS.Profile.Set("mode", "dungeons", me); L.Changed()
+plan = L.Plan(me)
+local sawGroup
+for _, st in ipairs(plan) do if st.kind == "group" then sawGroup = st end end
+assert(sawGroup and sawGroup.action == "Copy LFG line", "dungeon trip with an LFG step")
+assert(L.LFMText(me, { name = "Wailing Caverns" }):find("Wailing Caverns"), "LFG line")
+NS.Profile.Set("mode", "blended", me)
+-- abandoning: a grey quest in the log is offered with a pop-up
+QUEST_LOG = { { id = 102, title = "An Old Errand", level = 15, complete = false, objectives = {} } }
+COMPLETED[102] = nil
+Q.byId[102].level = 15
+NS.Quests.ForgetLog()
+local cands = L.AbandonCandidates(me)
+assert(cands[1] and cands[1].id == 102, "grey quest suggested for dropping")
+NS.Popup.frame:Hide()
+L.AskAbandonNow()
+assert(NS.Popup.frame._shown and NS.Popup.frame.accept.label:GetText() == "Abandon it", "abandon pop-up asks first")
+NS.Popup.frame:Hide()
+QUEST_LOG = {}
+NS.Quests.ForgetLog()
+-- gear scores
+local shoulders = { equipLoc = "INVTYPE_SHOULDER", classID = 4, subclassID = 3, reqLevel = 20, stats = { STRENGTH = 10, STAMINA = 6 } }
+assert(NS.Gear.CanUse(shoulders, me), "warriors wear mail")
+assert(not NS.Gear.CanUse({ equipLoc = "INVTYPE_CHEST", classID = 4, subclassID = 4, reqLevel = 20, stats = {} }, me), "no plate before 40")
+assert(not NS.Gear.CanUse({ equipLoc = "INVTYPE_WEAPON", classID = 2, subclassID = 19, reqLevel = 1, stats = {} }, me), "no wands for warriors")
+local pct = NS.Gear.Upgrade(shoulders, me)
+assert(pct == 1, "empty slot is a big upgrade")
+assert(NS.Gear.Score(shoulders, me) > NS.Gear.Score({ classID = 4, subclassID = 1, stats = { INTELLECT = 10, STAMINA = 6 } }, me), "strength beats intellect for Arms")
+assert(NS.SpecData.KeyFor("ITEM_MOD_CRIT_RATING_SHORT") == "CRIT" and NS.SpecData.KeyFor("RESISTANCE0_NAME") == "ARMOR", "stat keys")
+-- the new pages open
+for _, id in ipairs({ "route", "profile", "armory" }) do NS.Journal.ShowPage(id) end
+for _, pg in ipairs(NS.Journal.pages) do
+    if pg.id == "profile" then for _, r in ipairs(pg.rows) do r.right._scripts.OnClick() end end
+end
+assert(NS.ErrorReport.FeedbackText():find("Leveling route"), "report has the route")
 print("SMOKE TEST PASSED")

@@ -226,19 +226,22 @@ local function QDB()
 end
 
 function Places.HasQuestie() return QDB() ~= nil end
+Places.QDB = QDB
 
 local function AreaToMap()
     if questie.areaMap then return questie.areaMap end
     local lib = QDB()
     local zones = lib and lib.Support and lib.Support.Get and lib.Support.Get("ZoneDB")
-    local src = zones and zones.private and zones.private.areaIdToUiMapId
     local map = {}
-    if type(src) == "string" then
-        local fn = loadstring(src)
-        local ok, t = pcall(fn or function() end)
-        if ok and type(t) == "table" then map = t end
-    elseif type(src) == "table" then
-        map = src
+    for _, field in ipairs({ "areaIdToUiMapId", "areaIdToUiMapIdOverride" }) do
+        local src = zones and zones.private and zones.private[field]
+        local t = src
+        if type(src) == "string" then
+            local fn = loadstring(src)
+            local ok, r = pcall(fn or function() end)
+            t = ok and r or nil
+        end
+        if type(t) == "table" then for k, v in pairs(t) do map[k] = v end end
     end
     questie.areaMap = map
     return map
@@ -266,6 +269,8 @@ local function Spots(spawns, out)
     return out
 end
 
+Places.Spots = Spots
+
 -- Reads every trainer and trade-supplies vendor from QuestieDB, a few
 -- hundred per frame so the game never stutters.
 function Places.IndexQuestie()
@@ -275,7 +280,7 @@ function Places.IndexQuestie()
     local ok, ids = pcall(lib.Npc.GetAllIds)
     if not ok or type(ids) ~= "table" then questie.state = "failed" return end
     local flags = lib.Enum and lib.Enum.npcFlags or {}
-    local TRAINER, VENDOR = flags.TRAINER or 16, flags.VENDOR or 4
+    local TRAINER, VENDOR, REPAIR = flags.TRAINER or 16, flags.VENDOR or 4, flags.REPAIR or 4096
     local band = bit and bit.band or function(a, b) return (math.floor(a / b) % 2) * b end
     local i = 1
     local function Step()
@@ -283,9 +288,20 @@ function Places.IndexQuestie()
         for n = i, stop do
             local id = ids[n]
             local okTitle, title = pcall(lib.Npc.subName, id)
+            local okF, npcFlags = pcall(lib.Npc.npcFlags, id)
+            npcFlags = okF and npcFlags or 0
+            if band(npcFlags, REPAIR) ~= 0 then
+                local v = lib.Npc.GetAll(id, { "name", "friendlyToFaction", "spawns" })
+                if v then
+                    local list = questie.kinds.repair or {}
+                    questie.kinds.repair = list
+                    for _, s in ipairs(Spots(v[3])) do
+                        s.name, s.title, s.side = v[1], okTitle and title or "Repairs", v[2]
+                        list[#list + 1] = s
+                    end
+                end
+            end
             if okTitle and title then
-                local okF, npcFlags = pcall(lib.Npc.npcFlags, id)
-                npcFlags = okF and npcFlags or 0
                 local isTrainer = band(npcFlags, TRAINER) ~= 0
                 local kind = Places.KindFromTitle(title, isTrainer)
                 if kind and (isTrainer or kind == "auction" or kind == "bank" or kind == "flight" or kind == "inn"

@@ -1,0 +1,730 @@
+--[[
+  Coinwright - The leveling route
+  After every step you finish, looks at where you are, your quest log and
+  every quest you could take, and lays out the next trip:
+
+    1. hand in finished quests nearby, pick up the worthwhile quests here
+    2. do the objectives, nearest first
+    3. hand them in, picking up the follow-ups
+    4. then the best next hub, or a dungeon, chosen by your profile:
+         speed (XP per minute), gold (coin and loot per minute) and gear
+         (reward upgrades for your spec), weighted by your sliders, nudged
+         towards zones your faction's guides use at your level.
+
+  Steps use the same shape as the rest of the guide:
+    { id, kind, place, loop, title, what, why, how, look, progress(), done() }
+]]
+
+local _, ns = ...
+local Quests, Places = ns.Quests, ns.Places
+local D, Z = ns.LevelingData, ns.ZoneData
+
+local Lev = {}
+ns.Leveling = Lev
+
+Lev.PICKUP_RADIUS = 220    -- yards: givers this close count as "here"
+Lev.LOCAL_RADIUS = 1400    -- yards: objectives within this are worth walking to
+Lev.lastPlan = {}
+
+local function Money(c) return ns.FormatMoney(math.floor(c or 0)) end
+local function Profile(rec) return ns.Profile.Get(rec) end
+
+local function Speed()
+    local yps = ns.Route and ns.Route.Speed and ns.Route.Speed() or 7
+    return yps * 60 -- yards a minute
+end
+
+local function XPToLevel(level) return D.xp[level] or D.xp[#D.xp] end
+
+-- Rough coin reward of a quest: Forever pays more from level 48 on.
+function Lev.QuestGold(q)
+    local L = q.level or 1
+    local c = L * L * 4
+    if L >= 48 then c = c + 10000 end
+    return c
+end
+
+local function KillXP(level) return 45 + level * 5 end
+
+---------------------------------------------------------------------------
+-- Is a quest worth doing for this profile?
+---------------------------------------------------------------------------
+function Lev.Worth(q, rec, prof)
+    prof = prof or Profile(rec)
+    local level = rec.level or 1
+    if Quests.IsGrey(q, level) then return false, "grey: almost no XP left at your level" end
+    Quests.Objectives(q)
+    if prof.mode == "solo" then
+        if q.dungeon then return false, "a dungeon quest (Solo mode)" end
+        if q.elite then return false, "elite monsters, made for a group (Solo mode)" end
+    end
+    if prof.mode == "dungeons" and not q.dungeon and not q.leadsToDungeon then
+        return false, "not part of a dungeon (Dungeons-only mode)"
+    end
+    local limit = level + ns.Profile.DangerLevels(rec)
+    if q.mobLevel and q.mobLevel > limit and not q.dungeon then
+        return false, string.format("monsters up to level %d (your limit is %d)", q.mobLevel, limit)
+    end
+    if q.elite and not q.dungeon and prof.mode ~= "solo" and not IsInGroup() and q.level >= level then
+        return true, "elite: easier with a friend"
+    end
+    return true
+end
+
+---------------------------------------------------------------------------
+-- Scoring
+---------------------------------------------------------------------------
+local function RewardGear(q, rec)
+    local best = 0
+    for _, itemId in ipairs(Lev.Rewards(q)) do
+        local pct = ns.Gear.Upgrade(itemId, rec)
+        if pct and pct > best then best = pct end
+    end
+    return math.min(best, 1)
+end
+
+-- Your sliders, with a temporary nudge towards gold when you're behind
+-- on the gold you'll need at level 40 (riding and dual spec).
+Lev.NEED_AT_40 = 150 * 10000
+function Lev.Weights(rec, prof)
+    prof = prof or Profile(rec)
+    local w = prof.weights
+    local level, money = rec.level or 1, rec.money or 0
+    if level >= 30 and level < 40 then
+        local need = Lev.NEED_AT_40 * (level - 29) / 11
+        if money < need then
+            Lev.goldNudge = string.format("You have %s; at this point you'd want about %s for riding and dual spec at 40, so gold counts a bit more for now.",
+                Money(money), Money(need))
+            local g = math.min(1, (w.gold or 0) + 0.15)
+            local rest = 1 - (w.gold or 0)
+            local scale = rest > 0 and (1 - g) / rest or 0
+            return { speed = (w.speed or 0) * scale, gold = g, gear = (w.gear or 0) * scale }
+        end
+    end
+    Lev.goldNudge = nil
+    return w
+end
+
+-- How long quests really take you compared with Coinwright's guess
+-- (learned from accept to hand-in, 1 = as guessed).
+function Lev.PaceRatio(rec)
+    return rec and rec.questPace or 1
+end
+local accepted = {}
+ns.RegisterEvent("QUEST_ACCEPTED", function(_, a, b)
+    local id = (type(b) == "number" and b) or a
+    if type(id) == "number" then accepted[id] = time() end
+end)
+ns.RegisterEvent("QUEST_TURNED_IN", function(_, id)
+    local rec = ns.Character.GetCurrent()
+    local t = id and accepted[id]
+    if not rec or not t then return end
+    accepted[id] = nil
+    local minutes = (time() - t) / 60
+    if minutes < 1 or minutes > 90 then return end -- a quick hand-in, or you went off for a while
+    local ratio = minutes / 7
+    rec.questPace = (rec.questPace or 1) * 0.85 + ratio * 0.15
+end)
+
+-- value per minute, in "average minutes of leveling" (1 = typical)
+function Lev.Score(xp, gold, gear, minutes, rec, prof)
+    prof = prof or Profile(rec)
+    local level = rec.level or 1
+    minutes = math.max(minutes, 1)
+    local refXP = XPToLevel(level) / 90          -- a level every hour and a half
+    local refGold = math.max(level * level * 4, 100) / 6 -- one quest's coin every 6 minutes
+    local w = Lev.Weights(rec, prof)
+    local value = (w.speed or 0) * (xp / refXP) + (w.gold or 0) * (gold / refGold) + (w.gear or 0) * (gear * 60)
+    return 3 * value / minutes
+end
+
+-- Minutes to get from a to b (nil spots: unknown, assume 5).
+local function TravelMinutes(a, b)
+    if not a or not b then return 5 end
+    local d, same = Quests.Distance(a, b)
+    if same == false then return 15 end
+    if not d then return 6 end
+    return d / Speed()
+end
+
+---------------------------------------------------------------------------
+-- Quest rewards (from QuestieDB items), indexed once
+---------------------------------------------------------------------------
+local rewards, rewardsState = {}, "none"
+function Lev.Rewards(q) return rewards[q.id] or {} end
+function Lev.RewardsState() return rewardsState end
+function Lev.IndexRewards()
+    local lib = Places.QDB and Places.QDB()
+    if not lib or not lib.Item or rewardsState ~= "none" then return end
+    rewardsState = "reading"
+    local ok, ids = pcall(lib.Item.GetAllIds)
+    if not ok or type(ids) ~= "table" then rewardsState = "failed" return end
+    local i = 1
+    local function Step()
+        for n = i, math.min(i + 600, #ids) do
+            local id = ids[n]
+            local okR, quests = pcall(lib.Item.questRewards, id)
+            if okR and type(quests) == "table" then
+                for _, qid in ipairs(quests) do
+                    if Quests.byId[qid] then
+                        rewards[qid] = rewards[qid] or {}
+                        table.insert(rewards[qid], id)
+                    end
+                end
+            end
+        end
+        i = i + 601
+        if i <= #ids then C_Timer.After(0, function() ns.Try("reading rewards", Step) end)
+        else rewardsState = "ready" end
+    end
+    ns.Try("reading rewards", Step)
+end
+ns.On("QUESTS_READY", function() Lev.IndexRewards(); Lev.MarkDungeonChains(); Lev.Changed() end)
+
+-- Quests whose chain ends in a dungeon quest count as dungeon prep.
+function Lev.MarkDungeonChains()
+    for _, q in pairs(Quests.byId) do
+        local nextQ, hops = q.nextQ, 0
+        while nextQ and hops < 6 do
+            local n = Quests.byId[nextQ]
+            if not n then break end
+            if n.dungeon then q.leadsToDungeon = n.dungeon break end
+            nextQ, hops = n.nextQ, hops + 1
+        end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Steps
+---------------------------------------------------------------------------
+local function Nearest(spots, from)
+    local best, bestD
+    for _, s in ipairs(spots or {}) do
+        local d = from and Quests.Distance(from, s)
+        if d and (not bestD or d < bestD) then best, bestD = s, d end
+    end
+    return best or (spots and spots[1]), bestD
+end
+
+local function InLog(id)
+    local log = Quests.Log()
+    return log[id]
+end
+
+local function PickupStep(q, spot, rec)
+    local names = select(2, Quests.Givers(q, rec)) or {}
+    local giver = spot.name or names[1] or "the quest giver"
+    local xp = Quests.XP(q, rec.level)
+    return {
+        id = "pick:" .. q.id, kind = "pickup", quest = q.id, place = { map = spot.map, x = spot.x, y = spot.y, name = giver, title = "quest giver" },
+        title = "Pick up: " .. (q.name or "quest"),
+        what = string.format("Talk to %s and accept \"%s\".", giver, q.name or "?"),
+        why = string.format("Level %d quest worth about %d XP%s. It fits your route.", q.level, xp,
+            q.dungeon and (" (for " .. q.dungeon .. ")") or ""),
+        how = spot.kind == "object" and "Right-click the object to read it, then Accept."
+            or "Right-click them, choose the quest (yellow !), then Accept.",
+        look = spot.kind == "object" and (giver .. ", an object with a yellow ! over it")
+            or (giver .. ", with a yellow ! over their head"),
+        progress = function() return "" end,
+        done = function() return InLog(q.id) ~= nil or Quests.IsDone(q.id) end,
+    }
+end
+
+local function ObjectiveText(o)
+    if o.kind == "kill" then return string.format("Kill %s", o.name or "the monsters") end
+    if o.kind == "collect" then
+        if o.fromObject then return string.format("Collect %s from %s", o.name or "the items", o.fromObject) end
+        return string.format("Collect %s%s", o.name or "the items", o.dropFrom and (" (dropped by " .. o.dropFrom .. ")") or "")
+    end
+    if o.kind == "use" then return string.format("Use %s", o.name or "the object") end
+    return o.text or o.name or "Explore the marked spot"
+end
+
+local function LevelText(o)
+    if o.minLevel and o.maxLevel then
+        return o.minLevel == o.maxLevel and (" (level " .. o.minLevel .. ")") or string.format(" (levels %d-%d)", o.minLevel, o.maxLevel)
+    end
+    return ""
+end
+
+local function ObjectiveStep(q, entry, index, o, centre, patch, rec)
+    local logObj = entry and entry.objectives[index]
+    local loop
+    if patch and #patch >= 3 then
+        loop = {}
+        for n, s in ipairs(patch) do
+            if n > 12 then break end
+            loop[#loop + 1] = { map = s.map, x = s.x, y = s.y, name = o.name }
+        end
+    end
+    return {
+        id = "obj:" .. q.id .. ":" .. index, kind = "objective", quest = q.id,
+        place = { map = centre.map, x = centre.x, y = centre.y, name = o.name or q.name, title = q.name },
+        loop = loop,
+        title = ObjectiveText(o),
+        what = string.format("%s for \"%s\".", (logObj and logObj.text) or ObjectiveText(o), q.name or "?"),
+        why = string.format("Part of %s, the nearest unfinished objective on your route.", q.name or "a quest"),
+        how = o.kind == "collect" and o.dropFrom and "Kill them and loot the bodies until you have enough. Not every one drops it."
+            or o.kind == "use" and "Right-click the objects in the marked area."
+            or o.kind == "explore" and "Walk to the marked spot; the quest ticks off when you arrive."
+            or "The marked area is where most of them stand. Pull one or two at a time.",
+        look = (o.name or "the target") .. LevelText(o) .. (o.elite and ", ELITE: bring a friend" or ""),
+        progress = function()
+            local e = InLog(q.id)
+            local lo = e and e.objectives[index]
+            if lo and lo.need and lo.need > 0 then return string.format("%d/%d", lo.have or 0, lo.need) end
+            return ""
+        end,
+        done = function()
+            local e = InLog(q.id)
+            if not e then return true end
+            if e.complete then return true end
+            local lo = e.objectives[index]
+            return lo and lo.done or false
+        end,
+    }
+end
+
+local function TurnInStep(q, spot, rec)
+    local names = select(2, Quests.Finishers(q, rec)) or {}
+    local who = spot.name or names[1] or "the quest giver"
+    return {
+        id = "turn:" .. q.id, kind = "turnin", quest = q.id,
+        place = { map = spot.map, x = spot.x, y = spot.y, name = who, title = "turn in" },
+        title = "Hand in: " .. (q.name or "quest"),
+        what = string.format("Take \"%s\" back to %s.", q.name or "?", who),
+        why = string.format("About %d XP and %s waiting for you.", Quests.XP(q, rec.level), Money(Lev.QuestGold(q))),
+        how = "Right-click them (yellow ?), Continue, choose your reward and Complete Quest. Coinwright tells you which reward to take.",
+        look = who .. ", with a yellow ? over their head",
+        progress = function() return "" end,
+        done = function() return InLog(q.id) == nil end,
+    }
+end
+
+---------------------------------------------------------------------------
+-- Choosing the next hub
+---------------------------------------------------------------------------
+local function ZoneOf(spot)
+    return spot and Places.MapName(spot.map)
+end
+
+-- Groups available quests by where their givers stand.
+function Lev.Hubs(rec, prof, here)
+    local level = rec.level or 1
+    local hubs = {}
+    for _, q in ipairs(Quests.Available(rec)) do
+        local ok = Lev.Worth(q, rec, prof)
+        if ok then
+            local spot = Nearest(Quests.Givers(q, rec), here)
+            if spot then
+                local hub
+                for _, h in ipairs(hubs) do
+                    local d = Quests.Distance(h.spot, spot)
+                    if d and d < 160 then hub = h break end
+                end
+                if not hub then
+                    hub = { spot = spot, quests = {}, xp = 0, gold = 0, gear = 0 }
+                    hubs[#hubs + 1] = hub
+                end
+                hub.quests[#hub.quests + 1] = { q = q, spot = spot }
+                hub.xp = hub.xp + Quests.XP(q, level) + 8 * KillXP(level)
+                hub.gold = hub.gold + Lev.QuestGold(q)
+                hub.gear = math.max(hub.gear, RewardGear(q, rec))
+            end
+        end
+    end
+    for _, h in ipairs(hubs) do
+        local n = #h.quests
+        h.minutes = TravelMinutes(here, h.spot) + n * 7 * Lev.PaceRatio(rec)
+        h.zone = ZoneOf(h.spot)
+        h.fit = Z.Fit(h.zone, level, rec.faction)
+        h.score = Lev.Score(h.xp, h.gold, h.gear, h.minutes, rec, prof) * h.fit
+    end
+    table.sort(hubs, function(a, b) return a.score > b.score end)
+    return hubs
+end
+
+---------------------------------------------------------------------------
+-- Dungeons
+---------------------------------------------------------------------------
+local function DungeonQuests(name, rec, log)
+    local list = {}
+    for _, q in pairs(Quests.byId) do
+        if q.dungeon == name and (log[q.id] or (q.req <= rec.level and not Quests.WhyNot(q, rec, log))) then
+            if not Quests.IsGrey(q, rec.level) then list[#list + 1] = q end
+        end
+    end
+    return list
+end
+
+function Lev.DungeonOptions(rec, prof, here, log)
+    local out = {}
+    if prof.mode == "solo" then return out end
+    local used, limit = ns.Dungeons.EntryState(rec)
+    for _, d in ipairs(D.DungeonsFor(rec.level or 1, rec.faction)) do
+        local qs = DungeonQuests(d.name, rec, log)
+        local entrance = Quests.dungeonEntrances and Quests.dungeonEntrances[d.name]
+        entrance = entrance and Nearest(entrance, here)
+        local xp, gold = 0, 0
+        for _, q in ipairs(qs) do xp, gold = xp + Quests.XP(q, rec.level), gold + Lev.QuestGold(q) end
+        xp = xp + XPToLevel(rec.level) * 0.45 -- the monsters inside: +50% XP in Forever
+        local minutes = 55 + TravelMinutes(here, entrance) + #qs * 3
+        local score = Lev.Score(xp, gold + rec.level * 150, 0.15, minutes, rec, prof)
+        if prof.mode == "dungeons" then score = score * 3 else score = score * 0.85 end -- needs a group
+        if used >= limit then score = score * 0.2 end
+        if d.side and d.side ~= rec.faction then score = score * 0.3 end
+        out[#out + 1] = { dungeon = d, quests = qs, entrance = entrance, xp = xp, minutes = minutes, score = score }
+    end
+    table.sort(out, function(a, b) return a.score > b.score end)
+    return out
+end
+
+local function InDungeon(name)
+    local inInstance, kind = IsInInstance()
+    if not inInstance or kind ~= "party" then return false end
+    local iname = GetInstanceInfo()
+    return iname and name and (iname == name or iname:find(name, 1, true) or name:find(iname, 1, true)) and true or false
+end
+
+function Lev.LFMText(rec, d)
+    local prof = Profile(rec)
+    local role = ns.Profile.Role(rec)
+    return string.format("LFG %s: level %d %s %s (%s). Have the quests, can share where possible.",
+        d.name, rec.level or 1, prof.spec or "", rec.className or "", role)
+end
+
+function Lev.DungeonSteps(opt, rec, steps, here)
+    local d = opt.dungeon
+    local log = Quests.Log()
+    -- 1. collect its quests, nearest first
+    local pickups = {}
+    for _, q in ipairs(opt.quests) do
+        if not log[q.id] then
+            local spot = Nearest(Quests.Givers(q, rec), here)
+            if spot then pickups[#pickups + 1] = { q = q, spot = spot } end
+        end
+    end
+    local from = here
+    while #pickups > 0 do
+        local bi, bd = 1, nil
+        for i, p in ipairs(pickups) do
+            local dd = from and Quests.Distance(from, p.spot)
+            if dd and (not bd or dd < bd) then bi, bd = i, dd end
+        end
+        local p = table.remove(pickups, bi)
+        local step = PickupStep(p.q, p.spot, rec)
+        step.why = string.format("A %s quest: dungeon quests pay double XP in Forever. Collect them all before you go in.", d.name)
+        steps[#steps + 1] = step
+        from = p.spot
+    end
+    -- 2. ready check
+    steps[#steps + 1] = {
+        id = "prep:" .. d.name, kind = "prep", title = "Get ready for " .. d.name,
+        what = "Repair, fill your bags with food and water, and empty your bags of junk.",
+        why = "A wipe from broken gear or no water costs more time than this stop.",
+        how = "Any vendor repairs and sells food; Coinwright sells your junk for you when you open one.",
+        progress = function()
+            local dur = ns.Hearth.LowestDurability and ns.Hearth.LowestDurability()
+            return dur and string.format("Durability %d%%", math.floor(dur * 100)) or ""
+        end,
+        done = function()
+            local dur = ns.Hearth.LowestDurability and ns.Hearth.LowestDurability()
+            return (not dur or dur >= 0.7) and (ns.Hearth.FreeBagSlots and ns.Hearth.FreeBagSlots() or 10) >= 6
+        end,
+    }
+    -- 3. a group
+    steps[#steps + 1] = {
+        id = "group:" .. d.name, kind = "group", title = "Find a group for " .. d.name,
+        what = "Post in Looking For Group chat. Press the button to get a ready-made line to copy.",
+        why = "Forever has no dungeon finder: groups are made in chat.",
+        how = "Type /4 (or your LookingForGroup channel), paste the line, and wait for whispers. Press Skip if nobody comes: the route goes back to questing.",
+        action = "Copy LFG line", onAction = function()
+            ns.ErrorReport.ShowText("Looking for group: press Ctrl+C, then paste it in chat", Lev.LFMText(rec, d), "Paste it in the LookingForGroup channel.", true)
+        end,
+        progress = function() return string.format("%d in group", GetNumGroupMembers and GetNumGroupMembers() or 1) end,
+        done = function() return (GetNumGroupMembers and GetNumGroupMembers() or 0) >= 4 or InDungeon(d.name) end,
+    }
+    -- 4. the dungeon itself
+    local entrance = opt.entrance
+    steps[#steps + 1] = {
+        id = "enter:" .. d.name, kind = "dungeon", title = "Go to " .. d.name,
+        place = entrance and { map = entrance.map, x = entrance.x, y = entrance.y, name = d.name, title = "dungeon entrance" },
+        what = string.format("Travel to the %s entrance in %s and walk in with your group.", d.name, d.zone),
+        why = "Your group is ready.",
+        how = "The entrance is a swirling portal. Meeting stones near the entrance let a group summon the rest.",
+        progress = function() return "" end,
+        done = function() return InDungeon(d.name) end,
+    }
+    local wasInside = false
+    steps[#steps + 1] = {
+        id = "clear:" .. d.name, kind = "dungeon", title = "Clear " .. d.name,
+        what = "Kill the bosses and finish your quests inside. Roll Need only on gear Coinwright marks as an upgrade.",
+        why = string.format("About %d XP with the quests, in roughly %d minutes.", math.floor(opt.xp), math.floor(opt.minutes)),
+        how = "Item tooltips say \"+X% for your spec\". The step ends when you leave the dungeon.",
+        progress = function()
+            local left = 0
+            for _, q in ipairs(opt.quests) do
+                local e = InLog(q.id)
+                if e and not e.complete then left = left + 1 end
+            end
+            return left > 0 and (left .. " quests to finish") or "quests done"
+        end,
+        done = function()
+            if InDungeon(d.name) then wasInside = true return false end
+            return wasInside
+        end,
+    }
+end
+
+---------------------------------------------------------------------------
+-- The plan
+---------------------------------------------------------------------------
+local function NNOrder(items, from)
+    local out = {}
+    local left = {}
+    for _, it in ipairs(items) do left[#left + 1] = it end
+    while #left > 0 do
+        local bi, bd = 1, nil
+        for i, it in ipairs(left) do
+            local d = from and it.spot and Quests.Distance(from, it.spot)
+            if d and (not bd or d < bd) then bi, bd = i, d end
+        end
+        local it = table.remove(left, bi)
+        out[#out + 1] = it
+        from = it.spot or from
+    end
+    return out
+end
+
+function Lev.Status()
+    if not Places.HasQuestie() then return "missing" end
+    return Quests.state
+end
+
+-- Planning reads hundreds of quests: keep the result a few seconds unless
+-- something changed (a quest, your level, the profile).
+local planCache, planTime, dirty = nil, -100, true
+function Lev.Plan(rec)
+    local now = GetTime and GetTime() or 0
+    if planCache and not dirty and now - planTime < 8 then
+        local fresh = {}
+        for _, step in ipairs(planCache) do if not step.done() then fresh[#fresh + 1] = step end end
+        if #fresh > 0 then return fresh end
+    end
+    dirty = false
+    planCache = Lev.PlanNow(rec)
+    planTime = now
+    return planCache
+end
+
+function Lev.PlanNow(rec)
+    rec = rec or ns.Character.GetCurrent()
+    local steps = {}
+    if not rec or Quests.state ~= "ready" then return steps end
+    if (rec.level or 1) >= D.maxLevel then return steps end
+    local prof = Profile(rec)
+    local here = Quests.Here()
+    local log, order = Quests.Log()
+
+    -- dungeon run in progress? keep going
+    local inInstance, kind = IsInInstance()
+    if inInstance and kind == "party" and Lev.activeDungeon then
+        Lev.DungeonSteps(Lev.activeDungeon, rec, steps, here)
+        return steps
+    end
+
+    -- 1. finished quests near you and quests to pick up here
+    local first, objectives, turnins = {}, {}, {}
+    for _, id in ipairs(order) do
+        local entry, q = log[id], Quests.byId[id]
+        if q then
+            local fin = Nearest(Quests.Finishers(q, rec), here)
+            if entry.complete and fin then
+                local d = here and Quests.Distance(here, fin)
+                local item = { step = TurnInStep(q, fin, rec), spot = fin }
+                if d and d < Lev.PICKUP_RADIUS then first[#first + 1] = item else turnins[#turnins + 1] = item end
+            elseif not entry.complete and not q.dungeon then
+                local ok = Lev.Worth(q, rec, prof)
+                if ok then
+                    local objs = Quests.Objectives(q)
+                    local matched = #objs == #entry.objectives
+                    for i, o in ipairs(objs) do
+                        local lo = matched and entry.objectives[i]
+                        if not (lo and lo.done) then
+                            local centre, patch = Quests.Centre(o.spots, here)
+                            local d = centre and here and Quests.Distance(here, centre)
+                            if centre and (not here or (d and d < Lev.LOCAL_RADIUS * 2)) then
+                                objectives[#objectives + 1] = { step = ObjectiveStep(q, entry, matched and i or 0, o, centre, patch, rec), spot = centre }
+                            end
+                        end
+                    end
+                    if fin then turnins[#turnins + 1] = { step = TurnInStep(q, fin, rec), spot = fin, later = true } end
+                end
+            end
+        end
+    end
+
+    local count, max = Quests.LogSize()
+    local room = max - count
+    local pickups = {}
+    if room > 0 then
+        for _, q in ipairs(Quests.Available(rec, log)) do
+            local spot, d = Nearest(Quests.Givers(q, rec), here)
+            if spot and d and d < Lev.PICKUP_RADIUS and Lev.Worth(q, rec, prof) and (prof.mode ~= "dungeons" or q.dungeon or q.leadsToDungeon) then
+                if not q.dungeon or prof.mode ~= "solo" then
+                    pickups[#pickups + 1] = { step = PickupStep(q, spot, rec), spot = spot, q = q }
+                end
+            end
+        end
+        table.sort(pickups, function(a, b) return Quests.XP(a.q, rec.level) > Quests.XP(b.q, rec.level) end)
+        while #pickups > room do table.remove(pickups) end
+        -- the new quests' objectives join the trip
+        for _, p in ipairs(pickups) do
+            if not p.q.dungeon then
+                for i, o in ipairs(Quests.Objectives(p.q)) do
+                    local centre, patch = Quests.Centre(o.spots, p.spot)
+                    if centre then
+                        objectives[#objectives + 1] = { step = ObjectiveStep(p.q, nil, i, o, centre, patch, rec), spot = centre }
+                    end
+                end
+                local fin = Nearest(Quests.Finishers(p.q, rec), p.spot)
+                if fin then turnins[#turnins + 1] = { step = TurnInStep(p.q, fin, rec), spot = fin, later = true } end
+            end
+        end
+    end
+    for _, it in ipairs(first) do pickups[#pickups + 1] = it end
+
+    -- 2. dungeon instead of questing?
+    local dungeon = Lev.DungeonOptions(rec, prof, here, log)[1]
+    local hubs
+    if #objectives == 0 and #pickups == 0 then hubs = Lev.Hubs(rec, prof, here) end
+    local questScore = hubs and hubs[1] and hubs[1].score or (#objectives > 0 and 1.2 or 0)
+    if dungeon and dungeon.score > questScore and (prof.mode == "dungeons" or #dungeon.quests >= 2) then
+        Lev.activeDungeon = dungeon
+        for _, it in ipairs(NNOrder(first, here)) do steps[#steps + 1] = it.step end
+        Lev.DungeonSteps(dungeon, rec, steps, here)
+        Lev.why = string.format("%s beats questing right now (%s mode).", dungeon.dungeon.name, prof.mode)
+        return steps
+    end
+    Lev.activeDungeon = nil
+
+    -- 3. this trip: pick-ups here, objectives nearest first, then hand-ins
+    local from = here
+    for _, it in ipairs(NNOrder(pickups, from)) do steps[#steps + 1] = it.step; from = it.spot end
+    local objOrder = NNOrder(objectives, from)
+    for _, it in ipairs(objOrder) do steps[#steps + 1] = it.step; from = it.spot end
+    for _, it in ipairs(NNOrder(turnins, from)) do steps[#steps + 1] = it.step end
+
+    -- 4. nothing left here: the best hub elsewhere
+    if #steps == 0 then
+        hubs = hubs or Lev.Hubs(rec, prof, here)
+        local hub = hubs[1]
+        if hub then
+            Lev.why = string.format("Best next hub: %s (%d quests, about %d XP), score %.2f.", hub.zone or "?", #hub.quests, hub.xp, hub.score)
+            local items = {}
+            for _, e in ipairs(hub.quests) do items[#items + 1] = { step = PickupStep(e.q, e.spot, rec), spot = e.spot } end
+            for n, it in ipairs(NNOrder(items, here)) do
+                if n == 1 then
+                    it.step.why = string.format("The best next quest hub for you: %s in %s, %d quests worth about %d XP. %s",
+                        it.step.place.name or "here", hub.zone or "?", #hub.quests, hub.xp,
+                        hub.fit >= 1 and "This zone fits your level." or "")
+                end
+                steps[#steps + 1] = it.step
+                if n >= room then break end
+            end
+        end
+    end
+    Lev.lastPlan = steps
+    return steps
+end
+
+---------------------------------------------------------------------------
+-- Quests to drop
+---------------------------------------------------------------------------
+function Lev.AbandonCandidates(rec)
+    rec = rec or ns.Character.GetCurrent()
+    local out = {}
+    if not rec or Quests.state ~= "ready" then return out end
+    local prof = Profile(rec)
+    local here = Quests.Here()
+    local keep = rec.keepQuests or {}
+    local log, order = Quests.Log()
+    for _, id in ipairs(order) do
+        local entry, q = log[id], Quests.byId[id]
+        if q and not entry.complete and not keep[id] then
+            local ok, reason = Lev.Worth(q, rec, prof)
+            if not ok then
+                out[#out + 1] = { id = id, name = entry.title or q.name, reason = reason }
+            else
+                local objs = Quests.Objectives(q)
+                local far = true
+                for _, o in ipairs(objs) do
+                    local centre = Quests.Centre(o.spots, here)
+                    local _, same = centre and here and Quests.Distance(here, centre)
+                    if same ~= false then far = false end
+                end
+                if #objs > 0 and far and Quests.XP(q, rec.level) < XPToLevel(rec.level) * 0.04 then
+                    out[#out + 1] = { id = id, name = entry.title or q.name, reason = "it's on another continent and worth little XP" }
+                end
+            end
+        end
+    end
+    return out
+end
+
+local lastAsk = 0
+function Lev.AskAbandonNow() Lev.AskAbandon(true) end
+function Lev.AskAbandon(byHand)
+    local rec = ns.Character.GetCurrent()
+    if not rec or InCombatLockdown() then return end
+    local prof = Profile(rec)
+    if not byHand and (not prof.abandonPopup or time() - lastAsk < 600) then return end
+    local c = Lev.AbandonCandidates(rec)[1]
+    if not c then
+        if byHand then ns.Print("Every quest in your log is worth keeping.") end
+        return
+    end
+    lastAsk = time()
+    ns.Popup.Show({
+        title = "Drop This Quest?",
+        text = string.format("\"%s\" isn't worth your time any more: %s.\n\nAbandoning it frees a quest log slot. Your choice.", c.name or "?", c.reason),
+        dwarf = "guideAsk",
+        accept = "Abandon it", onAccept = function()
+            if C_QuestLog and C_QuestLog.SetSelectedQuest then
+                C_QuestLog.SetSelectedQuest(c.id)
+                if C_QuestLog.SetAbandonQuest then C_QuestLog.SetAbandonQuest() end
+                if C_QuestLog.AbandonQuest then C_QuestLog.AbandonQuest() end
+            end
+            Lev.Changed()
+        end,
+        cancel = "Keep it", onCancel = function()
+            rec.keepQuests = rec.keepQuests or {}
+            rec.keepQuests[c.id] = true
+        end,
+    })
+end
+
+---------------------------------------------------------------------------
+-- Re-planning when things change
+---------------------------------------------------------------------------
+function Lev.Changed()
+    dirty = true
+    if ns.Guide and ns.Guide.Invalidate then ns.Guide.Invalidate() end
+    if ns.Guide and ns.Guide.Check then ns.Guide.Check() end
+end
+
+local queued
+local function Queue()
+    if queued then return end
+    queued = true
+    C_Timer.After(0.7, function()
+        queued = false
+        Lev.Changed()
+    end)
+end
+for _, e in ipairs({ "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "QUEST_LOG_UPDATE", "PLAYER_LEVEL_UP", "ZONE_CHANGED_NEW_AREA", "GROUP_ROSTER_UPDATE" }) do
+    ns.RegisterEvent(e, Queue)
+end
+ns.On("PROFILE_CHANGED", Queue)
+ns.RegisterEvent("PLAYER_LEVEL_UP", function() C_Timer.After(5, function() ns.Try("abandon check", Lev.AskAbandon) end) end)
+ns.RegisterEvent("QUEST_TURNED_IN", function() C_Timer.After(3, function() ns.Try("abandon check", Lev.AskAbandon) end) end)

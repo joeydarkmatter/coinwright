@@ -2,11 +2,12 @@
 ## Title: |cffd4a017Coinwright|r
 ## Notes: Your dwarf companion from level 1 to raid night: next steps, training, leveling guide, professions and gold.
 ## Author: Joey Dark Matter
-## Version: 0.9.4
+## Version: 1.0.0
 ## X-Date: 2026-12-20
 ## X-Interface: 16001
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## SavedVariables: CoinwrightDB
+## OptionalDeps: QuestieDB, Questie
 ## AddonCompartmentFunc: Coinwright_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: Coinwright_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: Coinwright_OnAddonCompartmentLeave
@@ -20,6 +21,8 @@ Data\Places.lua
 Data\Materials.lua
 Data\Travel.lua
 Data\Leveling.lua
+Data\Zones.lua
+Data\Specs.lua
 Character.lua
 UI\Theme.lua
 UI\Widgets.lua
@@ -28,6 +31,7 @@ UI\ErrorReport.lua
 Data\VoiceLines.lua
 UI\Dwarf.lua
 UI\UpdateReminder.lua
+UI\WhatsNew.lua
 Market\Items.lua
 Market\Prices.lua
 Market\Scanner.lua
@@ -48,12 +52,21 @@ Travel\MinimapPath.lua
 Market\ScanReminder.lua
 Mentor\Mentor.lua
 Wayfinder\Dungeons.lua
+Wayfinder\Profile.lua
+Wayfinder\Quests.lua
+Armory\Gear.lua
+Wayfinder\Leveling.lua
+Wayfinder\Errands.lua
+Wayfinder\AutoQuest.lua
 Hub\Merchant.lua
 Hub\Hearth.lua
 UI\Journal.lua
 UI\Pages\HearthPage.lua
 UI\Pages\MentorPage.lua
 UI\Pages\DungeonsPage.lua
+UI\Pages\RoutePage.lua
+UI\Pages\ProfilePage.lua
+UI\Pages\ArmoryPage.lua
 UI\Pages\CharacterPage.lua
 UI\Pages\MarketPage.lua
 UI\Pages\GoalsPage.lua

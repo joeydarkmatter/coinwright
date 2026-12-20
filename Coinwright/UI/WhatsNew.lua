@@ -1,0 +1,52 @@
+--[[
+  Coinwright - What's in this version
+  Shown once after each update: what's built, and what isn't yet.
+  /coinwright new shows it again.
+]]
+
+local _, ns = ...
+
+local WhatsNew = {}
+ns.WhatsNew = WhatsNew
+
+WhatsNew.version = "1.0.0"
+WhatsNew.text = table.concat({
+    "|cff2a6b1aBuilt in 1.0:|r",
+    "- Leveling route from level 1 to 60: pick-ups, objectives nearest first, hand-ins, then the best next quest hub, using every quest Questie knows.",
+    "- Three modes (Blended, Dungeons only, Solo questing) and your Speed / Gold / Gear sliders, equal by default.",
+    "- Dungeons inside the route: collect the quests, get ready, a ready-made LFG line, go in, clear it.",
+    "- Errands on the way: repair, food and water, set your hearth, learn flight paths, class training, selling, mail.",
+    "- Profile page per character: spec (read from your talents), end-game spec, danger, stat weights.",
+    "- Armory: upgrade % for your spec on every tooltip, Auction House upgrade pop-ups after each scan, who can craft it.",
+    "- Reward advice on every quest with a choice; auto accept and hand-in (off until you switch it on).",
+    "- A pop-up suggests dropping quests that aren't worth it any more. It always asks first.",
+    "",
+    "|cff8a2a1aNot built yet (tell me which matters most):|r",
+    "- Talent picks level by level (Mentor shows the build, you pick).",
+    "- Boss order and loot notes inside dungeons.",
+    "- Gathering detours along the path (gathering steps come after the current trip).",
+    "- Marks in the quest log and on the world map.",
+    "- \"Craftable\" only knows professions your characters have opened.",
+    "",
+    "|cff8a6a3aGood to know:|r Install Questie from CurseForge for the route. Time estimates start rough and learn from how long your quests really take.",
+}, "\n")
+
+function WhatsNew.Show()
+    ns.Popup.Show({
+        title = "What's in Coinwright " .. WhatsNew.version,
+        text = WhatsNew.text,
+        accept = "Open my route", onAccept = function() ns.Journal.Open("route") end,
+        cancel = "Close",
+    })
+end
+
+ns.On("PLAYER_READY", function()
+    if not ns.db then return end
+    if ns.db.settings.seenWhatsNew ~= WhatsNew.version then
+        ns.db.settings.seenWhatsNew = WhatsNew.version
+        C_Timer.After(8, function()
+            if InCombatLockdown() then return end
+            WhatsNew.Show()
+        end)
+    end
+end)
