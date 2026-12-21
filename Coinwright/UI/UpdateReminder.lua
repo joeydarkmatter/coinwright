@@ -4,7 +4,7 @@
   itself. What it CAN see is the game changing under it, which is what
   breaks addons. So at login it checks:
     1. The game was patched since your last login (e.g. 1.60.1 -> 1.60.2):
-       the dwarf reminds you to check for a new Coinwright zip.
+       Coinwright reminds you to check for a new Coinwright zip.
     2. The game says Coinwright was made for an older game version.
     3. This copy of Coinwright is over a month old: a gentle monthly nudge.
     4. Coinwright itself was updated: he says so, so you know it worked.

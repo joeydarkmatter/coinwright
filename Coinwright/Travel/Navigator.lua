@@ -118,7 +118,7 @@ local function Create()
     f.stepText:SetSpacing(2)
     f.stepBg:SetPoint("TOPLEFT", f.stepText, "TOPLEFT", -6, 5)
     f.stepBg:SetPoint("BOTTOMRIGHT", f.stepText, "BOTTOMRIGHT", 6, -32)
-    -- the dwarf beside the step, talking whenever he speaks
+    -- the speaking badge beside the step
     f.portrait = ns.Portrait.Create(f, 52)
     f.portrait:SetPoint("TOPRIGHT", f.stepBg, "TOPLEFT", -4, 0)
     f.portrait.wanted = false -- shown with the step box only

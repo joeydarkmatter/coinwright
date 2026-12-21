@@ -56,6 +56,9 @@ end
 
 -- The button frame that shows a slot (for the glow), if the game has one.
 function Bars.ButtonFor(slot)
+    -- Coinwright's own bars, when they've taken over
+    local AB = ns.ActionBars
+    if AB and AB.built then return AB.ButtonFor(slot) end
     local main = Bars.MainSlots()
     for i, s in ipairs(main) do if s == slot then return _G["ActionButton" .. i], "main bar", i end end
     if slot >= 61 and slot <= 72 then return _G["MultiBarBottomLeftButton" .. (slot - 60)], "bottom-left bar", slot - 60 end
@@ -68,6 +71,9 @@ end
 -- "main bar, key 3" / "bottom-left bar, button 2"
 function Bars.Where(slot)
     local _, bar, n = Bars.ButtonFor(slot)
+    if (bar == "core" or bar == "job bar") and ns.ActionBars then
+        return "key " .. ns.ActionBars.ShortKey(ns.ActionBars.KeyFor(n))
+    end
     if bar == "main bar" then
         local key = ({ [10] = "0", [11] = "-", [12] = "=" })[n] or tostring(n)
         return "main bar, key " .. key
@@ -215,6 +221,9 @@ function Bars.Layout(rec)
     end
     local layout, overflow = {}, {}
     local MAIN = Bars.MainSlots()
+    if ns.ActionBars and ns.ActionBars.Keymap() == "one" then
+        return Bars.JobLayout(rec, byKind, skipped)
+    end
     local i = 1
     for _, kind in ipairs({ "core", "cooldown", "utility" }) do
         for _, want in ipairs(byKind[kind]) do
@@ -225,6 +234,76 @@ function Bars.Layout(rec)
     for _, list in ipairs({ byKind.buff, overflow }) do
         for _, want in ipairs(list) do
             if LEFT[j] then layout[LEFT[j]] = want; j = j + 1 end
+        end
+    end
+    for k, want in ipairs(Bars.Consumables()) do
+        if RIGHT[k] then layout[RIGHT[k]] = want end
+    end
+    return layout, skipped
+end
+
+-- One keymap (Data/Jobs.lua): the same job on the same key for every character.
+-- 1-4 the top four of your rotation, then opener, area, big hit, interrupt,
+-- escape, defend, bandage, eat or drink. Everything else goes to the buff
+-- bar (left), consumables to the supply bar (right).
+function Bars.JobLayout(rec, byKind, skipped)
+    rec = rec or ns.Character.GetCurrent() or {}
+    local J = ns.JobData
+    local known, byName = {}, {}
+    for _, kind in ipairs({ "core", "cooldown", "utility", "buff" }) do
+        for _, want in ipairs(byKind[kind]) do known[want.name] = want; byName[want.name] = kind end
+    end
+    local MAIN = Bars.MainSlots()
+    local layout, used = {}, {}
+    local function Take(name)
+        local w = known[name]
+        if w and not used[name] then used[name] = true return w end
+    end
+    -- 1-4: the rotation's normal order
+    local set = ns.Rotation and ns.Rotation.Set(rec)
+    local order = set and set.normal or {}
+    local n = 0
+    local opener = {}
+    for _, name in ipairs(((J.spells[rec.classFile or ""] or {}).opener) or {}) do opener[name] = true end
+    for _, name in ipairs(order) do
+        if n < 4 and not opener[name] then
+            local w = Take(name)
+            if w then n = n + 1; layout[MAIN[n]] = w end
+        end
+    end
+    -- fill any of 1-4 still empty with your other core spells, keeping
+    -- the spells a job key wants (Shield Bash belongs on R, not on 4)
+    local jobs = J.spells[rec.classFile or ""] or {}
+    local forJob = {}
+    for i = 5, 10 do for _, name in ipairs(jobs[J.ORDER[i]] or {}) do forJob[name] = true end end
+    for _, w in ipairs(byKind.core) do
+        if n < 4 and not used[w.name] and not opener[w.name] and not forJob[w.name] then used[w.name] = true; n = n + 1; layout[MAIN[n]] = w end
+    end
+    for i = 5, 10 do
+        local job = J.ORDER[i]
+        for _, name in ipairs(jobs[job] or {}) do
+            local w = Take(name)
+            if w then layout[MAIN[i]] = w break end
+        end
+    end
+    -- still room in 1-4: any core spell no job took
+    for _, w in ipairs(byKind.core) do
+        if n < 4 and not used[w.name] and not opener[w.name] then used[w.name] = true; n = n + 1; layout[MAIN[n]] = w end
+    end
+    -- T bandage, G eat or drink
+    local mana = UsesMana()
+    for _, c in ipairs(Bars.Consumables()) do
+        if c.use == "bandage" and not layout[MAIN[11]] then layout[MAIN[11]] = c end
+        if ((mana and c.use == "drink") or (not mana and c.use == "food")) and not layout[MAIN[12]] then layout[MAIN[12]] = c end
+    end
+    if not layout[MAIN[12]] then
+        for _, c in ipairs(Bars.Consumables()) do if (c.use == "food" or c.use == "drink") and not layout[MAIN[12]] then layout[MAIN[12]] = c end end
+    end
+    -- the rest: buffs first, then what's left, on the buff bar
+    local j = 1
+    for _, kind in ipairs({ "buff", "core", "cooldown", "utility" }) do
+        for _, w in ipairs(byKind[kind]) do
+            if not used[w.name] and LEFT[j] then used[w.name] = true; layout[LEFT[j]] = w; j = j + 1 end
         end
     end
     for k, want in ipairs(Bars.Consumables()) do
@@ -421,13 +500,18 @@ local function Report(changed, lost, auto, moved)
         Bars.Glow(m.slot)
     end
     if #lines > 0 then ns.Print("Where your spells are now: " .. table.concat(lines, ";  ") .. ".") end
-    ns.Print(string.format("%s your bars: core spells from key 1, then cooldowns and utility; buffs on the bottom-left bar; food, drink, potions and bandages on the bottom-right bar. Don't like it? Undo on the Mentor page, or /cw bars undo.",
-        auto and "Updated" or "Arranged"))
+    if ns.ActionBars and ns.ActionBars.Keymap() == "one" and ns.ActionBars.built then
+        ns.Print(string.format("%s your bars: your top four on 1-4, then 5 opener, Q area, E big hit, R interrupt, F escape, C defend, T bandage, G eat or drink. Buffs sit left of the bar, supplies right of it. Don't like it? /cw bars undo.",
+            auto and "Updated" or "Arranged"))
+    else
+        ns.Print(string.format("%s your bars: core spells from key 1, then cooldowns and utility; buffs on the bottom-left bar; food, drink, potions and bandages on the bottom-right bar. Don't like it? Undo on the Mentor page, or /cw bars undo.",
+            auto and "Updated" or "Arranged"))
+    end
     if lost > 0 then
         ns.Print(string.format("%d of your buttons had no free slot to move to. Undo brings them back.", lost))
     end
     local bar = _G.MultiBarBottomRight
-    if bar and bar.IsShown and not bar:IsShown() then
+    if not (ns.ActionBars and ns.ActionBars.built) and bar and bar.IsShown and not bar:IsShown() then
         ns.Print("Your bottom-right bar is switched off, so the consumables can't be seen: turn it on in Edit Mode (Esc > Edit Mode > Action Bar 3).")
     end
 end

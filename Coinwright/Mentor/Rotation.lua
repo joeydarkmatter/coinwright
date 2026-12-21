@@ -163,10 +163,26 @@ local function Badge(button)
     b:SetAllPoints(button)
     b:SetFrameLevel((button:GetFrameLevel() or 1) + 8)
     b.text = b:CreateFontString(nil, "OVERLAY")
-    ns.Theme.SetFont(b.text, "bold", 26, "THICKOUTLINE")
-    b.text:SetPoint("CENTER", b, "TOP", 0, -12)
-    b.text:SetShadowOffset(2, -2)
-    b.text:SetShadowColor(0, 0, 0, 1)
+    if button.cwSkin then
+        -- Coinwright's bars: a gem in the top-right corner
+        local size = button.cwBig and 26 or 20
+        b.gem = b:CreateTexture(nil, "ARTWORK")
+        b.gem:SetSize(size, size)
+        b.gem:SetPoint("CENTER", b, "TOPRIGHT", -3, -3)
+        b.gem:SetTexture("Interface\\Buttons\\WHITE8X8")
+        b.gemEdge = b:CreateTexture(nil, "BORDER")
+        b.gemEdge:SetSize(size + 4, size + 4)
+        b.gemEdge:SetPoint("CENTER", b.gem, "CENTER")
+        b.gemEdge:SetColorTexture(0.05, 0.07, 0.09, 1)
+        ns.Theme.SetFont(b.text, "bold", button.cwBig and 18 or 14, "")
+        b.text:SetPoint("CENTER", b.gem, "CENTER", 0, 0)
+        b.text:SetTextColor(0.04, 0.05, 0.07)
+    else
+        ns.Theme.SetFont(b.text, "bold", 26, "THICKOUTLINE")
+        b.text:SetPoint("CENTER", b, "TOP", 0, -12)
+        b.text:SetShadowOffset(2, -2)
+        b.text:SetShadowColor(0, 0, 0, 1)
+    end
     badges[button] = b
     return b
 end
@@ -193,7 +209,7 @@ function Rot.Draw()
             if button and button.IsVisible and button:IsVisible() then
                 local b = Badge(button)
                 b.text:SetText(tostring(p.tier))
-                b.text:SetTextColor(c[1], c[2], c[3])
+                if b.gem then b.gem:SetVertexColor(c[1], c[2], c[3]) else b.text:SetTextColor(c[1], c[2], c[3]) end
                 b:Show()
                 Rot.state.shown[#Rot.state.shown + 1] = { name = p.name, tier = p.tier, slot = slot }
             end
@@ -260,13 +276,14 @@ end
 
 function Rot.ShowToggle()
     if toggle or Settings().rotationNumbers == false then return end
-    local host = _G.MainActionBar or _G.MainMenuBar or _G.ActionButton1
+    local AB = ns.ActionBars
+    local host = (AB and AB.built and AB.coreFrame) or _G.MainActionBar or _G.MainMenuBar or _G.ActionButton1
     if not host then return end
     toggle = ns.Widgets.Button(UIParent, Rot.ToggleText(), 150, function()
         Rot.SetMode(Settings().rotationMode == "default" and "auto" or "default")
     end)
     toggle:SetHeight(24)
-    toggle:SetPoint("RIGHT", host, "LEFT", -12, 0)
+    toggle:SetPoint("RIGHT", host, "LEFT", -24, 0)
     toggle:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText("Rotation numbers", 0.83, 0.63, 0.09)
@@ -301,3 +318,15 @@ function Rot.Report(add)
     add("Numbered: %s", #parts > 0 and table.concat(parts, ", ") or "nothing")
     if #missing > 0 then add("Known but not on your bars: %s", table.concat(missing, ", ")) end
 end
+
+-- Coinwright's bars were built: the gems move onto them, the switch beside the core cluster.
+ns.On("BARS_BUILT", function()
+    ns.Try("rotation", function()
+        Rot.Update()
+        local AB = ns.ActionBars
+        if toggle and AB and AB.coreFrame then
+            toggle:ClearAllPoints()
+            toggle:SetPoint("RIGHT", AB.coreFrame, "LEFT", -24, 0)
+        end
+    end)
+end)

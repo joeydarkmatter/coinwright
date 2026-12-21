@@ -1,13 +1,14 @@
-"""Records Coinwright's dwarf voice lines.
+"""Records Coinwright's voice lines.
 
-Coinwright's voice is an original synthetic voice: the open Piper
-"northern_english_male" model (CC BY-SA 4.0, trained on the openly
-licensed OpenSLR 83 recordings), spoken with Scottish pronunciation and
-Scots wording, then aged and roughened with SoX so he sounds like an old
-dwarf. No real actor or game voice is cloned. (Joey picked this as "G".)
+Coinwright's voice is "voice E", picked by Joey on 2026-12-21: the open
+Piper "en_US-kristin-medium" model (public domain), a touch quicker
+(length_scale 0.88), with a little presence EQ, a compressor and loudness
+levelling in ffmpeg, so she sounds like a sharp raid leader on voice chat.
+No real person or game voice is cloned. It replaces the old dwarf voice
+everywhere, in plain American English.
 
-Needs:  pip install piper-tts   and   sox (with Ogg Vorbis support)
-Model:  https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_GB/northern_english_male/medium
+Needs:  pip install piper-tts   and   ffmpeg (with libvorbis)
+Model:  https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/kristin/medium
         (the .onnx and .onnx.json files), so that MODEL below points at the .onnx file.
 
 Run:    python3 tools/make_voice.py          (records only new or changed lines)
@@ -16,180 +17,180 @@ Writes: Coinwright/Sounds/*.ogg and Coinwright/Data/VoiceLines.lua
 """
 import io
 import os
-import sys
 import re
 import subprocess
+import sys
 import tempfile
 import wave
 
-MODEL = os.environ.get("COINWRIGHT_VOICE_MODEL", "/tmp/voices/en_GB-northern_english_male-medium.onnx")
-SPEAKER = None         # single-speaker model
-ACCENT = "en-gb-scotland"
-LENGTH = 1.15          # a touch slower, like an old dwarf
+MODEL = os.environ.get("COINWRIGHT_VOICE_MODEL", "/tmp/voices/en_US-kristin-medium.onnx")
+LENGTH = 0.88
+FILTER = "equalizer=f=3000:t=q:w=1:g=3,acompressor=threshold=0.15:ratio=3:attack=5:release=80,loudnorm=I=-16:TP=-1.5"
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "Coinwright")
 SOUNDS = os.path.join(ROOT, "Sounds")
 LUA = os.path.join(ROOT, "Data", "VoiceLines.lua")
 
-# Older and gruffer: a little deeper (-2 semitones), chesty, gravelly,
-# a slight old-man waver, and a small stone hall.
-SOX_EFFECTS = [
-    "gain", "-6",
-    "pitch", "-200",
-    "bass", "+4", "150",
-    "treble", "-3",
-    "overdrive", "5", "12",
-    "tremolo", "5.5", "5",
-    "reverb", "8", "50", "20",
-    "norm", "-1",
-]
-
-# Spoken-only Scots: the on-screen text stays easy to read, but he says
-# these words the Scottish way.
-SCOTS = {
-    "well": "weel", "friend": "freend", "gold": "gowd", "and": "an'",
-    "out": "oot", "about": "aboot", "down": "doon", "do": "dae",
-    "know": "ken", "now": "noo", "house": "hoose", "yours": "yers", "no": "nae", "not": "no'",
-}
-OCH = "[[ ˈɔx ]]"
-
-
-def spoken(text):
-    def swap(m):
-        word = m.group(0)
-        new = SCOTS.get(word.lower())
-        if not new:
-            return word
-        return new[0].upper() + new[1:] if word[0].isupper() else new
-    text = re.sub(r"\b[A-Za-z]+\b(?!')", swap, text)
-    return re.sub(r"\bOch\b", OCH, text)
-
-
 # Every line Coinwright can say. key -> list of lines.
 LINES = {
+    # --- around town and the auction house
     "greeting": [
-        "Welcome back! Let's see how much gold we can squeeze outta this lot.",
-        "Ah, there ye are! Me ledger's been waitin'.",
-        "Well met, friend! Coinwright, at yer service.",
+        "Welcome back. Let's level up and make some gold.",
+        "Good to see you. Your plan is ready when you are.",
+        "Coinwright here. Let's get to work.",
     ],
     "farewell": [
-        "Off ye go then. Mind yer purse!",
-        "Farewell, lad. I'll keep the ledger warm.",
-        "Back tae work wi' ye. There's gold out there!",
+        "Good session. See you next time.",
+        "Logging off? Nice work today.",
+        "Take a break. Your plan will be waiting.",
     ],
     "sell": [
-        "Och, aye, that's the stuff! List it, lad, and watch the gold roll in!",
-        "By my beard, a fine one! Straight tae the auction house wi' it!",
-        "Now that's worth sellin'! Off tae the auctioneer wi' ye!",
+        "That one sells well. List it on the Auction House.",
+        "Good find. Put it on the Auction House.",
+        "That's worth selling. Off to the auctioneer.",
     ],
     "list": [
-        "Fire up the forge! Craft it and list it, there's good gold in it!",
-        "Hammer and anvil, lad! This one's worth makin' and sellin'!",
+        "Craft it and list it. There's good gold in this one.",
+        "This one's worth making and selling.",
     ],
     "hold": [
-        "Hold yer horses. Keep it a wee while and we'll see what the market says.",
-        "Not yet, lad. Tuck it in yer pack and scan again later.",
+        "Hold on to it for now. We'll check the market again later.",
+        "Not yet. Keep it and scan again later.",
     ],
     "keep": [
-        "Keep that! Ye'll be needin' it tae sharpen yer skills.",
-        "Don't ye dare sell that. It's for yer trainin'!",
+        "Keep that. You need it to level your profession.",
+        "Don't sell that one. It's for your training.",
     ],
     "craft": [
-        "Don't sell it raw, ye daft beggar! Make somethin' worth more wi' it.",
-        "Raw? Bah! Put it tae the forge and earn twice the coin.",
+        "Don't sell it raw. Craft it into something worth more.",
+        "Raw sells cheap. Craft it first and earn twice as much.",
     ],
     "disenchant": [
-        "Smash it doon tae dust! It's worth more in pieces.",
-        "Give it tae yer enchanter, lad. The dust fetches more than the thing itself.",
+        "Disenchant it. The dust is worth more.",
+        "Send it to your enchanter. It's worth more as materials.",
     ],
     "vendor": [
-        "Bah! The auction house won't pay for that. Sell it tae the merchant and be done.",
-        "Not worth the walk, lad. Flog it tae the nearest vendor.",
+        "The Auction House won't pay for that. Sell it to a vendor.",
+        "Not worth the walk. Sell it to the nearest vendor.",
     ],
-    "thin": ["Barely a copper in it. Not worth the bother, if ye ask me."],
-    "skip": ["That one's a loser, lad. Leave it be."],
-    "unknown": ["I cannae price that yet. Go scan the auction house!"],
-    "scanStart": ["Right, let me count every auction on the board. Gimme a moment."],
-    "scanDone": ["Done countin'! Every coin on that board is in me ledger now."],
-    "scanCooldown": ["Patience, lad! They only let us count the whole board every fifteen minutes."],
-    "notWorth": ["Bah, the auction house is payin' peanuts today. Sell it tae a vendor."],
-    "caution": ["Hold on there! That's no' what I'd do wi' it. Are ye sure?"],
-    "priceSet": ["There. I've set a fair price, just under the cheapest. Press post when ye're ready."],
-    "marketReady": ["Ye've got goods fit tae list, lad! Look for the stars."],
-    "marketNone": ["Nothin' worth listin' right now. Keep, craft or vendor as I've marked."],
-    "ahOpen": ["Ah, the auction house! Press the scan button and I'll count the board for ye."],
-    "merchant": ["A merchant, eh? I'll jot doon his prices while ye browse."],
-    "professionOpen": ["Let's see what this trade of yours is worth."],
-    "recipeLearned": ["A new recipe! I'll write it in the ledger."],
-    "levelUp": ["Ye've grown stronger, lad! Let's see if there's new trainin' for ye."],
-    "trainReady": ["Ye're ready for a new rank! Off tae yer trainer wi' ye."],
-    "auctionSold": ["Ha! Somethin' sold! More gold for the coffers!"],
-    "auctionExpired": ["Bah, an auction came back unsold. I've made a note of it."],
-    "roster": ["Here's all yer kin, and every coin they carry."],
-    "settings": ["Fiddlin' wi' the rules, eh? Mind ye don't get greedy."],
-    "notWritten": ["That chapter's no' written yet. Soon, lad, soon."],
+    "thin": ["Barely a copper in it. Not worth the time."],
+    "skip": ["Skip that one. It won't sell."],
+    "unknown": ["I can't price that yet. Scan the Auction House first."],
+    "scanStart": ["Scanning the Auction House. Give me a moment."],
+    "scanDone": ["Scan done. Every price is up to date."],
+    "scanCooldown": ["Hang on. The full scan only works every fifteen minutes."],
+    "notWorth": ["The Auction House is paying too little today. Sell it to a vendor."],
+    "caution": ["Wait. That's not what I'd do with it. Are you sure?"],
+    "priceSet": ["Price set, just under the cheapest. Post it when you're ready."],
+    "marketReady": ["You've got items worth listing. Look for the stars."],
+    "marketNone": ["Nothing worth listing right now. Keep, craft or vendor as marked."],
+    "ahOpen": ["Auction House. Press scan and I'll check every price."],
+    "merchant": ["A vendor. I'll note the prices while you shop."],
+    "professionOpen": ["Let's see what your profession can make."],
+    "recipeLearned": ["New recipe learned. I've added it to the plan."],
+    "levelUp": ["Level up. Nice work. Let's check your trainer."],
+    "trainReady": ["You're ready for the next rank. Head to your trainer."],
+    "auctionSold": ["Something sold. More gold in the bank."],
+    "auctionExpired": ["An auction came back unsold. I've made a note."],
+    "roster": ["Here are all your characters and their gold."],
+    "settings": ["Settings. Change anything you like."],
+    "notWritten": ["That part isn't built yet. Coming soon."],
     "goals": [
-        "Every dwarf needs somethin' tae save for. What's yours, lad?",
-        "Right, let's count what ye've got and what ye still need.",
+        "Everyone needs something to save for. What's yours?",
+        "Let's see what you have and what you still need.",
     ],
-    "goalAdded": ["A fine goal! I'll write it in the ledger and keep ye honest."],
-    "goalHalf": ["Halfway there, lad! Keep that purse fillin'!"],
+    "goalAdded": ["Goal added. I'll keep track of it."],
+    "goalHalf": ["Halfway there. Keep it up."],
     "goalReached": [
-        "Ye've done it! Ye've got the gold! Off tae spend it, ye've earned it!",
-        "Ha ha! The coin's all there! Go on, treat yerself!",
+        "You did it. The gold is all there. Go spend it.",
+        "Goal reached. Treat yourself.",
     ],
-    "goalDone": ["Another goal in the bag! Och, I'm proud of ye, lad."],
+    "goalDone": ["Another goal done. Great work."],
+    # --- travel and the guide
     "travels": [
-        "Where are we off tae, then? I know every road in Azeroth.",
-        "Pick a place, lad, and I'll point the way.",
+        "Where to? I know the way.",
+        "Pick a place and I'll point the way.",
     ],
     "travelStart": [
-        "Follow the arrow, lad! I'll tell ye when we're there.",
-        "Right, this way! Mind yer feet.",
+        "Follow the arrow. I'll tell you when we're there.",
+        "This way. Follow the arrow.",
     ],
-    "travelRoute": ["A wee tour of yer trainers! I'll take ye tae the nearest first."],
+    "travelRoute": ["A tour of your trainers. Nearest one first."],
     "travelArrived": [
-        "Here we are! That wasnae so hard, was it?",
-        "We've arrived! Have a look around, lad.",
+        "We're here.",
+        "You've arrived. Have a look around.",
     ],
-    "travelFar": ["That's across the sea, lad. Find yerself a boat or a zeppelin."],
-    "travelStop": ["Fair enough. I'll put the map away."],
+    "travelFar": ["That's across the sea. Take a boat or a zeppelin."],
+    "travelStop": ["Okay. Arrow off."],
     "guideStart": [
-        "Right, I've a plan for ye! Just follow the arrow and do as I say.",
-        "Leave the thinkin' tae me, lad. Off we go!",
+        "Your plan is ready. Follow the arrow.",
+        "Let's go. Follow the arrow.",
     ],
     "guideStepDone": [
-        "That's that done! On tae the next.",
-        "Well done, lad! Here's what's next.",
+        "Done. On to the next one.",
+        "Nice. Here's what's next.",
     ],
-    "guideNothing": ["Nothin' left tae do for now. Go and have an ale, ye've earned it!"],
-    "guideAsk": ["Ye're short a few materials, lad. Shall we buy them, or go and fetch them ourselves?"],
-    "guideBuy": ["Buyin' it is! Quick and easy. Tae the auction house!"],
-    "guideFarm": ["Farmin' it is! Free materials and a bit o' fresh air. Follow me!"],
+    "guideNothing": ["Nothing left to do for now. Take a break, you earned it."],
+    "guideAsk": ["You're short on materials. Buy them, or farm them yourself?"],
+    "guideBuy": ["Buying it is. Quick and easy. To the Auction House."],
+    "guideFarm": ["Farming it is. Free materials. Follow me."],
     "craftPoint": [
-        "There's a point! Keep hammerin', lad.",
-        "Another point in the bag! Ye're gettin' good at this.",
+        "Skill point. Keep going.",
+        "Another point. You're getting good at this.",
     ],
-    "craftNoPoint": ["Nae point that time. Don't fret, I'll sort out a better recipe."],
-    "legNext": ["Right, next bit o' the road. Follow the arrow."],
-    "legFly": ["Tae the flight master! Me old legs thank ye."],
-    "legBoat": ["We're takin' the boat. Hold on tae yer beard!"],
-    "legHearth": ["Use yer hearthstone, lad. Quickest way home."],
-    "learnProf": ["Ye'll need tae learn the trade first. It's cheap, I promise."],
-    "updateRemind": ["The game's been patched, lad! Best check for a new Coinwright before somethin' creaks."],
+    "craftNoPoint": ["No point that time. I'll find a better recipe."],
+    "legNext": ["Next leg. Follow the arrow."],
+    "legFly": ["To the flight master."],
+    "legBoat": ["We're taking the boat."],
+    "legHearth": ["Use your hearthstone. It's the quickest way back."],
+    "learnProf": ["You need to learn the profession first. It's cheap."],
+    "updateRemind": ["The game was patched. Check for a new Coinwright."],
     "scanRemind": [
-        "There's an auction house here, lad! Let's count the board before we do anythin' daft.",
-        "Me prices are gettin' stale. Pop intae the auction house and press scan, would ye?",
+        "There's an Auction House here. Let's scan before we do anything else.",
+        "My prices are getting old. Pop into the Auction House and press scan.",
     ],
+    # --- the action bars: procs (spoken again every few seconds until used)
+    "procOverpower": ["Overpower is up! Hit it now!", "Overpower! Go, go, go!"],
+    "procRevenge": ["Revenge is up! Hit it!"],
+    "procRiposte": ["Riposte! Hit it now!"],
+    "procMongoose": ["Mongoose Bite! Bite now!"],
+    "procCounterattack": ["Counterattack is up! Hit it!"],
+    "procShadowTrance": ["Shadow Trance! Instant Shadow Bolt!"],
+    "procGeneric": ["It's lit up! Use it now!"],
+    "comboFive": ["Five points! Finish him!", "Five points! Use your finisher!"],
+    # --- before the pull (spoken when you target an enemy, again each minute until fixed)
+    "buffBattleShout": ["Hold up. Battle Shout is down. Shout before you pull!"],
+    "buffFortitude": ["Hold up. Fortitude is missing. Buff up before you pull!"],
+    "buffInnerFire": ["Hold up. Inner Fire is down. Cast it before you pull!"],
+    "buffIntellect": ["Hold up. Arcane Intellect is missing. Buff up first!"],
+    "buffArmor": ["Hold up. Your armor spell is down. Cast it before you pull!"],
+    "buffDemonSkin": ["Hold up. Demon armor is down. Cast it before you pull!"],
+    "buffMark": ["Hold up. Mark of the Wild is missing. Buff up first!"],
+    "buffThorns": ["Hold up. Thorns is down. Cast it before you pull!"],
+    "buffShield": ["Hold up. Lightning Shield is down. Cast it first!"],
+    "buffWeapon": ["Hold up. Your weapon buff is missing. Put it on before you pull!"],
+    "buffBlessing": ["Hold up. No blessing. Bless yourself before you pull!"],
+    "buffAspect": ["Hold up. No aspect. Turn one on before you pull!"],
+    "buffPoison": ["Hold up. Your weapons have no poison. Apply it first!"],
+    "buffMissing": ["Hold up. You're missing a buff. Check the ribbon before you pull!"],
+    "lowBandages": ["Bandages are running low. Make or buy more soon."],
+    "lowWater": ["Water is running low. Restock at the next vendor."],
+    "lowAmmo": ["Ammo is running low. Restock before you run dry."],
+    "lowShards": ["Soul shards are low. Drain Soul something soon."],
+    # --- after the kill (spoken again every ten seconds until you sit down)
+    "afterDrink": ["Nice kill! Drink up, we move in twenty.", "Good pull. Drink up, then we go."],
+    "afterEat": ["Nice kill! Eat up, then go!", "Good pull. Eat something, then we move."],
+    "afterBandage": ["Nice kill! Bandage up, then go!"],
+    "afterRest": ["Nice kill! Take a breather, then go."],
+    "readyPull": ["You're topped off. Ready to pull."],
+    # --- the action bars themselves
+    "barsOn": ["New action bars are on. Same keys on every character."],
 }
 
 
 def synth(voice, cfg, text, path):
-    buf = io.BytesIO()
-    with wave.open(buf, "wb") as w:
+    with wave.open(path, "wb") as w:
         voice.synthesize_wav(text, w, syn_config=cfg)
-    with open(path, "wb") as f:
-        f.write(buf.getvalue())
 
 
 def main():
@@ -197,14 +198,15 @@ def main():
     from piper.config import SynthesisConfig
 
     voice = PiperVoice.load(MODEL)
-    voice.config.espeak_voice = ACCENT
-    cfg = SynthesisConfig(speaker_id=SPEAKER, length_scale=LENGTH)
+    cfg = SynthesisConfig(length_scale=LENGTH)
     os.makedirs(SOUNDS, exist_ok=True)
     # Keep recordings whose words haven't changed, so approved clips stay as they are.
     previous = {}
     if os.path.exists(LUA) and "--all" not in sys.argv:
-        for text, name in re.findall(r'\{ "((?:[^"\\]|\\.)*)", "([^"]+)" \}', open(LUA).read()):
-            previous[name] = text.replace('\\"', '"').replace("\\\\", "\\")
+        src = open(LUA).read()
+        if "kristin" in src:  # only reuse clips already in voice E
+            for text, name in re.findall(r'\{ "((?:[^"\\]|\\.)*)", "([^"]+)" \}', src):
+                previous[name] = text.replace('\\"', '"').replace("\\\\", "\\")
     wanted = {"%s_%d.ogg" % (k, i) for k, v in LINES.items() for i in range(1, len(v) + 1)}
     for old in os.listdir(SOUNDS):
         if old.endswith(".ogg") and old not in wanted:
@@ -214,7 +216,7 @@ def main():
     lua = [
         "--[[ Coinwright - voice lines (generated by tools/make_voice.py; do not edit by hand)",
         "  Each line: { text, sound file }. The sound is Coinwright's own synthetic",
-        "  dwarf voice (Piper northern_english_male model, CC BY-SA 4.0), aged with SoX. ]]",
+        "  voice E (Piper en_US-kristin-medium model, public domain), levelled with ffmpeg. ]]",
         "",
         "local _, ns = ...",
         "",
@@ -228,8 +230,9 @@ def main():
                 raw = os.path.join(tmp, name + ".wav")
                 out = os.path.join(SOUNDS, name + ".ogg")
                 if previous.get(name) != text or not os.path.exists(out):
-                    synth(voice, cfg, spoken(text), raw)
-                    subprocess.run(["sox", raw, "-r", "22050", "-c", "1", "-C", "5", out] + SOX_EFFECTS, check=True)
+                    synth(voice, cfg, text, raw)
+                    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", raw, "-af", FILTER,
+                                    "-ar", "44100", "-ac", "1", "-c:a", "libvorbis", "-q:a", "4", out], check=True)
                     recorded += 1
                 escaped = text.replace("\\", "\\\\").replace('"', '\\"')
                 lua.append('        { "%s", "%s" },' % (escaped, name))

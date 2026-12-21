@@ -202,7 +202,7 @@ function page:Refresh(content, width)
     Place(self.planIntro, y)
     self.planIntro:SetText(#plan == 0
         and "Nothing to do right now: your skills are trained, your bags are sorted. Check back after you level up."
-        or string.format("Press Start and just follow the arrow: I'll tell ye what to do at each stop and move on by myself when it's done. I learn as you play%s.",
+        or string.format("Press Start and just follow the arrow: I'll tell you what to do at each stop and move on by myself when it's done. I learn as you play%s.",
             patches > 0 and string.format(" (I know %d gathering patches in %d zone%s from your trips so far)", patches, zones, zones == 1 and "" or "s") or ""))
     y = y - self.planIntro:GetStringHeight() - 8
     for _, fs in ipairs(self.stepTexts) do fs:Hide() end
@@ -318,7 +318,7 @@ function page:Refresh(content, width)
         self.farmEmpty:Hide()
     else
         Place(self.farmEmpty, y)
-        self.farmEmpty:SetText("Learn a gathering skill (Herbalism, Mining, Skinning or Fishing) and I'll show ye where tae go.")
+        self.farmEmpty:SetText("Learn a gathering skill (Herbalism, Mining, Skinning or Fishing) and I'll show you where to go.")
         self.farmEmpty:Show()
         y = y - self.farmEmpty:GetStringHeight() - 10
     end

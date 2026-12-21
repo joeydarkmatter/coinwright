@@ -224,7 +224,7 @@ function page:Refresh(content, width)
             if #lines == 0 then
                 lines[1] = ns.Prices.GetScanInfo()
                     and "•  Nothing in your bags or recipes passes the selling rules right now. Gather or farm materials, or check the Market page after your next scan."
-                    or "•  Scan the Auction House and open your profession windows, and I'll find ye the quickest gold."
+                    or "•  Scan the Auction House and open your profession windows, and I'll find you the quickest gold."
             end
             Place(self.road, y, 14)
             self.road:SetText(table.concat(lines, "\n"))

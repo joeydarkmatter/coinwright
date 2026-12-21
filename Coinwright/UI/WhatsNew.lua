@@ -9,8 +9,37 @@ local _, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
-WhatsNew.version = "1.7.4"
+WhatsNew.version = "1.8.0"
 WhatsNew.text = table.concat({
+    "|cff2a6b1aNew in 1.8.0: Coinwright's action bars|r",
+    "- Coinwright's bars replace the game's. Four big buttons sit under your character (keys 1-4, with the priority gems), the job bar sits at the bottom, buffs to its left and supplies to its right. Everything is in your class colour.",
+    "- Your rage, energy or mana shows as a bar above the four big buttons. Rogues and druids also get five combo point pips.",
+    "- When the game lights up a spell (Overpower, Revenge, Riposte...), its button gets a pulsing ring, a big card names it and its key, and the voice calls it every 3 seconds while it stays lit, 4 times at most.",
+    "- The same keys on every character, if you want them: 1-4 your top four, 5 opener, Q area, E big hit, R interrupt, F escape, C defend, T bandage, G eat or drink. You're asked once. This takes Q, E, C and the others from what they do now. \"Keep my keys\" leaves your keys as they are.",
+    "- Quiet bars: out of combat the bars fade. Mouse over them or start a fight and they come back.",
+    "- Before you pull: a \"BEFORE YOU PULL\" ribbon shows missing buffs (Battle Shout, Fortitude, Arcane Intellect...) and low supplies (bandages, water, ammo, soul shards). The voice says it when you target an enemy, and again once a minute until it's fixed.",
+    "- After the kill: low mana or health, and the voice says drink, eat or bandage every 10 seconds until you sit down. Topped up, it says you're ready.",
+    "- Coinwright never presses a button for you, and the bars never change in a fight.",
+    "- Switch any of it on Settings, or /cw bars keys one|own, /cw bars quiet on|off, /cw bars cues on|off, /cw bars takeover on|off (then /reload).",
+    "",
+    "|cff2a6b1aNew in 1.8.0: a new voice|r",
+    "- The dwarf is gone. Every line is re-recorded in plain American English by voice E, the one you picked. A class-colour speaking badge replaces the dwarf portrait.",
+    "",
+    "|cffb03020Please test in game (not tested in the game yet)|r",
+    "- That the game's bars are gone with no error, also after opening Edit Mode.",
+    "- Battle Stance, Defensive Stance, Cat Form, Stealth: the right spells show on the new bars.",
+    "- Keys: with the same keys on, Q, E, R, F, C, T and G press the new buttons. With your own keys, your old keys still work.",
+    "- Procs: whether the ring and the voice come when Overpower or Revenge lights up.",
+    "- The rage, energy or mana bar fills in a fight, and combo pips show for a rogue.",
+    "- The ribbon and the after-kill call show and stop at the right time.",
+    "- The voice plays for every line, at a good volume.",
+    "- Then press Send feedback: the report has a new \"Action bars\" section.",
+    "",
+    "|cffb03020Not in 1.8.0 yet|r",
+    "- Priority gems only for warriors, priests and mages (as in 1.7.0). The other classes come next.",
+    "- The floating step box, pace, supply belt and camp cues from the route mockup are the next build.",
+    "- No swing timer: the game's built-in one stays.",
+    "",
     "|cff2a6b1aFixed in 1.7.4 (from your reports)|r",
     "- The gathering loop says where its stops come from, for example \"(spots: GatherMate2 + yours)\". Before, it said \"learned\" even when most stops were GatherMate2's.",
     "- Every Mining or Herbalism step has a Find Minerals or Find Herbs button while tracking is off. Click it once and it goes away.",

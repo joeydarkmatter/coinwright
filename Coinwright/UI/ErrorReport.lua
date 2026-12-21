@@ -206,6 +206,9 @@ function Report.FeedbackText()
 
     Section("Rotation numbers")
     Try("rotation", function() ns.Rotation.Report(Add) end)
+    Section("Action bars")
+    Try("action bars", function() ns.ActionBars.Report(Add) end)
+    Try("cues", function() ns.Cues.Report(Add) end)
 
     Section("Live positions (from the game)")
     Try("live", function() ns.Live.FullReport(Add) end)

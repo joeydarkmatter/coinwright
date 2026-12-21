@@ -1201,7 +1201,8 @@ do
     local onStance = 0
     for slot = 73, 84 do if HasAction(slot) then onStance = onStance + 1 end end
     assert(onStance >= 2, "spells land on the stance bar you see: " .. onStance)
-    assert(NS.Bars.Where(75) == "main bar, key 3", "where text")
+    assert(NS.ActionBars.built, "Coinwright's bars were built at login")
+    assert(NS.Bars.Where(75) == "key 3", "where text on Coinwright's bars: " .. tostring(NS.Bars.Where(75)))
     -- Forever answered GetActionInfo with "spell" and no id: still recognised
     local realGAI = GetActionInfo
     GetActionInfo = function(slot) local a = ACTIONS[slot]; if a then return a[1], (a[1] ~= "spell") and a[2] or nil end end
@@ -2250,4 +2251,118 @@ do
     _G.GatherMate2 = nil
     GMod.Reset()
     print("1.7.3 CHECK PASSED")
+end
+
+-- 1.8.0: Coinwright's action bars, cues and voice E
+do
+    local AB, Cues, Bars = NS.ActionBars, NS.Cues, NS.Bars
+    GetBonusBarOffset = function() return 0 end
+    assert(AB.built and AB.root and AB.header, "bars built at login")
+    assert(AB.ButtonFor(1) == AB.core[1] and AB.ButtonFor(4) == AB.core[4], "keys 1-4 are the core cluster")
+    assert(AB.ButtonFor(5) == AB.job[5] and AB.ButtonFor(12) == AB.job[12], "keys 5-12 are the job bar")
+    assert(AB.ButtonFor(61) == AB.left[1] and AB.ButtonFor(49) == AB.right[1] and AB.ButtonFor(25) == AB.side[1], "side bars")
+    assert(AB.core[1].cwSkin and AB.core[1].cwRing and AB.core[1].cwKey, "buttons are skinned")
+    MainMenuBar, MultiBarBottomLeft = NewWidget(), NewWidget()
+    AB.HideBlizzard()
+    assert(#AB.hidden == 2, "the game's bars are moved out of sight: " .. #AB.hidden)
+    -- voice E replaces the dwarf voice, also for old settings
+    CoinwrightDB.settings.voiceMode = "dwarf"
+    assert(NS.Dwarf.VoiceMode() == "coinwright", "old dwarf setting plays voice E")
+    CoinwrightDB.settings.voiceMode = nil
+    assert(NS.VoiceLines.barsOn and NS.VoiceLines.procOverpower and NS.VoiceLines.afterDrink, "new voice lines")
+    -- keymap: asked once, then the same keys on every character
+    AB.Settings().keymap = nil; AB.asked = false
+    local binds = {}
+    SetOverrideBindingClick = function(owner, prio, key, name) binds[key] = name end
+    ClearOverrideBindings = function() binds = {} end
+    AB.AskKeymap()
+    assert(NS.Popup.frame:IsShown(), "keymap question")
+    NS.Popup.frame.accept._scripts.OnClick()
+    assert(AB.Keymap() == "one" and AB.KeyFor(6) == "Q" and AB.KeyFor(12) == "G", "one keymap")
+    assert(binds.Q == AB.job[6]:GetName() or binds.Q == nil, "Q goes to job button 6")
+    -- the job layout for a warrior: Charge is the opener, not a top-four spell
+    local layout = Bars.Layout()
+    local main = Bars.MainSlots()
+    local where = {}
+    for slot, a in pairs(layout) do if a.name then where[a.name] = slot end end
+    assert(where["Charge"] == main[5], "Charge on key 5 (opener): " .. tostring(where["Charge"]))
+    assert(where["Heroic Strike"] and where["Heroic Strike"] <= main[4], "Heroic Strike in the core four")
+    assert(where["Shield Bash"] == nil, "Shield Bash skipped with a two-hander")
+    assert(where["Retaliation"] == main[10], "Retaliation on C (defend): " .. tostring(where["Retaliation"]))
+    assert(where["Battle Shout"] and where["Battle Shout"] >= 61 and where["Battle Shout"] <= 72, "Battle Shout on the buff bar")
+    AB.Refresh()
+    assert(AB.labels[6]:GetText() == NS.JobData.LABELS.aoe, "job names over the bar")
+    -- the proc ring and the call
+    local realSpell, realAB = C_Spell, C_ActionBar
+    C_Spell = { GetSpellName = function(id) return id == 7384 and "Overpower" or nil end }
+    C_ActionBar = { FindSpellActionButtons = function(id) return id == 7384 and { 7 } or {} end }
+    local before = #clipsPlayed
+    ev(frames[1], "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 7384)
+    assert(AB.job[7]:IsShown() ~= false and AB.job[7].cwRing:IsShown(), "proc ring on key 7")
+    assert(Cues.card:IsShown() and Cues.card.text:GetText():find("OVERPOWER"), "call card: " .. tostring(Cues.card.text:GetText()))
+    assert(#clipsPlayed > before and tostring(clipsPlayed[#clipsPlayed]):find("procOverpower"), "voice E calls it")
+    assert(#clipsPlayed - before == 4, "called again while lit, 4 times at most: " .. (#clipsPlayed - before))
+    ev(frames[1], "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", 7384)
+    assert(not AB.job[7].cwRing:IsShown() and not AB.Lit()[7384], "ring goes out")
+    -- a lit spell that isn't on your bars stays quiet
+    before = #clipsPlayed
+    C_Spell = { GetSpellName = function() return "Some Proc" end }
+    ev(frames[1], "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 999)
+    assert(#clipsPlayed == before, "no call for a spell you don't have on your bars")
+    C_Spell, C_ActionBar = realSpell, realAB
+    -- five points, for rogues
+    local realClass = UnitClass
+    UnitClass = function() return "Rogue", "ROGUE" end
+    AB.combo = 5
+    before = #clipsPlayed
+    Cues.Combo()
+    assert(Cues.state.combo == 3 and tostring(clipsPlayed[#clipsPlayed]):find("comboFive"), "five points, called 3 times at most")
+    AB.combo = 2; Cues.Combo()
+    UnitClass = realClass
+    -- before you pull: Battle Shout is missing
+    local auras = {}
+    C_UnitAuras = { GetAuraDataBySpellName = function(u, n) return auras[n] end }
+    local m = Cues.UpdateRibbon()
+    local found = false
+    for _, x in ipairs(m) do if x.label == "Battle Shout" then found = true end end
+    assert(found and Cues.ribbon:IsShown(), "ribbon shows a missing Battle Shout")
+    before = #clipsPlayed
+    UnitCanAttack = function() return true end; UnitIsDead = function() return false end
+    Cues.Stop("pull")
+    ev(frames[1], "PLAYER_TARGET_CHANGED")
+    assert(tostring(clipsPlayed[#clipsPlayed]):find("buffBattleShout"), "said when you target an enemy")
+    auras["Battle Shout"] = { name = "Battle Shout" }
+    m = Cues.UpdateRibbon()
+    for _, x in ipairs(m) do assert(x.label ~= "Battle Shout", "shout up: gone from the ribbon") end
+    -- after the kill: low health, then ready
+    local hp = 30
+    UnitHealth = function() return hp end; UnitHealthMax = function() return 100 end
+    UnitPowerType = function() return 1 end
+    local key = Cues.AfterKey()
+    assert(key == "afterEat" or key == "afterRest" or key == "afterBandage", "low health after the kill: " .. tostring(key))
+    ev(frames[1], "PLAYER_REGEN_ENABLED")
+    assert(Cues.waitingReady, "waiting to be topped up")
+    hp = 95
+    before = #clipsPlayed
+    ev(frames[1], "UNIT_HEALTH", "player")
+    assert(not Cues.waitingReady and tostring(clipsPlayed[#clipsPlayed]):find("readyPull"), "ready once topped up")
+    -- hidden numbers: no guessing
+    local realSecret = issecretvalue
+    issecretvalue = function(v) return v == SECRET end
+    UnitHealth = function() return SECRET end
+    assert(Cues.AfterKey() == nil, "secret health: no after-kill call")
+    issecretvalue = realSecret
+    UnitHealth, UnitHealthMax, C_UnitAuras = nil, nil, nil
+    -- commands and the report
+    SlashCmdList.COINWRIGHT("bars quiet off")
+    assert(AB.Settings().quiet == false, "quiet off")
+    SlashCmdList.COINWRIGHT("bars quiet on")
+    SlashCmdList.COINWRIGHT("bars keys own")
+    assert(AB.Keymap() == "own" and binds.Q == nil, "own keys: Q is yours again")
+    local lines = {}
+    AB.Report(function(fmt, ...) lines[#lines + 1] = string.format(fmt, ...) end)
+    Cues.Report(function(fmt, ...) lines[#lines + 1] = string.format(fmt, ...) end)
+    assert(table.concat(lines, "\n"):find("Takeover on, built true"), "bars report")
+    SetOverrideBindingClick, ClearOverrideBindings = nil, nil
+    print("1.8.0 CHECK PASSED")
 end

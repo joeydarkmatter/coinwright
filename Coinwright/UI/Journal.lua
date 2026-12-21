@@ -39,7 +39,7 @@ local ICONS = {
     hearth = "Interface\\Icons\\INV_Misc_Rune_01", wayfinder = "Interface\\Icons\\INV_Misc_Map_01",
     armory = "Interface\\Icons\\INV_Shield_06", mentor = "Interface\\Icons\\INV_Misc_Book_09",
     workshop = "Interface\\Icons\\Trade_BlackSmithing", ledger = "Interface\\Icons\\INV_Misc_Coin_02",
-    roster = "Interface\\Icons\\Achievement_Character_Dwarf_Male", settings = "Interface\\Icons\\INV_Gizmo_02",
+    roster = "Interface\\Icons\\INV_Misc_GroupNeedMore", settings = "Interface\\Icons\\INV_Gizmo_02",
 }
 
 function Journal.RegisterPage(def)
@@ -198,7 +198,7 @@ function Journal.Create()
     local motto = T.Text(rail, 11, "body", { 0.93, 0.85, 0.68 })
     motto:SetPoint("TOP", brand, "BOTTOM", 0, -2)
     motto:SetJustifyH("CENTER")
-    motto:SetText("Your dwarf companion")
+    motto:SetText("Your leveling companion")
 
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -6, -6)

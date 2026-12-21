@@ -1,6 +1,6 @@
 --[[
   Coinwright - The Hearth (home page)
-  Who you are, your road to level 60, and the dwarf's one best next step,
+  Who you are, your road to level 60, and Coinwright's one best next step,
   with a short list of what else is worth doing today.
 ]]
 
