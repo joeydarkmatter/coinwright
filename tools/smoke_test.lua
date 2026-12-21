@@ -275,6 +275,13 @@ for line in toc:gmatch("[^\r\n]+") do
     if line:match("%.lua$") then load((line:gsub("\\", "/"))) end
 end
 
+-- 1.10.0 took gear off the route and the wish lists off the screen; the
+-- older checks below still test that code, so it's switched on for them
+-- (the 1.10.0 block switches it back off and checks the new default)
+assert(NS.gearOnRoute == nil and NS.WishTracker.off == true, "1.10.0 defaults: no gear on the route, no wish lists")
+NS.gearOnRoute = true
+NS.WishTracker.off = false
+
 -- fire events through the addon's event frame (first frame created)
 local ev = frames[1]._scripts.OnEvent
 ev(frames[1], "ADDON_LOADED", "Coinwright")
@@ -495,15 +502,16 @@ assert(refined.source == "questie" and refined.x < 0.5, "refined to the node pat
 PLAYER_X, PLAYER_Y = 0.5, 0.5
 Nav.Start({ map = 1454, x = 0.5, y = 0.3, name = "North Spot" })
 local f = NS.Navigator.frame
-print("arrow:", f.info:GetText())
-assert(f.info:GetText():find("200 yards, straight ahead"), "200 yards ahead (north)")
+print("arrow:", f.info:GetText(), "|", NS.Navigator.lastWords)
+assert(f.info:GetText() == "200 yd" and NS.Navigator.lastWords:find("200 yards, straight ahead"), "200 yards ahead (north)")
+assert(f.side:IsShown() and f.side.title:GetText() == "North Spot", "the side panel shows the trip")
 assert(PIN and PIN.map == 1454 and TRACKED, "map pin set")
 FACING = math.pi / 2 -- facing west, target north is to the right
 Nav.Update()
-assert(f.info:GetText():find("to your right"), "right: " .. f.info:GetText())
+assert(NS.Navigator.lastWords:find("to your right"), "right: " .. NS.Navigator.lastWords)
 FACING = SECRET
 Nav.Update()
-assert(f.info:GetText():find("to the north") and f.north:IsShown(), "compass mode when facing is hidden")
+assert(f.info:GetText():find("north") and NS.Navigator.lastWords:find("to the north") and f.north:IsShown(), "compass mode when facing is hidden")
 FACING = 0
 PLAYER_MAP = nil
 Nav.Update()
@@ -540,7 +548,7 @@ assert(kinds.choose and kinds.choose.title:find("Minor"), "alchemy skill-up: buy
 PLAYER_MAP, PLAYER_X, PLAYER_Y = 1454, 0.5, 0.5
 assert(Guide.Start(), "guide started")
 assert(Nav.guideStep.id == "train:Cooking" and Nav.dest, "arrow follows the first step")
-assert(f.stepText:GetText():find("Cooking trainer"), "step text on the arrow")
+assert(f.side.title:GetText():find("Cooking") and f.title:GetText():find("Cooking"), "step on the arrow and the panel: " .. tostring(f.title:GetText()))
 -- arriving at the trainer keeps the step until you've trained
 PLAYER_MAP, PLAYER_X, PLAYER_Y = Nav.dest.map, Nav.dest.x, Nav.dest.y
 Nav.Update()
@@ -2291,7 +2299,7 @@ do
     assert(where["Retaliation"] == main[10], "Retaliation on C (defend): " .. tostring(where["Retaliation"]))
     assert(where["Battle Shout"] and where["Battle Shout"] >= 61 and where["Battle Shout"] <= 72, "Battle Shout on the buff bar")
     AB.Refresh()
-    assert(AB.labels[6]:GetText() == NS.JobData.LABELS.aoe, "job names over the bar")
+    assert(AB.labels[6]:GetText() == string.upper(NS.JobData.LABELS.aoe), "job names under the bar")
     -- the proc ring and the call
     local realSpell, realAB = C_Spell, C_ActionBar
     C_Spell = { GetSpellName = function(id) return id == 7384 and "Overpower" or nil end }
@@ -2518,4 +2526,119 @@ do
     Stats.Report(add); Sup.Report(add); Camp.Report(add); Mail.Report(add)
     assert(table.concat(lines, "\n"):find("Learned step times"), "play report")
     print("1.9.0 CHECK PASSED")
+end
+
+-- 1.10.0: the slim HUD from the game's own art (Joey said "Build")
+do
+    local AB, Hud, Nav, Sup, Cues = NS.ActionBars, NS.Hud, NS.Navigator, NS.Supplies, NS.Cues
+    -- the defaults: no gear on the route, no wish lists
+    NS.gearOnRoute = nil
+    NS.WishTracker.off = true
+    local rec = NS.Character.GetCurrent()
+    for _, st in ipairs(NS.Guide.BuildPlan()) do
+        assert(not tostring(st.kind):find("^gear") and not tostring(st.kind):find("^wish"), "no gear or wish steps on the route: " .. tostring(st.kind))
+    end
+    local st = NS.GoldPlan.Status(rec, true)
+    for _, l in ipairs(NS.GoldPlan.Breakdown(st)) do assert(not l:find("Gear upgrades"), "no gear in the gold target: " .. l) end
+    assert(NS.WishTracker.ShowAll() == false, "the wish lists say they're gone")
+    -- the game's art: the right file and the right box
+    local rec2 = {}
+    local tex = { SetTexture = function(_, f) rec2.file = f end, SetTexCoord = function(_, l, r, t, b) rec2.c = { l, r, t, b } end }
+    Hud.Art(tex, "frame")
+    assert(rec2.file == "Interface\\HUD\\UIActionBar2x" and math.abs(rec2.c[1] - 358 / 512) < 1e-6 and math.abs(rec2.c[4] - 536 / 2048) < 1e-6, "button frame from the game's action bar art")
+    Hud.Art(tex, "rage")
+    assert(rec2.file == "Interface\\HUD\\UIUnitFrame2x", "rage art")
+    for name, a in pairs(Hud.ART) do
+        assert(a[4] < a[6] and a[5] < a[7] and a[6] <= a[2] and a[7] <= a[3], "art box inside its file: " .. name)
+    end
+    -- the proc flipbook walks 30 cells inside the file
+    local glow = Hud.ProcGlow(NewWidget(), 52)
+    local coords
+    glow.tex = { SetTexCoord = function(_, l, r, t, b) coords = { l, r, t, b } end }
+    glow.soft = { SetTexCoord = noop }
+    for n = 0, Hud.FX_FRAMES - 1 do
+        glow:SetFrame(n)
+        assert(coords[1] >= 0 and coords[2] <= 1 and coords[3] >= 0 and coords[4] <= 1, "flipbook cell " .. n .. " inside the file")
+    end
+    assert(math.abs(coords[1] - (1279 + 4 * 101) / 2048) < 1e-6 and math.abs(coords[3] - (2 + 5 * 101) / 2048) < 1e-6, "last cell is column 5, row 6")
+    -- pixel sizes follow the 1080p mockup
+    assert(math.abs(Hud.PX(1080) - UIParent:GetHeight()) < 1e-6, "PX: 1080 pixels is the screen height")
+    -- one row: 12 buttons on the same frame, the first four bigger
+    assert(#AB.main == 12 and AB.core == AB.main and AB.job == AB.main, "one row of 12")
+    assert(AB.main[1].cwBig and not AB.main[5].cwBig and AB.main[1].cwSize > AB.main[5].cwSize, "1-4 bigger than 5-12")
+    assert(AB.labels[5] and AB.labels[1] == nil, "names only under the eight jobs")
+    assert(AB.main[1].cwFrame and AB.main[1].cwBack and AB.main[1].cwRange, "game frame, slot and range wash on every button")
+    -- the right-edge column shows only buttons that hold something
+    local saveHas = HasAction
+    HasAction = function(slot) return slot == 61 or slot == 50 end
+    AB.LayoutExtras()
+    assert(AB.extraCount == 2 and AB.left[1]:IsShown() and AB.right[2]:IsShown() and not AB.left[2]:IsShown() and not AB.side[1]:IsShown(), "only filled extras: " .. tostring(AB.extraCount))
+    local saveCursor = GetCursorInfo
+    GetCursorInfo = function() return "spell" end
+    AB.LayoutExtras()
+    assert(AB.extraCount == 48, "all extras while you carry something to drop")
+    GetCursorInfo = saveCursor
+    HasAction = saveHas
+    AB.LayoutExtras()
+    -- out of range: red key and wash, only when the game tells us
+    local saveRange = IsActionInRange
+    IsActionInRange = function() return false end
+    HasAction = function() return true end
+    AB.main[2].GetAttribute = function() return 2 end
+    AB.PaintRange(AB.main[2])
+    assert(AB.main[2].cwOut and AB.main[2].cwRange:IsShown(), "out of range shows")
+    IsActionInRange = function() return SECRET end
+    AB.PaintRange(AB.main[2])
+    assert(not AB.main[2].cwOut, "a hidden answer changes nothing")
+    IsActionInRange, HasAction = saveRange, saveHas
+    -- the keys question: waits behind "what's new", asks again if closed, bars wait for it
+    AB.Settings().keymap = nil
+    NS.Popup.frame:Hide(); NS.Popup.queue = {}
+    NS.WhatsNew.Show()
+    AB.AskKeymap()
+    assert(NS.Popup.frame.key == "whatsnew" and #NS.Popup.queue == 1 and NS.Popup.queue[1].key == "keymap", "the keys question waits its turn")
+    AB.AskKeymap()
+    assert(#NS.Popup.queue == 1, "never queued twice")
+    assert(NS.Bars.Setup(true) == 0, "bars aren't arranged before you pick your keys")
+    -- a message you asked for comes first; the waiting ones come back after
+    NS.Popup.Show({ title = "Sell anyway?", accept = "Yes" })
+    assert(NS.Popup.frame.opts.title == "Sell anyway?" and NS.Popup.queue[1].key == "whatsnew", "asked-for message first, what's new back in the queue")
+    NS.Popup.queue = {}
+    NS.Popup.frame:Hide()
+    AB.Settings().keymap = "one"
+    -- the floating Order button is gone; the switch is in Settings
+    NS.Rotation.ShowToggle()
+    NS.Rotation.SetMode("default"); assert(CoinwrightDB.settings.rotationMode == "default", "gem order switch")
+    NS.Rotation.SetMode("auto")
+    -- the arrow and the side panel
+    PLAYER_MAP, PLAYER_X, PLAYER_Y = 1454, 0.5, 0.5
+    assert(NS.Guide.Start(), "guide starts")
+    local f = Nav.frame
+    Nav.Layout()
+    assert(f.side:IsShown(), "side panel up")
+    assert(f.side.header:GetText():find("NEXT STEP"), "panel header: " .. tostring(f.side.header:GetText()))
+    local keys = {}
+    for _, r in ipairs(f.side.rows) do if r.key:IsShown() then keys[#keys + 1] = r.key:GetText() end end
+    local joined = table.concat(keys, ",")
+    assert(joined:find("XP / hour") and joined:find("Gold / hour"), "pace rows in the panel: " .. joined)
+    NS.Meter.Update()
+    assert(not NS.Meter.frame:IsShown(), "meter strip steps aside while the panel shows your pace")
+    InCombatLockdown = function() return true end
+    ev(frames[1], "PLAYER_REGEN_DISABLED")
+    assert(f.side:IsShown(), "the panel stays up in a fight (Joey: don't hide)")
+    InCombatLockdown = function() return false end
+    ev(frames[1], "PLAYER_REGEN_ENABLED")
+    NS.Guide.Stop(true)
+    assert(not f.side:IsShown(), "panel goes with the guide")
+    NS.Meter.Update()
+    assert(NS.Meter.frame:IsShown(), "meter strip back without the guide")
+    -- supply chips: only amber, red or a burning camp
+    local chips = Sup.Chips({ { key = "food", state = "green" }, { key = "repair", state = "amber" }, { key = "bags", state = "red" },
+        { key = "camp", state = "green" }, { key = "camp", state = "info" }, { key = "fed", state = "info" } })
+    assert(#chips == 3 and chips[1].key == "repair" and chips[2].key == "bags" and chips[3].key == "camp", "chips: " .. #chips)
+    -- the pill names the first missing thing and how many more
+    Cues.Missing = (function(orig) return function() return { { label = "Battle Shout", kind = "buff", spell = "Battle Shout", say = "x" }, { label = "Bandages 0", kind = "supply", icon = "bandage" } } end end)(Cues.Missing)
+    local m = Cues.UpdateRibbon()
+    assert(#m == 2 and Cues.ribbon:IsShown() and Cues.ribbon.what:GetText() == "Battle Shout" and Cues.ribbon.why:GetText():find("+1 more"), "pull pill")
+    print("1.10.0 CHECK PASSED")
 end

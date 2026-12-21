@@ -90,32 +90,16 @@ end
 AB.ShortKey = ShortKey
 
 ---------------------------------------------------------------------------
--- The skin
+-- The skin (1.10.0): the game's own button art
 ---------------------------------------------------------------------------
-local function Edge(b, size)
-    local edges = {}
-    for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
-        local t = b:CreateTexture(nil, "OVERLAY", nil, 6)
-        t:SetColorTexture(1, 1, 1, 1)
-        if side == "TOP" or side == "BOTTOM" then
-            t:SetPoint(side .. "LEFT", b, side .. "LEFT", 0, 0)
-            t:SetPoint(side .. "RIGHT", b, side .. "RIGHT", 0, 0)
-            t:SetHeight(size)
-        else
-            t:SetPoint("TOP" .. side, b, "TOP" .. side, 0, 0)
-            t:SetPoint("BOTTOM" .. side, b, "BOTTOM" .. side, 0, 0)
-            t:SetWidth(size)
-        end
-        edges[#edges + 1] = t
-    end
-    return edges
-end
-
-local function PaintEdges(edges, r, g, b, a)
-    for _, t in ipairs(edges) do t:SetVertexColor(r, g, b, a or 1) end
-end
-
+-- The slot, the frame, the hover and the "on" glow are the game's action
+-- bar textures (Interface\HUD\UIActionBar2x); the proc glow is the game's
+-- gold flipbook (UI/Hud.lua). The four core buttons get their frame in
+-- your class colour. States look like the game's: blue-grey with too
+-- little rage (the game paints that), a red key and a red wash out of
+-- range, dark with a timer while cooling down.
 local function Skin(b, size, big)
+    local H = ns.Hud
     b:SetSize(size, size)
     local normal = b.GetNormalTexture and b:GetNormalTexture()
     if normal then normal:SetAlpha(0) end
@@ -126,54 +110,97 @@ local function Skin(b, size, big)
     end
     if type(b.icon) == "table" then
         b.icon:ClearAllPoints()
-        b.icon:SetPoint("TOPLEFT", 2, -2)
-        b.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+        b.icon:SetAllPoints(b)
         b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    end
+    if type(b.cooldown) == "table" and b.cooldown.SetAllPoints then
+        b.cooldown:ClearAllPoints()
+        b.cooldown:SetAllPoints(b)
+        if b.cooldown.SetHideCountdownNumbers then Safe(b.cooldown.SetHideCountdownNumbers, b.cooldown, false) end
     end
     if type(b.HotKey) == "table" then b.HotKey:SetAlpha(0) end
     if type(b.Name) == "table" then b.Name:SetAlpha(0) end -- macro names: the icon says enough
-    local back = b:CreateTexture(nil, "BACKGROUND", nil, -7)
-    back:SetAllPoints()
-    back:SetColorTexture(0.05, 0.07, 0.09, 0.92)
-    b.cwBack = back
-    b.cwEdges = Edge(b, big and 3 or 2)
-    -- the key, big and white, bottom-left
-    local key = b:CreateFontString(nil, "OVERLAY")
-    ns.Theme.SetFont(key, "bold", big and 18 or 14, "OUTLINE")
-    key:SetPoint("BOTTOMLEFT", 3, 2)
-    key:SetTextColor(1, 1, 1)
+    local fw = size * 96 / 78 -- the art's hole is 78 of its 96 pixels
+    local slot = b:CreateTexture(nil, "BACKGROUND", nil, -7)
+    slot:SetSize(fw, fw)
+    slot:SetPoint("CENTER")
+    H.Art(slot, "slot")
+    b.cwBack = slot
+    -- a soft shadow under the button
+    local shadow = b:CreateTexture(nil, "BACKGROUND", nil, -8)
+    shadow:SetPoint("TOPLEFT", -size * 0.12, size * 0.02)
+    shadow:SetPoint("BOTTOMRIGHT", size * 0.12, -size * 0.16)
+    shadow:SetTexture(MEDIA .. "Shadow")
+    shadow:SetVertexColor(0, 0, 0, 0.8)
+    -- red wash out of range (under the frame, over the icon)
+    local range = b:CreateTexture(nil, "ARTWORK", nil, 7)
+    range:SetAllPoints(b)
+    range:SetColorTexture(1, 0.22, 0.2, 1)
+    range:SetBlendMode("MOD")
+    range:Hide()
+    b.cwRange = range
+    for _, get in ipairs({ { "GetHighlightTexture", "hover" }, { "GetCheckedTexture", "checked" } }) do
+        local t = b[get[1]] and b[get[1]](b)
+        if t then
+            t:ClearAllPoints()
+            t:SetSize(fw, fw)
+            t:SetPoint("CENTER")
+            H.Art(t, get[2])
+        end
+    end
+    -- the frame sits on its own layer above the cooldown sweep
+    local art = CreateFrame("Frame", nil, b)
+    art:SetAllPoints(b)
+    art:SetFrameLevel((b:GetFrameLevel() or 1) + 4)
+    local frame = art:CreateTexture(nil, "ARTWORK")
+    frame:SetSize(fw, fw)
+    frame:SetPoint("CENTER")
+    H.Art(frame, "frame")
+    b.cwFrame = frame
+    b.cwArt = art
+    -- the key, white, top-right (red when out of range)
+    local key = art:CreateFontString(nil, "OVERLAY")
+    ns.Theme.SetFont(key, "bold", size * 0.25, "OUTLINE")
+    key:SetPoint("TOPRIGHT", -size * 0.06, -size * 0.05)
+    key:SetTextColor(0.94, 0.94, 0.94)
     b.cwKey = key
-    -- the proc ring
-    local ring = CreateFrame("Frame", nil, b)
-    ring:SetPoint("TOPLEFT", -5, 5)
-    ring:SetPoint("BOTTOMRIGHT", 5, -5)
-    ring:SetFrameLevel((b:GetFrameLevel() or 1) + 6)
-    ring.edges = Edge(ring, 3)
-    ring.glow = ring:CreateTexture(nil, "BACKGROUND")
-    ring.glow:SetPoint("TOPLEFT", -6, 6)
-    ring.glow:SetPoint("BOTTOMRIGHT", 6, -6)
-    ring.glow:SetTexture(MEDIA .. "Glow")
-    ring.glow:SetBlendMode("ADD")
-    ring:Hide()
-    ring:SetScript("OnUpdate", function(self)
-        local a = 0.55 + 0.45 * math.abs(math.sin(GetTime() * 4))
-        if self.still then a = 1 end
-        PaintEdges(self.edges, self.r or 1, self.g or 1, self.b or 1, a)
-        self.glow:SetVertexColor(self.r or 1, self.g or 1, self.b or 1, a * 0.8)
-    end)
-    b.cwRing = ring
+    if type(b.Count) == "table" and b.Count.SetFont then
+        ns.Theme.SetFont(b.Count, "bold", size * 0.27, "OUTLINE")
+        b.Count:ClearAllPoints()
+        b.Count:SetPoint("BOTTOMRIGHT", -size * 0.05, size * 0.04)
+    end
+    -- the game's gold proc flipbook (kept under the old name for the cues)
+    b.cwRing = H.ProcGlow(b, size)
     b.cwSkin = true
     b.cwBig = big
+    b.cwSize = size
     return b
 end
 AB.Skin = Skin
 
+-- The game would draw its own proc glow on these buttons too: keep only ours.
+local function QuietGameAlert(_, btn)
+    if type(btn) == "table" and btn.cwSkin and type(btn.SpellActivationAlert) == "table" and btn.SpellActivationAlert.SetAlpha then
+        btn.SpellActivationAlert:SetAlpha(0)
+    end
+end
+if hooksecurefunc and type(ActionButtonSpellAlertManager) == "table" and ActionButtonSpellAlertManager.ShowAlert then
+    pcall(hooksecurefunc, ActionButtonSpellAlertManager, "ShowAlert", QuietGameAlert)
+end
+if hooksecurefunc and type(ActionButton_ShowOverlayGlow) == "function" then
+    pcall(hooksecurefunc, "ActionButton_ShowOverlayGlow", function(btn) QuietGameAlert(nil, btn) end)
+end
+
 function AB.Paint()
     local r, g, b = AB.ClassColor()
-    for _, btn in ipairs(AB.buttons) do PaintEdges(btn.cwEdges, r, g, b, 1) end
-    if AB.power then AB.power:SetStatusBarColor(r, g, b) end
-    if AB.pips then for _, p in ipairs(AB.pips) do p.on:SetVertexColor(r, g, b) end end
-    if AB.labels then for _, l in ipairs(AB.labels) do l:SetTextColor(r, g, b) end end
+    -- the core four: the game's frame in your class colour, lifted a little
+    for _, btn in ipairs(AB.buttons) do
+        if btn.cwFrame then
+            if btn.cwBig then btn.cwFrame:SetVertexColor(math.min(1, r * 1.35 + 0.1), math.min(1, g * 1.35 + 0.1), math.min(1, b * 1.35 + 0.1))
+            else btn.cwFrame:SetVertexColor(1, 1, 1) end
+        end
+    end
+    if AB.labels then for _, l in pairs(AB.labels) do l:SetTextColor(0.81, 0.73, 0.59) end end
 end
 
 ---------------------------------------------------------------------------
@@ -220,17 +247,6 @@ local function PagedButton(name, parent, index, size, big)
     return b
 end
 
-local function Row(list, parent, size, perRow, anchor)
-    for i, b in ipairs(list) do
-        b:ClearAllPoints()
-        local col = (i - 1) % perRow
-        local row = math.floor((i - 1) / perRow)
-        b:SetPoint("TOPLEFT", parent, "TOPLEFT", col * (size + GAP), -row * (size + GAP))
-    end
-    local rows = math.ceil(#list / perRow)
-    parent:SetSize(perRow * size + (perRow - 1) * GAP, rows * size + (rows - 1) * GAP)
-end
-
 -- The game's bars go into a hidden frame (out of combat only).
 local BLIZZARD = { "MainActionBar", "MainMenuBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight", "MultiBarLeft",
     "MultiBar5", "MultiBar6", "MultiBar7" }
@@ -248,9 +264,15 @@ function AB.HideBlizzard()
     return true
 end
 
+-- Sizes in screen pixels at 1080p (the mockup Joey said "Build" to).
+local PX_CORE, PX_JOB, PX_SIDE = 64, 52, 36
+local PX_CORE_GAP, PX_JOB_GAP, PX_SPLIT, PX_BOTTOM = 10, 8, 26, 50
+
 function AB.Build()
     if AB.built or not AB.On() then return AB.built end
     if InCombat() then AB.pending = true return false end
+    local PX = ns.Hud.PX
+    local CORE, JOB, SIDE = PX(PX_CORE), PX(PX_JOB), PX(PX_SIDE)
     local root = CreateFrame("Frame", "CoinwrightBars", UIParent, "SecureHandlerStateTemplate")
     root:SetAllPoints(UIParent)
     root:SetFrameStrata("MEDIUM")
@@ -267,76 +289,81 @@ function AB.Build()
     ]])
     AB.header = header
 
-    -- core cluster: keys 1-4, big, under your character
-    local core = CreateFrame("Frame", "CoinwrightBarsCore", header)
-    AB.coreFrame, AB.core = core, {}
-    for i = 1, 4 do AB.core[i] = PagedButton("CoinwrightCore" .. i, header, i, CORE_SIZE, true) end
-    for i, b in ipairs(AB.core) do b:ClearAllPoints(); b:SetPoint("TOPLEFT", core, "TOPLEFT", (i - 1) * (CORE_SIZE + 10), 0) end
-    core:SetSize(4 * CORE_SIZE + 3 * 10, CORE_SIZE)
-    core:SetPoint("CENTER", UIParent, "CENTER", 0, -190)
-
-    -- the job bar: all twelve, at the bottom
-    local jobs = CreateFrame("Frame", "CoinwrightBarsJobs", header)
-    AB.jobFrame, AB.job = jobs, {}
-    for i = 1, 12 do AB.job[i] = PagedButton("CoinwrightJob" .. i, header, i, JOB_SIZE, false) end
-    Row(AB.job, jobs, JOB_SIZE, 12)
-    jobs:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 22)
-    -- job names above the job bar, out of combat only
+    -- ONE row at the bottom centre: the core four (1-4, bigger, with the
+    -- gems), a soft divider, then the eight jobs (5 Q E R F C T G)
+    local width = 4 * CORE + 3 * PX(PX_CORE_GAP) + PX(PX_SPLIT) + 8 * JOB + 7 * PX(PX_JOB_GAP)
+    local row = CreateFrame("Frame", "CoinwrightBarsRow", header)
+    row:SetSize(width, CORE)
+    row:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, PX(PX_BOTTOM))
+    AB.rowFrame = row
+    AB.main = {}
+    for i = 1, 12 do
+        local big = i <= 4
+        local b = PagedButton(big and ("CoinwrightCore" .. i) or ("CoinwrightJob" .. i), header, i, big and CORE or JOB, big)
+        b:ClearAllPoints()
+        if big then
+            b:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", (i - 1) * (CORE + PX(PX_CORE_GAP)), 0)
+        else
+            b:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 4 * CORE + 3 * PX(PX_CORE_GAP) + PX(PX_SPLIT) + (i - 5) * (JOB + PX(PX_JOB_GAP)), 0)
+        end
+        AB.main[i] = b
+    end
+    AB.core, AB.job = AB.main, AB.main -- 1-4 and 5-12 of the same row
+    AB.coreFrame, AB.jobFrame = row, row
+    local split = row:CreateTexture(nil, "ARTWORK")
+    split:SetSize(PX(2), CORE * 0.9)
+    split:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 4 * CORE + 3 * PX(PX_CORE_GAP) + PX(PX_SPLIT) / 2 - PX(1), CORE * 0.05)
+    split:SetTexture("Interface\\Buttons\\WHITE8X8")
+    if split.SetGradient and CreateColor then
+        Safe(split.SetGradient, split, "VERTICAL", CreateColor(0.81, 0.73, 0.59, 0), CreateColor(0.81, 0.73, 0.59, 0.45))
+    else
+        split:SetVertexColor(0.81, 0.73, 0.59, 0.3)
+    end
+    -- the job names under the eight, small and warm (with the same keys on every character)
     AB.labels = {}
-    for i, b in ipairs(AB.job) do
-        local l = jobs:CreateFontString(nil, "OVERLAY")
-        ns.Theme.SetFont(l, "bold", 12, "OUTLINE")
-        l:SetPoint("BOTTOM", b, "TOP", 0, 3)
+    for i = 5, 12 do
+        local l = ns.Hud.Text(row, 11, "bold", { 0.81, 0.73, 0.59 })
+        l:SetPoint("TOP", AB.main[i], "BOTTOM", 0, -PX(5))
         AB.labels[i] = l
     end
 
-    -- buffs (61-72) left of the job bar, supplies (49-60) right of it, two rows of six
-    local left = CreateFrame("Frame", "CoinwrightBarsBuffs", root)
-    AB.leftFrame, AB.left = left, {}
-    for i = 1, 12 do AB.left[i] = FixedButton("CoinwrightBuff" .. i, left, 60 + i, SIDE_SIZE) end
-    Row(AB.left, left, SIDE_SIZE, 6)
-    left:SetPoint("BOTTOMRIGHT", jobs, "BOTTOMLEFT", -18, 0)
-    local right = CreateFrame("Frame", "CoinwrightBarsSupplies", root)
-    AB.rightFrame, AB.right = right, {}
-    for i = 1, 12 do AB.right[i] = FixedButton("CoinwrightSupply" .. i, right, 48 + i, SIDE_SIZE) end
-    Row(AB.right, right, SIDE_SIZE, 6)
-    right:SetPoint("BOTTOMLEFT", jobs, "BOTTOMRIGHT", 18, 0)
-    -- the two right-hand bars (25-48), two columns at the right edge
-    local side = CreateFrame("Frame", "CoinwrightBarsSide", root)
-    AB.sideFrame, AB.side = side, {}
-    for i = 1, 24 do AB.side[i] = FixedButton("CoinwrightSide" .. i, side, 24 + i, SIDE_SIZE) end
-    for i, b in ipairs(AB.side) do
-        b:ClearAllPoints()
-        local col = i <= 12 and 1 or 0
-        b:SetPoint("TOPLEFT", side, "TOPLEFT", col * (SIDE_SIZE + GAP), -((i - 1) % 12) * (SIDE_SIZE + GAP))
-    end
-    side:SetSize(2 * SIDE_SIZE + GAP, 12 * SIDE_SIZE + 11 * GAP)
-    side:SetPoint("RIGHT", UIParent, "RIGHT", -8, 0)
+    -- everything else you keep on bars (buffs 61-72, supplies 49-60, the
+    -- right-hand bars 25-48): a slim column at the right edge, only the
+    -- buttons that hold something, faded until you mouse over it
+    local extra = CreateFrame("Frame", "CoinwrightBarsExtra", root)
+    extra:SetPoint("RIGHT", UIParent, "RIGHT", -PX(10), 0)
+    extra:SetSize(SIDE, SIDE)
+    AB.extraFrame = extra
+    AB.left, AB.right, AB.side = {}, {}, {}
+    for i = 1, 12 do AB.left[i] = FixedButton("CoinwrightBuff" .. i, extra, 60 + i, SIDE) end
+    for i = 1, 12 do AB.right[i] = FixedButton("CoinwrightSupply" .. i, extra, 48 + i, SIDE) end
+    for i = 1, 24 do AB.side[i] = FixedButton("CoinwrightSide" .. i, extra, 24 + i, SIDE) end
+    AB.leftFrame, AB.rightFrame, AB.sideFrame = extra, extra, extra
 
-    -- the resource bar and combo pips, above the core cluster
-    local power = CreateFrame("StatusBar", "CoinwrightBarsPower", root)
-    power:SetSize(core:GetWidth(), 12)
-    power:SetPoint("BOTTOM", core, "TOP", 0, 14)
-    power:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
-    local pback = power:CreateTexture(nil, "BACKGROUND")
-    pback:SetAllPoints()
-    pback:SetColorTexture(0.07, 0.09, 0.12, 0.9)
-    power.text = power:CreateFontString(nil, "OVERLAY")
-    ns.Theme.SetFont(power.text, "bold", 12, "OUTLINE")
-    power.text:SetPoint("BOTTOMLEFT", power, "TOPLEFT", 0, 2)
-    AB.power = power
+    -- your rage, energy or mana: the game's colour for it in the cooldown
+    -- manager's silver frame, above the core four
+    local coreW = 4 * CORE + 3 * PX(PX_CORE_GAP)
+    local power = ns.Hud.Bar(root, coreW, PX(18))
+    power:SetPoint("BOTTOMLEFT", row, "TOPLEFT", 0, PX(12))
+    power.text = ns.Hud.Text(power, 13, "bold", { 1, 0.47, 0.39 })
+    power.text:SetPoint("LEFT", power, "RIGHT", PX(10), 0)
+    AB.power = power.bar
+    AB.powerFrame = power
+    AB.power.text = power.text
+    -- combo points (rogues, druids): five small gold gems over the bar
     AB.pips = {}
     for i = 1, 5 do
         local p = CreateFrame("Frame", nil, root)
-        p:SetSize(16, 16)
-        p:SetPoint("BOTTOM", power, "TOP", (i - 3) * 22, 4)
+        p:SetSize(PX(18), PX(18))
+        p:SetPoint("BOTTOM", power, "TOP", (i - 3) * PX(22), PX(4))
         p.back = p:CreateTexture(nil, "BACKGROUND")
         p.back:SetAllPoints()
-        p.back:SetColorTexture(0.1, 0.12, 0.16, 0.95)
+        p.back:SetTexture(ns.Hud.MEDIA .. "Gem1")
+        p.back:SetDesaturated(true)
+        p.back:SetVertexColor(0.3, 0.3, 0.3, 0.9)
         p.on = p:CreateTexture(nil, "ARTWORK")
-        p.on:SetPoint("TOPLEFT", 2, -2)
-        p.on:SetPoint("BOTTOMRIGHT", -2, 2)
-        p.on:SetTexture("Interface\\Buttons\\WHITE8X8")
+        p.on:SetAllPoints()
+        p.on:SetTexture(ns.Hud.MEDIA .. "Gem1")
         p:Hide()
         AB.pips[i] = p
     end
@@ -346,9 +373,41 @@ function AB.Build()
     AB.built = true
     AB.Paint()
     AB.Keys()
+    AB.LayoutExtras()
     AB.Refresh()
+    AB.WatchRange()
     ns.Fire("BARS_BUILT")
     return true
+end
+
+-- The right-edge column: only buttons that hold something (all of them
+-- while you carry a spell or item on the cursor, to drop it in). Secure
+-- buttons only move out of combat; a change in a fight waits for the end.
+function AB.LayoutExtras()
+    if not AB.built then return end
+    if InCombat() then AB.extrasPending = true return end
+    local PX = ns.Hud.PX
+    local SIDE, GAPX = PX(PX_SIDE), PX(6)
+    local carrying = GetCursorInfo and GetCursorInfo() ~= nil
+    local list = {}
+    for _, group in ipairs({ AB.left, AB.right, AB.side }) do
+        for _, b in ipairs(group) do
+            local has = Safe(HasAction, b.cwSlot)
+            if has or carrying then list[#list + 1] = b else b:Hide() end
+        end
+    end
+    local perCol = 12
+    local cols = math.max(1, math.ceil(#list / perCol))
+    for i, b in ipairs(list) do
+        local col = math.floor((i - 1) / perCol)
+        local r = (i - 1) % perCol
+        b:ClearAllPoints()
+        b:SetPoint("TOPRIGHT", AB.extraFrame, "TOPRIGHT", -col * (SIDE + GAPX), -r * (SIDE + GAPX))
+        b:Show()
+    end
+    local rows = math.min(perCol, math.max(1, #list))
+    AB.extraFrame:SetSize(cols * SIDE + (cols - 1) * GAPX, rows * SIDE + (rows - 1) * GAPX)
+    AB.extraCount = #list
 end
 
 ---------------------------------------------------------------------------
@@ -388,19 +447,22 @@ function AB.Keys()
     return true
 end
 
--- Asks once which keys to use.
+-- Asks which keys to use, until you answer (closing the question asks
+-- again at the next login). Your bars aren't arranged before that.
 function AB.AskKeymap()
-    if AB.Keymap() or AB.asked or not AB.built then return end
-    AB.asked = true
+    if AB.Keymap() or not AB.built then return end
+    if InCombat() then AB.askPending = true return end
     ns.Popup.Show({
-        title = "New action bars",
-        text = "Coinwright's bars are on. Every character can use the same keys for the same jobs:\n\n"
+        key = "keymap", wait = true, first = true,
+        title = "Your keys",
+        text = "Coinwright's bars are on: one row at the bottom of your screen. Every character can use the same keys for the same jobs:\n\n"
             .. "1-4 your top four, 5 opener, Q area, E big hit, R interrupt, F escape, C defend, T bandage, G eat or drink.\n\n"
             .. "This takes Q, E, R, F, C, T and G away from what they do now (Q and E strafe, C opens your character). "
             .. "Or keep your own keys on the new bars.",
         accept = "Use the same keys", onAccept = function() AB.SetKeymap("one") end,
         cancel = "Keep my keys", onCancel = function() AB.SetKeymap("own") end,
     })
+    AB.asked = true
 end
 
 function AB.SetKeymap(mode)
@@ -415,15 +477,11 @@ end
 ---------------------------------------------------------------------------
 function AB.Refresh()
     if not AB.built then return end
-    local combat = InCombat()
     local one = AB.Keymap() == "one"
     for i = 1, 12 do
-        local key = ShortKey(AB.KeyFor(i))
-        AB.job[i].cwKey:SetText(key)
-        if i <= 4 then AB.core[i].cwKey:SetText(key) end
-        local label = one and ns.JobData.LABELS[ns.JobData.ORDER[i]] or ""
-        AB.labels[i]:SetText(label)
-        AB.labels[i]:SetShown(not combat and label ~= "")
+        AB.main[i].cwKey:SetText(ShortKey(AB.KeyFor(i)))
+        local l = AB.labels[i]
+        if l then l:SetText(one and string.upper(ns.JobData.LABELS[ns.JobData.ORDER[i]] or "") or "") end
     end
     for i, b in ipairs(AB.left) do b.cwKey:SetText(ShortKey(Safe(GetBindingKey, "MULTIACTIONBAR1BUTTON" .. i))) end
     for i, b in ipairs(AB.right) do b.cwKey:SetText(ShortKey(Safe(GetBindingKey, "MULTIACTIONBAR2BUTTON" .. i))) end
@@ -434,18 +492,19 @@ function AB.Refresh()
     AB.Quiet()
 end
 
--- Quiet mode: faded out of combat, back on mouse-over or in a fight.
+-- Quiet mode: the right-edge column fades out of combat and comes back
+-- when you mouse over it, carry something, or fight. The main row always
+-- stays (Joey's mockup).
 function AB.Quiet()
     if not AB.built then return end
     local s = AB.Settings()
     local loud = InCombat() or not s.quiet or AB.hover or (GetCursorInfo and GetCursorInfo() ~= nil)
-    local a = loud and 1 or 0.4
-    for _, f in ipairs({ AB.jobFrame, AB.leftFrame, AB.rightFrame, AB.sideFrame }) do f:SetAlpha(a) end
-    for _, list in ipairs({ AB.job, AB.left, AB.right, AB.side }) do for _, b in ipairs(list) do b:SetAlpha(a) end end
-    for _, l in ipairs(AB.labels) do l:SetShown(not InCombat() and (l:GetText() or "") ~= "") end
+    AB.extraFrame:SetAlpha(1)
+    local a = loud and 1 or 0.35
+    for _, list in ipairs({ AB.left, AB.right, AB.side }) do for _, b in ipairs(list) do b:SetAlpha(a) end end
 end
 
--- Hovering any bar wakes them all.
+-- Hovering the column wakes it.
 function AB.WatchHover()
     if not AB.built or AB.hoverWatch then return end
     local w = CreateFrame("Frame", nil, UIParent)
@@ -454,16 +513,55 @@ function AB.WatchHover()
         self.t = self.t + (elapsed or 0.2)
         if self.t < 0.2 then return end
         self.t = 0
-        local over = false
-        for _, f in ipairs({ AB.jobFrame, AB.leftFrame, AB.rightFrame, AB.sideFrame }) do
-            if f.IsMouseOver and f:IsMouseOver(8, -8, -8, 8) then over = true break end
-        end
+        local f = AB.extraFrame
+        local over = f and f.IsMouseOver and f:IsMouseOver(12, -12, -12, 12) or false
         if over ~= AB.hover then AB.hover = over; AB.Quiet() end
     end)
     AB.hoverWatch = w
 end
 
--- The resource bar and pips: values go straight to the widgets (they
+-- Out of range: a red key and a red wash, like the game. Read five times
+-- a second; if the game hides the answer in a fight, the buttons stay as
+-- they are (the game's own blue-grey "no rage" tint still shows).
+function AB.InRange(b)
+    local action = b.GetAttribute and b:GetAttribute("action")
+    if not action then return nil end
+    local fn = IsActionInRange or (C_ActionBar and C_ActionBar.IsActionInRange)
+    local r = Safe(fn, action)
+    if r == nil or Secret(r) then return nil end
+    if r == false or r == 0 then return false end
+    return true
+end
+
+function AB.PaintRange(b)
+    local inRange = AB.InRange(b)
+    local out = inRange == false and Safe(HasAction, b:GetAttribute("action")) and true or false
+    b.cwRange:SetShown(out)
+    if out then b.cwKey:SetTextColor(1, 0.47, 0.47) else b.cwKey:SetTextColor(0.94, 0.94, 0.94) end
+    b.cwOut = out
+end
+
+function AB.WatchRange()
+    if AB.rangeWatch then return end
+    local w = CreateFrame("Frame", nil, UIParent)
+    w.t = 0
+    w:SetScript("OnUpdate", function(self, elapsed)
+        self.t = self.t + (elapsed or 0.2)
+        if self.t < 0.2 then return end
+        self.t = 0
+        if not (UnitExists and UnitExists("target")) then
+            if AB.anyOut then for _, b in ipairs(AB.main) do b.cwRange:Hide(); b.cwKey:SetTextColor(0.94, 0.94, 0.94); b.cwOut = false end end
+            AB.anyOut = false
+            return
+        end
+        local any = false
+        for _, b in ipairs(AB.main) do AB.PaintRange(b); any = any or b.cwOut end
+        AB.anyOut = any
+    end)
+    AB.rangeWatch = w
+end
+
+-- The power bar and pips: values go straight to the widgets (they
 -- accept Forever's hidden combat numbers), never read by Coinwright.
 function AB.UpdatePower()
     if not AB.built then return end
@@ -474,8 +572,15 @@ function AB.UpdatePower()
     if cur ~= nil then Safe(p.SetValue, p, cur) end
     local _, token = Safe(UnitPowerType, "player")
     if token and not Secret(token) then
-        local names = { RAGE = "Rage", ENERGY = "Energy", MANA = "Mana", FOCUS = "Focus" }
-        p.text:SetText(names[token] or "")
+        local names = { RAGE = "RAGE", ENERGY = "ENERGY", MANA = "MANA", FOCUS = "FOCUS" }
+        local c = PowerBarColor and PowerBarColor[token]
+        if type(c) == "table" and c.r then
+            p:SetStatusBarColor(c.r, c.g, c.b)
+            p.text:SetTextColor(math.min(1, c.r + 0.35), math.min(1, c.g + 0.35), math.min(1, c.b + 0.35))
+        end
+        local label = names[token] or ""
+        if cur ~= nil and not Secret(cur) and not InCombat() then label = label .. "  " .. tostring(cur) end
+        p.text:SetText(label)
     end
     -- combo points can be read
     local _, class = UnitClass("player")
@@ -531,6 +636,8 @@ ns.RegisterEvent("PLAYER_REGEN_ENABLED", function()
     ns.Try("action bars", function()
         if AB.pending then AB.pending = false; AB.Build(); AB.WatchHover() end
         if AB.keysPending then AB.keysPending = false; AB.Keys() end
+        if AB.extrasPending then AB.extrasPending = false; AB.LayoutExtras() end
+        if AB.askPending then AB.askPending = false; AB.AskKeymap() end
         AB.Refresh()
     end)
 end)
@@ -544,7 +651,8 @@ end)
 ns.RegisterEvent("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", function(_, spellID)
     ns.Try("proc ring", function() AB.RingSpell(spellID, false); ns.Fire("PROC_OUT", spellID) end)
 end)
-ns.RegisterEvent("CURSOR_CHANGED", function() if AB.built then AB.Quiet() end end)
+ns.RegisterEvent("CURSOR_CHANGED", function() if AB.built then ns.Try("action bars", function() AB.LayoutExtras(); AB.Quiet() end) end end)
+ns.RegisterEvent("ACTIONBAR_SLOT_CHANGED", function() if AB.built then ns.Try("action bars", AB.LayoutExtras) end end)
 
 ---------------------------------------------------------------------------
 -- Report
@@ -575,6 +683,8 @@ function AB.Report(add)
         tostring(s.keymap or "not asked"), s.quiet == false and "off" or "on")
     if not AB.built then return end
     add("Game bars moved out of sight: %s", table.concat(AB.hidden or {}, ", "))
+    add("One row at the bottom: 4 at %.0f and 8 at %.0f (UI units; screen %s high); right-edge column: %s buttons",
+        AB.main[1].cwSize or 0, AB.main[5].cwSize or 0, tostring(UIParent and UIParent.GetHeight and UIParent:GetHeight()), tostring(AB.extraCount))
     local page = AB.header and AB.header.GetAttribute and AB.header:GetAttribute("page")
     add("Main bar page from the driver: %s (the game says slots %d-%d)", tostring(page), ns.Bars.MainSlots()[1], ns.Bars.MainSlots()[12])
     local parts = {}

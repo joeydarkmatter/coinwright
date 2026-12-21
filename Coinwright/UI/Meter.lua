@@ -69,11 +69,9 @@ local function Create()
     end)
     local pos = Settings().pos
     if pos then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) else f:SetPoint("TOP", UIParent, "TOP", 0, -8) end
-    f.bg = f:CreateTexture(nil, "BACKGROUND")
-    f.bg:SetAllPoints()
-    f.bg:SetColorTexture(0.05, 0.07, 0.09, 0.88)
+    ns.Hud.Panel(f) -- the same dark panel as the route's side panel (1.10.0)
     f.edge = f:CreateTexture(nil, "BORDER")
-    f.edge:SetPoint("BOTTOMLEFT"); f.edge:SetPoint("BOTTOMRIGHT"); f.edge:SetHeight(2)
+    f.edge:SetPoint("BOTTOMLEFT", 8, 0); f.edge:SetPoint("BOTTOMRIGHT", -8, 0); f.edge:SetHeight(1)
     f.label = T.Text(f, 12, "bold", { 0.68, 0.72, 0.76 })
     f.label:SetPoint("LEFT", 12, 0)
     f.label:SetText("METER")
@@ -87,6 +85,9 @@ function Meter.Update()
     if not ns.db then return end
     local f = Meter.frame
     if not Settings().shown then if f then f:Hide() end return end
+    -- 1.10.0: while the route's side panel is up, your pace is in it
+    local side = ns.Navigator and ns.Navigator.frame and ns.Navigator.frame.side
+    if side and side:IsShown() then if f then f:Hide() end return end
     f = f or Create()
     Meter.frame = f
     local r, g, b = ns.Portrait.ClassColor()

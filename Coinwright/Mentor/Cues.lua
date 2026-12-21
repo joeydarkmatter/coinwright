@@ -84,18 +84,21 @@ local function Frames()
     local anchor = ns.ActionBars.coreFrame or UIParent
     local r, g, b = ns.ActionBars.ClassColor()
 
+    -- the call card: above the pill, over the bar (1.10.0)
     local card = CreateFrame("Frame", "CoinwrightCallCard", UIParent)
-    card:SetSize(320, 44)
-    card:SetPoint("TOP", anchor, "BOTTOM", 0, -14)
+    card:SetSize(ns.Hud.PX(340), ns.Hud.PX(46))
+    card:SetPoint("BOTTOM", anchor, "TOP", 0, ns.Hud.PX(96))
     card:SetFrameStrata("HIGH")
-    local back = card:CreateTexture(nil, "BACKGROUND")
-    back:SetAllPoints(); back:SetColorTexture(0.05, 0.06, 0.08, 0.88)
+    local glow = card:CreateTexture(nil, "BACKGROUND", nil, -8)
+    glow:SetPoint("TOPLEFT", -ns.Hud.PX(40), ns.Hud.PX(4)); glow:SetPoint("BOTTOMRIGHT", ns.Hud.PX(40), -ns.Hud.PX(4))
+    ns.Hud.Art(glow, "glow")
+    ns.Hud.Panel(card, 0.82)
     local edge = card:CreateTexture(nil, "BORDER")
-    edge:SetPoint("TOPLEFT"); edge:SetPoint("BOTTOMLEFT"); edge:SetWidth(5)
+    edge:SetPoint("TOPLEFT"); edge:SetPoint("BOTTOMLEFT"); edge:SetWidth(3)
     edge:SetColorTexture(r, g, b, 1)
     card.edge = edge
     card.text = card:CreateFontString(nil, "OVERLAY")
-    ns.Theme.SetFont(card.text, "bold", 20, "OUTLINE")
+    ns.Theme.SetFont(card.text, "bold", ns.Hud.PX(20), "OUTLINE")
     card.text:SetPoint("LEFT", 16, 0); card.text:SetPoint("RIGHT", -10, 0)
     card.text:SetJustifyH("CENTER")
     card.text:SetTextColor(1, 1, 1)
@@ -106,14 +109,35 @@ local function Frames()
     card:Hide()
     Cues.card = card
 
+    -- the "before you pull" pill (1.10.0): one dark pill over the bar with
+    -- the quest tracker's gold glow behind it, the icon of what's missing,
+    -- and its name ("+1 more" when there are several)
+    local H = ns.Hud
+    local PX = H.PX
     local ribbon = CreateFrame("Frame", "CoinwrightRibbon", UIParent)
-    ribbon:SetSize(420, 34)
-    ribbon:SetPoint("BOTTOM", anchor, "TOP", 0, 40)
-    ribbon.title = ribbon:CreateFontString(nil, "OVERLAY")
-    ns.Theme.SetFont(ribbon.title, "bold", 13, "OUTLINE")
-    ribbon.title:SetPoint("BOTTOM", ribbon, "TOP", 0, 4)
+    ribbon:SetSize(PX(350), PX(40))
+    ribbon:SetPoint("BOTTOM", anchor, "TOP", 0, PX(46))
+    ribbon.glow = ribbon:CreateTexture(nil, "BACKGROUND", nil, -8)
+    ribbon.glow:SetPoint("TOPLEFT", -PX(40), PX(2))
+    ribbon.glow:SetPoint("BOTTOMRIGHT", PX(40), -PX(2))
+    H.Art(ribbon.glow, "glow")
+    ribbon.glow:SetAlpha(0.6)
+    H.Panel(ribbon, 0.7)
+    ribbon.icon = ribbon:CreateTexture(nil, "ARTWORK")
+    ribbon.icon:SetSize(PX(28), PX(28))
+    ribbon.icon:SetPoint("LEFT", PX(8), 0)
+    ribbon.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    ribbon.frame = ribbon:CreateTexture(nil, "OVERLAY")
+    ribbon.frame:SetSize(PX(28) * 96 / 78, PX(28) * 96 / 78)
+    ribbon.frame:SetPoint("CENTER", ribbon.icon, "CENTER")
+    H.Art(ribbon.frame, "frame")
+    ribbon.title = H.Text(ribbon, 12, "bold", { 1, 0.82, 0 })
+    ribbon.title:SetPoint("LEFT", PX(48), 0)
     ribbon.title:SetText("BEFORE YOU PULL")
-    ribbon.title:SetTextColor(r, g, b)
+    ribbon.what = H.Text(ribbon, 16, "bold", { 1, 1, 1 })
+    ribbon.what:SetPoint("LEFT", ribbon.title, "RIGHT", PX(12), 0)
+    ribbon.why = H.Text(ribbon, 13, "body", { 1, 0.59, 0.47 })
+    ribbon.why:SetPoint("LEFT", ribbon.what, "RIGHT", PX(8), 0)
     ribbon.chips = {}
     ribbon:Hide()
     Cues.ribbon = ribbon
@@ -127,24 +151,6 @@ function Cues.ShowCard(text, seconds)
     c.text:SetText(text)
     c.hideAt = Now() + (seconds or 3.5)
     c:Show()
-end
-
-local function Chip(i)
-    local rb = Cues.ribbon
-    local chip = rb.chips[i]
-    if chip then return chip end
-    chip = CreateFrame("Frame", nil, rb)
-    chip:SetHeight(32)
-    chip.back = chip:CreateTexture(nil, "BACKGROUND")
-    chip.back:SetAllPoints(); chip.back:SetColorTexture(0.05, 0.06, 0.08, 0.88)
-    chip.edge = chip:CreateTexture(nil, "BORDER")
-    chip.edge:SetPoint("BOTTOMLEFT"); chip.edge:SetPoint("BOTTOMRIGHT"); chip.edge:SetHeight(3)
-    chip.text = chip:CreateFontString(nil, "OVERLAY")
-    ns.Theme.SetFont(chip.text, "bold", 16, "OUTLINE")
-    chip.text:SetPoint("CENTER")
-    chip.text:SetTextColor(1, 1, 1)
-    rb.chips[i] = chip
-    return chip
 end
 
 ---------------------------------------------------------------------------
@@ -258,12 +264,12 @@ function Cues.Missing()
     local bags = BagItems()
     for _, buff in ipairs(ns.JobData.buffs[class] or {}) do
         if buff.any then
-            local can, has = false, false
+            local can, has, spell = false, false, nil
             for _, n in ipairs(buff.any) do
-                if known[n] then can = true end
+                if known[n] then can = true; spell = spell or n end
                 if HasAura(n) then has = true end
             end
-            if can and not has then out[#out + 1] = { label = buff.label, say = buff.say, kind = "buff" } end
+            if can and not has then out[#out + 1] = { label = buff.label, say = buff.say, kind = "buff", spell = spell } end
         elseif buff.weapon then
             local can = false
             for _, n in ipairs(buff.weapon) do
@@ -291,11 +297,14 @@ function Cues.Missing()
             count = Safe(C_Item.GetItemCount, 6265) or 0
         end
         if count ~= nil and not Secret(count) and count < sup.low then
-            out[#out + 1] = { label = sup.label .. " " .. count, say = sup.say, kind = "supply" }
+            out[#out + 1] = { label = sup.label .. " " .. count, say = sup.say, kind = "supply",
+                icon = (sup.when == "firstaid" and "bandage") or (sup.when == "mana" and "drink") or (sup.when == "HUNTER" and "ammo") or "shard" }
         end
     end
     return out
 end
+
+local SUPPLY_ICON = { bandage = "INV_Misc_Bandage_15", drink = "INV_DRINK_07", ammo = "INV_Ammo_Arrow_02", shard = "INV_Misc_Gem_Amethyst_02" }
 
 function Cues.UpdateRibbon()
     Frames()
@@ -303,24 +312,19 @@ function Cues.UpdateRibbon()
     if InCombat() or not Cues.On() then rb:Hide(); return {} end
     local missing = Cues.Missing()
     Cues.missing = missing
-    local r, g, b = ns.ActionBars.ClassColor()
-    rb.title:SetTextColor(r, g, b)
-    local x, total = 0, 0
-    for i, m in ipairs(missing) do
-        local chip = Chip(i)
-        chip.text:SetText(m.label)
-        local w = math.max(90, (Safe(chip.text.GetStringWidth, chip.text) or 80) + 28)
-        chip:SetWidth(w)
-        if m.kind == "buff" then chip.edge:SetColorTexture(r, g, b, 1) else chip.edge:SetColorTexture(0.95, 0.62, 0.15, 1) end
-        chip:ClearAllPoints()
-        chip:SetPoint("LEFT", rb, "LEFT", x, 0)
-        chip:Show()
-        x = x + w + 8
-        total = x - 8
+    local first = missing[1]
+    if first then
+        local icon = first.spell and C_Spell and C_Spell.GetSpellTexture and Safe(C_Spell.GetSpellTexture, first.spell)
+        if type(icon) ~= "number" and type(icon) ~= "string" then
+            icon = "Interface\\Icons\\" .. (SUPPLY_ICON[first.icon or ""] or (first.kind == "buff" and "Ability_Warrior_BattleShout") or "INV_Misc_QuestionMark")
+        end
+        rb.icon:SetTexture(icon)
+        rb.what:SetText(first.label)
+        rb.why:SetText((first.kind == "buff" and "missing" or "low") .. (#missing > 1 and string.format("  +%d more", #missing - 1) or ""))
+        local w = ns.Hud.PX(48 + 12 + 16) + (Safe(rb.title.GetStringWidth, rb.title) or 120) + (Safe(rb.what.GetStringWidth, rb.what) or 100) + (Safe(rb.why.GetStringWidth, rb.why) or 60) + ns.Hud.PX(8)
+        if type(w) == "number" then rb:SetWidth(math.max(ns.Hud.PX(300), w)) end
     end
-    for i = #missing + 1, #rb.chips do rb.chips[i]:Hide() end
-    rb:SetWidth(math.max(total, 1))
-    rb:SetShown(#missing > 0)
+    rb:SetShown(first ~= nil)
     return missing
 end
 
@@ -437,8 +441,8 @@ ns.RegisterEvent("BAG_UPDATE_DELAYED", SoonRibbon)
 ns.RegisterEvent("UNIT_HEALTH", function(_, unit) if unit == "player" then ns.Try("cues", Cues.CheckReady) end end)
 ns.On("BARS_BUILT", function()
     if Cues.card then
-        Cues.card:ClearAllPoints(); Cues.card:SetPoint("TOP", ns.ActionBars.coreFrame, "BOTTOM", 0, -14)
-        Cues.ribbon:ClearAllPoints(); Cues.ribbon:SetPoint("BOTTOM", ns.ActionBars.coreFrame, "TOP", 0, 40)
+        Cues.card:ClearAllPoints(); Cues.card:SetPoint("BOTTOM", ns.ActionBars.coreFrame, "TOP", 0, ns.Hud.PX(96))
+        Cues.ribbon:ClearAllPoints(); Cues.ribbon:SetPoint("BOTTOM", ns.ActionBars.coreFrame, "TOP", 0, ns.Hud.PX(46))
     end
     After(2, function() ns.Try("cues", Cues.UpdateRibbon) end)
 end)

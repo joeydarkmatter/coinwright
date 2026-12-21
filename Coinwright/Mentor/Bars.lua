@@ -501,7 +501,10 @@ local function Report(changed, lost, auto, moved)
     end
     if #lines > 0 then ns.Print("Where your spells are now: " .. table.concat(lines, ";  ") .. ".") end
     if ns.ActionBars and ns.ActionBars.Keymap() == "one" and ns.ActionBars.built then
-        ns.Print(string.format("%s your bars: your top four on 1-4, then 5 opener, Q area, E big hit, R interrupt, F escape, C defend, T bandage, G eat or drink. Buffs sit left of the bar, supplies right of it. Don't like it? /cw bars undo.",
+        ns.Print(string.format("%s your bars: your top four on 1-4, then 5 opener, Q area, E big hit, R interrupt, F escape, C defend, T bandage, G eat or drink. Buffs and supplies sit in the column at the right edge. Don't like it? /cw bars undo.",
+            auto and "Updated" or "Arranged"))
+    elseif ns.ActionBars and ns.ActionBars.built then
+        ns.Print(string.format("%s your bars: core spells from key 1, then cooldowns and utility; buffs, food, drink, potions and bandages in the column at the right edge. Don't like it? /cw bars undo.",
             auto and "Updated" or "Arranged"))
     else
         ns.Print(string.format("%s your bars: core spells from key 1, then cooldowns and utility; buffs on the bottom-left bar; food, drink, potions and bandages on the bottom-right bar. Don't like it? Undo on the Mentor page, or /cw bars undo.",
@@ -518,6 +521,10 @@ end
 
 -- The button: arrange everything into the recommended layout.
 function Bars.Setup(auto)
+    -- 1.10.0: with Coinwright's bars on, nothing moves by itself until you
+    -- have picked your keys (1.9.0 arranged the old way before you were asked)
+    local AB = ns.ActionBars
+    if auto and AB and AB.On() and not AB.Keymap() then return 0 end
     if InCombat() then
         if auto then Bars.pending = true else ns.Print("Not in combat: I'll arrange your bars once the fight is over.") Bars.pending = true end
         return 0
@@ -607,6 +614,7 @@ ns.RegisterEvent("BAG_UPDATE_DELAYED", function()
     bagQueued = true
     C_Timer.After(2, function()
         bagQueued = false
+        if ns.ActionBars and ns.ActionBars.On() and not ns.ActionBars.Keymap() then return end -- wait for your keys
         if InCombat() then Bars.pending = true return end
         local layout, wanted = Bars.Layout(), {}
         local differs = false

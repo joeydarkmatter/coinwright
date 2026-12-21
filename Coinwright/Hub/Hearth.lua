@@ -178,7 +178,8 @@ function H.NextSteps(rec)
         end
     end
 
-    if ns.BiS and rec.bis then
+    -- 1.10.0 (Joey): no gear suggestions; the route is quests and leveling only
+    if ns.gearOnRoute and ns.BiS and rec.bis then
         local missing = ns.BiS.Missing(rec)
         if #missing > 0 then
             steps[#steps + 1] = { score = 40, icon = "Interface\\Icons\\INV_Chest_Chain_04",

@@ -205,7 +205,16 @@ function UI.Sorted(lists, rec)
     return lists
 end
 
+-- 1.10.0 (Joey: "the wishlist needs to go"): the cards and the box are
+-- off. The code stays for the tests; UI.off = false brings it back.
+UI.off = true
+
 function UI.Refresh()
+    if UI.off then
+        if holder then holder:Hide() end
+        if UI.window then UI.window:Hide() end
+        return
+    end
     if not ns.db or not ns.Acquire then return end
     ns.Acquire.UpdateWishes()
     local lists = UI.Lists()
@@ -721,6 +730,7 @@ end
 -- The Gear page's "Wish Lists" button and /cw wish: open the first list,
 -- or say plainly that there's none yet and offer "Get my gear".
 function UI.ShowAll()
+    if UI.off then ns.Print("The wish lists are gone (1.10.0): your route is quests and leveling only.") return false end
     UI.Refresh()
     local lists = UI.Lists()
     if #lists > 0 then

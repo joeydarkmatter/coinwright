@@ -9,8 +9,32 @@ local _, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
-WhatsNew.version = "1.9.0"
+WhatsNew.version = "1.10.0"
 WhatsNew.text = table.concat({
+    "|cff8ef0b5New in 1.10.0: the slim HUD, from the game's own art|r",
+    "Built from the mockup you said Build to. Not tested in the game yet.",
+    "",
+    "|cff8ef0b5Your bars|r",
+    "- ONE row at the bottom centre: your top four on 1-4 (bigger, frames in your class colour, with the order gems), then the eight jobs (5 Q E R F C T G) with their names under them.",
+    "- The buttons use the game's own action bar frames, slot, hover and glow. A lit spell gets the game's gold flipbook glow. Out of range: a red key and a red wash.",
+    "- Your rage, energy or mana sits above the top four, in the game's bar frame and colour.",
+    "- Buffs, food, potions and the right-hand bars: a slim column at the right edge, only the buttons that hold something, faded until you mouse over it.",
+    "- The old bar setup no longer runs on top (that gave you a second bar), and nothing is arranged until you've picked your keys.",
+    "- The keys question now waits its turn instead of being covered by this window, and comes back at the next login if you close it.",
+    "- The floating \"Order: Coinwright\" button is gone. The switch is in Settings: \"Gems follow your target\".",
+    "",
+    "|cff8ef0b5Your route|r",
+    "- Top centre: a gold arrow with no box, the yards, one line with the step and its count, and a thin bar. Click the arrow for the world map.",
+    "- Left side: a dark panel with the next step, where, how long, the quest, your XP and gold an hour and time to the next level, plus ? (why), » (skip) and × (stop). It stays up in fights.",
+    "- The meter strip steps aside while the panel shows your pace, and comes back when the guide is off.",
+    "- Quests and leveling only: the wish lists, gear farming, buying, crafting and gold-for-gear steps are gone, and gear is no longer in your gold target.",
+    "",
+    "|cff8ef0b5Supplies and the pull|r",
+    "- No supply row any more. A small chip shows beside the bar only when something runs low (amber or red) or a camp is burning. Hover a chip for every line.",
+    "- \"Before you pull\" is one dark pill above the bar with the icon of what's missing (\"+1 more\" when there's more).",
+    "",
+    "|cffffc58aNot tested in the game yet|r: the button art lines up, the proc glow plays, the red range wash, the keys question shows, the panel and arrow sizes on your screen. Send feedback with a screenshot.",
+    "",
     "|cff8ef0b5New in 1.9.0: the first complete version|r",
     "Everything from the mockups is in this one build, with 1.8.0's action bars.",
     "",
@@ -303,6 +327,7 @@ WhatsNew.text = table.concat({
 function WhatsNew.Show()
     ns.Popup.Show({
         title = "What's in Coinwright " .. WhatsNew.version,
+        key = "whatsnew", wait = true,
         text = WhatsNew.text,
         accept = "Open my route", onAccept = function() ns.Journal.Open("route") end,
         cancel = "Close",

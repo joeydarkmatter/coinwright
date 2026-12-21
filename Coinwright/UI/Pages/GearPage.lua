@@ -177,6 +177,7 @@ function page:Build(content, width)
         end
     end)
     self.wishes = ns.Widgets.Button(content, "Wish Lists", 150, function() ns.WishTracker.ShowAll() end)
+    self.wishes:Hide() -- 1.10.0: the wish lists are gone
     self.stats = T.Text(content, 12, "body", C.ink)
     self.stats:SetWidth(width - 16)
     self.list = T.Text(content, 12, "body", C.ink)

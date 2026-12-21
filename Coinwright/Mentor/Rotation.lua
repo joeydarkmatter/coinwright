@@ -164,20 +164,16 @@ local function Badge(button)
     b:SetAllPoints(button)
     b:SetFrameLevel((button:GetFrameLevel() or 1) + 8)
     b.text = b:CreateFontString(nil, "OVERLAY")
-    if button.cwSkin then
-        -- Coinwright's bars: a gem in the top-right corner
-        local size = button.cwBig and 26 or 20
+    if button.cwSkin == true then
+        -- Coinwright's bars: a faceted hex gem on the top-left corner
+        local size = (type(button.cwSize) == "number" and button.cwSize or 52) * 0.42
         b.gem = b:CreateTexture(nil, "ARTWORK")
+        b.isGem = true
         b.gem:SetSize(size, size)
-        b.gem:SetPoint("CENTER", b, "TOPRIGHT", -3, -3)
-        b.gem:SetTexture("Interface\\Buttons\\WHITE8X8")
-        b.gemEdge = b:CreateTexture(nil, "BORDER")
-        b.gemEdge:SetSize(size + 4, size + 4)
-        b.gemEdge:SetPoint("CENTER", b.gem, "CENTER")
-        b.gemEdge:SetColorTexture(0.05, 0.07, 0.09, 1)
-        ns.Theme.SetFont(b.text, "bold", button.cwBig and 18 or 14, "")
+        b.gem:SetPoint("CENTER", b, "TOPLEFT", size * 0.34, -size * 0.34)
+        ns.Theme.SetFont(b.text, "bold", size * 0.56, "")
         b.text:SetPoint("CENTER", b.gem, "CENTER", 0, 0)
-        b.text:SetTextColor(0.04, 0.05, 0.07)
+        b.text:SetTextColor(0.1, 0.06, 0.02)
     else
         ns.Theme.SetFont(b.text, "bold", 26, "THICKOUTLINE")
         b.text:SetPoint("CENTER", b, "TOP", 0, -12)
@@ -210,7 +206,7 @@ function Rot.Draw()
             if button and button.IsVisible and button:IsVisible() then
                 local b = Badge(button)
                 b.text:SetText(tostring(p.tier))
-                if b.gem then b.gem:SetVertexColor(c[1], c[2], c[3]) else b.text:SetTextColor(c[1], c[2], c[3]) end
+                if b.isGem == true then b.gem:SetTexture(ns.Hud.MEDIA .. "Gem" .. math.min(4, math.max(1, p.tier))) else b.text:SetTextColor(c[1], c[2], c[3]) end
                 b:Show()
                 Rot.state.shown[#Rot.state.shown + 1] = { name = p.name, tier = p.tier, slot = slot }
             end
@@ -275,27 +271,9 @@ function Rot.SetMode(mode)
     ns.Fire("ROTATION_CHANGED")
 end
 
-function Rot.ShowToggle()
-    if toggle or Settings().rotationNumbers == false then return end
-    local AB = ns.ActionBars
-    local host = (AB and AB.built and AB.coreFrame) or _G.MainActionBar or _G.MainMenuBar or _G.ActionButton1
-    if not host then return end
-    toggle = ns.Widgets.Button(UIParent, Rot.ToggleText(), 150, function()
-        Rot.SetMode(Settings().rotationMode == "default" and "auto" or "default")
-    end)
-    toggle:SetHeight(24)
-    toggle:SetPoint("RIGHT", host, "LEFT", -24, 0)
-    toggle:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Rotation numbers", 0.83, 0.63, 0.09)
-        GameTooltip:AddLine("Coinwright: the numbers follow your target (an elite, a caster, several enemies, one that runs away), and stay fixed for the whole fight.", 1, 1, 1, true)
-        GameTooltip:AddLine("Default: always the normal order.", 1, 1, 1, true)
-        GameTooltip:AddLine("Click to switch. Turn the numbers off in Settings or with /cw rotation off.", 0.8, 0.8, 0.8, true)
-        GameTooltip:Show()
-    end)
-    toggle:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    toggle:Show()
-end
+-- 1.10.0 (Joey: "bars all over the place"): the floating "Order" button
+-- is gone from the screen. The switch is in Settings and /cw rotation.
+function Rot.ShowToggle() end
 
 ---------------------------------------------------------------------------
 -- Report
@@ -320,14 +298,5 @@ function Rot.Report(add)
     if #missing > 0 then add("Known but not on your bars: %s", table.concat(missing, ", ")) end
 end
 
--- Coinwright's bars were built: the gems move onto them, the switch beside the core cluster.
-ns.On("BARS_BUILT", function()
-    ns.Try("rotation", function()
-        Rot.Update()
-        local AB = ns.ActionBars
-        if toggle and AB and AB.coreFrame then
-            toggle:ClearAllPoints()
-            toggle:SetPoint("RIGHT", AB.coreFrame, "LEFT", -24, 0)
-        end
-    end)
-end)
+-- Coinwright's bars were built: the gems move onto them.
+ns.On("BARS_BUILT", function() ns.Try("rotation", Rot.Update) end)

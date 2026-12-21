@@ -139,53 +139,98 @@ end
 ---------------------------------------------------------------------------
 -- The belt
 ---------------------------------------------------------------------------
-local TILE_W, TILE_H = 92, 46
+-- 1.10.0 (Joey's slim mockup): no row of tiles any more. A small chip
+-- shows up beside the bar only when something runs low (amber or red) or
+-- a camp is burning; green lines stay out of sight (they're in the report
+-- and on hover of a chip).
+local ICON = {
+    food = "INV_MISC_FOOD_11", drink = "INV_DRINK_07", bandage = "INV_Misc_Bandage_15", health = "INV_Potion_51",
+    repair = "INV_Hammer_20", bags = "INV_Misc_Bag_08", rested = "Spell_Nature_Sleep", fed = "INV_MISC_FOOD_11",
+    camp = "Spell_Fire_Fire", hearth = "INV_Misc_Rune_01",
+}
+Sup.ICON = ICON
 
-local function Tile(i)
+local function Chip(i)
     local t = Sup.tiles[i]
     if t then return t end
+    local H = ns.Hud
+    local PX = H.PX
     t = CreateFrame("Frame", nil, Sup.frame)
-    t:SetSize(TILE_W, TILE_H)
-    t.bg = t:CreateTexture(nil, "BACKGROUND")
-    t.bg:SetAllPoints(); t.bg:SetColorTexture(0.08, 0.10, 0.13, 0.92)
-    t.edge = t:CreateTexture(nil, "BORDER")
-    t.edge:SetPoint("BOTTOMLEFT"); t.edge:SetPoint("BOTTOMRIGHT"); t.edge:SetHeight(3)
-    t.label = T.Text(t, 11, "bold", GREY)
-    t.label:SetPoint("TOPLEFT", 6, -5)
-    t.label:SetWidth(TILE_W - 10); t.label:SetWordWrap(false)
-    t.value = T.Text(t, 15, "bold")
-    t.value:SetPoint("BOTTOMLEFT", 6, 8)
-    t.value:SetWidth(TILE_W - 10); t.value:SetWordWrap(false)
+    t:SetSize(PX(150), PX(50))
+    H.Panel(t, 0.78)
+    t.icon = t:CreateTexture(nil, "ARTWORK")
+    t.icon:SetSize(PX(32), PX(32))
+    t.icon:SetPoint("LEFT", PX(9), 0)
+    t.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    t.frame = t:CreateTexture(nil, "OVERLAY")
+    t.frame:SetSize(PX(32) * 96 / 78, PX(32) * 96 / 78)
+    t.frame:SetPoint("CENTER", t.icon, "CENTER")
+    H.Art(t.frame, "frame")
+    t.label = H.Text(t, 11, "bold", { 0.67, 0.67, 0.67 })
+    t.label:SetPoint("TOPLEFT", PX(52), -PX(9))
+    t.label:SetWidth(PX(92)); t.label:SetJustifyH("LEFT"); t.label:SetWordWrap(false)
+    t.value = H.Text(t, 16, "bold")
+    t.value:SetPoint("TOPLEFT", PX(52), -PX(24))
+    t.value:SetWidth(PX(92)); t.value:SetJustifyH("LEFT"); t.value:SetWordWrap(false)
+    t:EnableMouse(true)
+    t:SetScript("OnEnter", function(self) Sup.Tooltip(self) end)
+    t:SetScript("OnLeave", function() GameTooltip:Hide() end)
     Sup.tiles[i] = t
     return t
 end
 
+-- Which lines get a chip.
+function Sup.Chips(list)
+    local out = {}
+    for _, item in ipairs(list or {}) do
+        local running = item.key == "camp" and item.state ~= "info"
+        if item.state == "amber" or item.state == "red" or running then out[#out + 1] = item end
+    end
+    return out
+end
+
+-- Every line (also the green ones), on hover of a chip.
+function Sup.Tooltip(owner)
+    GameTooltip:SetOwner(owner, "ANCHOR_TOP")
+    GameTooltip:AddLine("Your supplies", 1, 0.82, 0.3)
+    for _, item in ipairs(Sup.last or {}) do
+        local c = item.colour or GREY
+        GameTooltip:AddDoubleLine(item.label, item.value, 0.8, 0.8, 0.8, c[1], c[2], c[3])
+    end
+    GameTooltip:AddLine("Chips show only when something runs low or a camp is burning.", 0.6, 0.6, 0.6, true)
+    GameTooltip:Show()
+end
+
 function Sup.Update()
     if not ns.db or not ns.Stats then return {} end
+    local PX = ns.Hud.PX
     if not Sup.frame then
         Sup.frame = CreateFrame("Frame", "CoinwrightSupplyBelt", UIParent)
-        Sup.frame:SetSize(10, TILE_H)
+        Sup.frame:SetSize(10, PX(50))
     end
     local f = Sup.frame
-    local anchor = ns.ActionBars.built and ns.ActionBars.jobFrame
+    local AB = ns.ActionBars
+    local anchor = AB.built and AB.rowFrame
     f:ClearAllPoints()
-    if anchor then f:SetPoint("BOTTOM", anchor, "TOP", 0, 26) else f:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 150) end
+    if anchor then f:SetPoint("BOTTOMLEFT", anchor, "BOTTOMRIGHT", PX(40), -PX(10)) else f:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, PX(150)) end
     if InCombat() or not Sup.On() then f:Hide() return Sup.last or {} end
     local list = Sup.Read()
-    for i, item in ipairs(list) do
-        local t = Tile(i)
+    local chips = Sup.Chips(list)
+    for i, item in ipairs(chips) do
+        local t = Chip(i)
         t.label:SetText(string.upper(item.label))
         t.value:SetText(item.value)
         t.value:SetTextColor(unpack(item.colour))
-        t.edge:SetColorTexture(item.colour[1], item.colour[2], item.colour[3], 1)
+        t.icon:SetTexture("Interface\\Icons\\" .. (ICON[item.key] or "INV_Misc_QuestionMark"))
         t:ClearAllPoints()
-        t:SetPoint("LEFT", f, "LEFT", (i - 1) * (TILE_W + 6), 0)
+        t:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", (i - 1) * (PX(150) + PX(10)), 0)
         t:Show()
     end
-    for i = #list + 1, #Sup.tiles do Sup.tiles[i]:Hide() end
-    f:SetWidth(math.max(1, #list * (TILE_W + 6) - 6))
-    f:Show()
+    for i = #chips + 1, #Sup.tiles do Sup.tiles[i]:Hide() end
+    f:SetWidth(math.max(1, #chips * (PX(160)) - PX(10)))
+    f:SetShown(#chips > 0)
     Sup.last = list
+    Sup.shown = chips
     Sup.CheckRed(list)
     return list
 end

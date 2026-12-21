@@ -1096,8 +1096,9 @@ function Guide.BuildPlanNow()
     -- crafting first when you can level it from your bags, gathering otherwise
     for _, g in ipairs(gathering) do GatherStep(rec, g[1], g[2], steps) end
     for _, c in ipairs(crafting) do CraftStep(rec, c[1], c[2], steps) end
-    -- gear you chose to get (gear module part 2)
-    if ns.Acquire then
+    -- 1.10.0 (Joey, "quests and leveling only"): gear steps (farm a drop,
+    -- buy, craft, save gold for it, the wish lists) are off the route
+    if ns.gearOnRoute and ns.Acquire then
         for _, step in ipairs(ns.Acquire.Steps(rec)) do steps[#steps + 1] = step end
     end
     -- professions you agreed to in the advice pop-up: their trainers come first

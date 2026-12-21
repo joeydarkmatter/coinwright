@@ -122,7 +122,7 @@ local function Handle(input)
     elseif command == "gear" then
         if rest == "check" then ns.BiS.Check() else ns.Journal.Open("gear") end
     elseif command == "wish" or command == "wishes" or command == "wishlist" then
-        ns.WishTracker.ShowAll()
+        ns.Print("The wish lists are gone (1.10.0): your route is quests and leveling only.")
     elseif command == "armory" then
         ns.Journal.Open("armory")
     elseif command == "new" or command == "whatsnew" then

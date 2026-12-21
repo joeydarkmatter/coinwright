@@ -68,13 +68,49 @@ local function Create()
         f:Hide()
         if fn then fn() end
     end)
-    f:SetScript("OnHide", function() f.onAccept, f.onCancel = nil, nil end)
+    f:SetScript("OnHide", function()
+        f.onAccept, f.onCancel = nil, nil
+        f.key = nil
+        -- 1.10.0: the next waiting message (the bars question used to be
+        -- replaced by "What's new" and never seen)
+        f.opts = nil
+        if Popup.replacing then return end
+        local nextOpts = table.remove(Popup.queue, 1)
+        if nextOpts then C_Timer.After(0.3, function() Popup.Show(nextOpts) end) end
+    end)
     return f
+end
+
+Popup.queue = {}
+
+-- opts.wait (messages Coinwright shows by itself: what's new, the keys
+-- question): while another message is open it waits its turn. A message
+-- you asked for comes up at once, and a waiting kind it covers comes back
+-- after it. opts.key: the same message is never queued twice.
+local function Queued(key)
+    if not key then return false end
+    for _, q in ipairs(Popup.queue) do if q.key == key then return true end end
+    return false
 end
 
 function Popup.Show(opts)
     Popup.frame = Popup.frame or Create()
     local f = Popup.frame
+    if f:IsShown() then
+        if opts.key and f.key == opts.key then return end
+        if opts.wait then
+            if not Queued(opts.key) then table.insert(Popup.queue, opts.first and 1 or #Popup.queue + 1, opts) end
+            return
+        end
+        local covered = f.opts
+        if covered and covered.wait and not Queued(covered.key) then table.insert(Popup.queue, 1, covered) end
+        f.opts = nil -- not re-queued again by the hide below
+        Popup.replacing = true
+        f:Hide()
+        Popup.replacing = false
+    end
+    f.opts = opts
+    f.key = opts.key
     f.title:SetText(opts.title or "Coinwright")
     local text = opts.text or ""
     local line = opts.dwarf and ns.Dwarf.Say(opts.dwarf, true)

@@ -291,9 +291,10 @@ function GoldPlan.Target(rec)
     profCost = profCost + 10 * S * #GoldPlan.ToLearn(rec)
     Part("Profession training", profCost, "the next rank of your professions")
 
-    -- gear the Auction House scans found (quest and dungeon gear is on the route instead)
+    -- 1.10.0 (Joey): no gold-for-gear any more; the route is quests and
+    -- leveling only, so gear upgrades are no longer part of the target
     local typical = Curve(GoldPlan.TYPICAL, level)
-    if ns.Gear and ns.Gear.Wanted then
+    if ns.gearOnRoute and ns.Gear and ns.Gear.Wanted then
         local sum, n = 0, 0
         for _, w in ipairs(ns.Gear.Wanted(rec)) do
             if w.price and w.price > 0 then
