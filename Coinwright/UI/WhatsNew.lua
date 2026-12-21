@@ -9,8 +9,15 @@ local _, ns = ...
 local WhatsNew = {}
 ns.WhatsNew = WhatsNew
 
-WhatsNew.version = "1.7.3"
+WhatsNew.version = "1.7.4"
 WhatsNew.text = table.concat({
+    "|cff2a6b1aFixed in 1.7.4 (from your reports)|r",
+    "- The gathering loop says where its stops come from, for example \"(spots: GatherMate2 + yours)\". Before, it said \"learned\" even when most stops were GatherMate2's.",
+    "- Every Mining or Herbalism step has a Find Minerals or Find Herbs button while tracking is off. Click it once and it goes away.",
+    "- Without GatherMate2 or Questie spots, the arrow now waits for 3 different veins or herbs. Mining the same vein 3 times doesn't count.",
+    "- Gear you now wear leaves your gear list by itself, so its card and the \"Equip it\" step go away.",
+    "- What you wear always counts as gear. A two-hander you bought, which isn't on the Auction House any more, stays your best. Shields and off hands are no longer suggested while you hold it, and old shield plans are taken off the list.",
+    "",
     "|cff2a6b1aNew in 1.7.3: GatherMate2 veins and herbs, and the shortest loop|r",
     "- With GatherMate2 and GatherMate2_Data on, Coinwright reads their veins and herbs while you play. Arrows, gathering loops and material farming use them, along with the ones you've mined and Questie's. Nothing is copied into Coinwright.",
     "- Forever's new nodes count as the normal one: Poor Copper Vein is Copper Vein, Wilted Peacebloom is Peacebloom.",

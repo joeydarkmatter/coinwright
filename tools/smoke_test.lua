@@ -593,7 +593,7 @@ for _, st in ipairs(farmPlan) do if st.kind == "gather" and st.id:find("Silverle
 -- 1.7.2: no Questie spots and nothing gathered here, so no arrow and no guess
 assert(farmStep and farmStep.noArrow and not farmStep.loop and not farmStep.place and farmStep.look, "Silverleaf: no arrow when nothing is known")
 assert(farmStep.what:find("doesn't know where") and farmStep.what:find("Nothing is guessed"), "says so plainly: " .. farmStep.what)
-assert(farmStep.how:find("Find Herbs") and farmStep.how:find("0 remembered"), "how: " .. farmStep.how)
+assert(farmStep.how:find("Find Herbs") and farmStep.how:find("0 different spots remembered"), "how: " .. farmStep.how)
 -- the Find Herbs button
 local tracking = { { name = "Find Herbs", active = false }, { name = "Find Minerals", active = false } }
 C_Minimap = { GetNumTrackingTypes = function() return #tracking end,
@@ -1443,6 +1443,7 @@ do
         [9102] = { "Round Shield", 4, 6, "INVTYPE_SHIELD", 20, { ITEM_MOD_STRENGTH_SHORT = 2 }, vendor = { 2 } },
         [9103] = { "Big Claymore", 2, 8, "INVTYPE_2HWEAPON", 21, { ITEM_MOD_STRENGTH_SHORT = 30 }, vendor = { 2 } },
         [9104] = { "Later Ring", 4, 0, "INVTYPE_FINGER", 27, { ITEM_MOD_STRENGTH_SHORT = 6 }, vendor = { 2 } },
+        [9105] = { "Bought Axe", 2, 1, "INVTYPE_2HWEAPON", 18, { ITEM_MOD_STRENGTH_SHORT = 40 } }, -- bought, gone from the Auction House
     }
     local saved = {}
     for _, k in ipairs({ "GetAllIds", "class", "subClass", "name", "requiredLevel", "itemLevel", "questRewards", "npcDrops", "vendors", "IdsByName" }) do saved[k] = lib.Item[k] end
@@ -1487,6 +1488,18 @@ do
     Build()
     assert(NS.BiS.SlotStatus(17, me) == "twohand", "holding the two-hander: off hand free")
     assert(NS.BiS.Describe(17, me):find("you hold a two-hander", 1, true), "off hand text when holding it")
+    -- 1.7.4: a two-hander you bought, no longer on the Auction House, still counts
+    wear = { [16] = 9105 }
+    Build()
+    assert(me.bis.slots["Main hand"].best[1].id == 9105 and NS.BiS.SlotStatus(16, me) == "best", "what you wear stays your best main hand")
+    assert(NS.BiS.SlotStatus(17, me) == "twohand", "off hand stays free with the bought two-hander")
+    -- a shield plan goes away; so does a plan for what you now wear
+    local realEq = IsEquippedItem
+    IsEquippedItem = function(id) return id == 9105 end
+    me.gearPlan = { [9102] = { name = "Round Shield" }, [9105] = { name = "Bought Axe" }, [9104] = { name = "Later Ring" } }
+    assert(NS.Acquire.Tidy(me) == 2 and me.gearPlan[9104] and not me.gearPlan[9102] and not me.gearPlan[9105], "worn and useless shield plans cleared")
+    IsEquippedItem = realEq
+    me.gearPlan = {}
     -- an empty ring slot: the first ring comes at 27
     assert(NS.BiS.SlotStatus(11, me) == "later", "ring: nothing yet, one comes later: " .. NS.BiS.SlotStatus(11, me))
     assert(NS.BiS.Describe(11, me):find("The first comes at level 27: Later Ring", 1, true), "ring says when the first comes")
@@ -2197,6 +2210,37 @@ do
         print("guide not running here: rebuild checked by hand")
     end
     Guide.step = oldStep
+    -- 1.7.4: the loop says where its stops come from
+    CoinwrightDB.learn.nodes.Mining = { [MAP] = { { 0.21, 0.21, 2 } } }
+    local mixed = Guide.FarmLoop("Mining", MAP, { nodes = { "Copper Vein" } })
+    assert(mixed[1].from == "GatherMate2 + yours" and Guide.LoopText(mixed):find("(spots: GatherMate2 + yours)", 1, true), "loop label: " .. tostring(mixed[1].from))
+    -- 1.7.4: the tracking button on every gathering step while tracking is off
+    local trk = { { name = "Find Minerals", active = false } }
+    C_Minimap = { GetNumTrackingTypes = function() return #trk end, GetTrackingInfo = function(i) return trk[i] end,
+        SetTracking = function(i, on) trk[i].active = on end }
+    local tstep = { id = "gather:Mining", kind = "gather", loop = mixed, map = MAP, profKey = "Mining", loopKnown = 999,
+        tier = { nodes = { "Copper Vein" } }, how = "x", done = function() return false end, progress = function() return "" end }
+    local before = Guide.step
+    Guide.step = tstep
+    if Guide.IsRunning() then
+        tstep.loopKnown = select(4, Guide.FarmLoop("Mining", MAP, tstep.tier))
+        Guide.Check()
+        assert(tstep.action == "Find Minerals" and tstep.onAction, "tracking button on a gathering step with an arrow")
+        tstep.onAction()
+        assert(trk[1].active and not tstep.action, "button turns tracking on and goes away")
+        Guide.Check()
+        assert(not tstep.action, "no button while tracking is on")
+    end
+    Guide.step = before
+    C_Minimap = nil
+    -- 1.7.4: one vein mined three times isn't three spots
+    _G.GatherMate2.gmdbs.Mining[1411] = nil
+    CoinwrightDB.learn.nodes.Mining = { [1411] = { { 0.5, 0.5, 3 } } }
+    local one, src1 = Guide.FarmLoop("Mining", 1411, { nodes = { "Copper Vein" } })
+    assert(src1 == "unknown" and #one == 0, "one vein mined 3 times: no arrow yet")
+    CoinwrightDB.learn.nodes.Mining[1411] = { { 0.5, 0.5, 3 }, { 0.6, 0.5, 1 }, { 0.5, 0.62, 1 } }
+    local three, src3 = Guide.FarmLoop("Mining", 1411, { nodes = { "Copper Vein" } })
+    assert(src3 == "learned" and #three == 3, "three different veins: the arrow starts")
     -- the report
     local lines = {}
     GMod.Report(function(fmt, ...) lines[#lines + 1] = string.format(fmt, ...) end)

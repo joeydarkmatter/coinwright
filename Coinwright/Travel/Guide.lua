@@ -148,9 +148,9 @@ function Guide.LoopText(loop)
     if not stops then return "" end
     if yards then
         local y = yards >= 1000 and string.format("%d,%03d", math.floor(yards / 1000), math.floor(yards % 1000)) or tostring(math.floor(yards + 0.5))
-        return string.format("%d stops, %s yd, about %d min a lap.", stops, y, mins)
+        return string.format("%d stops, %s yd, about %d min a lap%s.", stops, y, mins, loop[1].from and loop[1].from ~= "" and (" (spots: " .. loop[1].from .. ")") or "")
     end
-    return string.format("%d stops in one loop.", stops)
+    return string.format("%d stops in one loop%s.", stops, loop[1].from and loop[1].from ~= "" and (" (spots: " .. loop[1].from .. ")") or "")
 end
 
 Guide.LEARN_BEFORE_ARROW = 3
@@ -192,14 +192,14 @@ end
 
 -- A gathering step with no arrow yet: the button and the plain words.
 function Guide.NoSpotsText(prof, map, nodes)
-    local gathered = Guide.Gathered(prof, map)
+    local gathered = #ns.Learn.Spots(prof, map)
     local zone = Places.MapName(map) or "this zone"
     local what = (nodes and nodes[1]) or (prof == "Mining" and "ore" or "herbs")
     local verb = prof == "Mining" and "mine" or "pick"
     local gmNote = ns.GatherMate and ns.GatherMate.MissingText()
     return string.format("Coinwright doesn't know where the %s is in %s yet, so there's no arrow. Nothing is guessed.", what, zone)
             .. (gmNote and (" " .. gmNote) or ""),
-        string.format("1. Turn on %s (button below). 2. Look for yellow dots on the minimap and walk to the nearest. 3. Every node you %s is remembered, on all your characters. %d remembered here: the arrow starts once you've gathered %d.",
+        string.format("1. Turn on %s (button below). 2. Look for yellow dots on the minimap and walk to the nearest. 3. Every node you %s is remembered, on all your characters. %d different spots remembered here: the arrow starts once you've found %d.",
             TRACKING[prof] or "tracking", verb, gathered, Guide.LEARN_BEFORE_ARROW)
 end
 
@@ -245,17 +245,24 @@ function Guide.FarmLoop(prof, map, tier)
     local known = #points
     local loop = OrderLoop(Cluster(points, LOOP_STOPS), map)
     local source = learned > 0 and "learned" or gm > 0 and "gathermate" or (#loop > 0 and "questie" or "unknown")
+    -- where the stops come from, for the step and the report
+    local fromParts = {}
+    if gm > 0 then fromParts[#fromParts + 1] = "GatherMate2" end
+    if learned > 0 then fromParts[#fromParts + 1] = "yours" end
+    if #points - learned - gm > 0 then fromParts[#fromParts + 1] = "Questie" end
+    local from = table.concat(fromParts, " + ")
     -- Joey (1.7.2): never point at a guess. Questie's and GatherMate2's spots
     -- count at once; with only your own, the arrow waits until you've gathered three times here.
     local questiePoints = #points - learned
     local gathered = Guide.Gathered(prof, map)
-    if #loop == 0 or (questiePoints == 0 and gathered < Guide.LEARN_BEFORE_ARROW) then
+    -- three different spots, not one vein mined three times (Joey, 1.7.3 report)
+    if #loop == 0 or (questiePoints == 0 and learned < Guide.LEARN_BEFORE_ARROW) then
         return {}, "unknown", gathered, known
     end
     local name = Places.MapName(map)
     for i, p in ipairs(loop) do
         p.map, p.name, p.title = map, name, string.format("Patch %d of %d", i, #loop)
-        p.source = source
+        p.source, p.from = source, from
         -- "n" marks a world point for the arrow: keep the patch weight under another name
         p.weight, p.n = p.n, nil
     end
@@ -1340,6 +1347,24 @@ function Guide.Check()
             step.loopKnown = known
         end
     end
+    -- every gathering step gets the tracking button while tracking is off
+    if not step.noArrow and step.profKey and TRACKING[step.profKey] and (not step.onAction or step.trackingButton) then
+        local prof = step.profKey
+        local want = not Guide.TrackingOn(prof) and TRACKING[prof] or nil
+        if want ~= (step.trackingButton and step.action or nil) then
+            if want then
+                step.action, step.trackingButton = want, true
+                step.onAction = function()
+                    Guide.TurnOnTracking(prof)
+                    if Guide.TrackingOn(prof) then step.action, step.onAction, step.trackingButton = nil, nil, nil end
+                    ns.Fire("GUIDE_CHANGED")
+                end
+            else
+                step.action, step.onAction, step.trackingButton = nil, nil, nil
+            end
+            ns.Fire("GUIDE_CHANGED")
+        end
+    end
     if step.noArrow and step.map and step.profKey then
         local loop, source, _, known = Guide.FarmLoop(step.profKey, step.map, step.tier or { nodes = {} })
         if source ~= "unknown" and loop[1] then
@@ -1474,7 +1499,7 @@ function Guide.Dump()
         Add("   look: %s", step.look or "")
         if step.place then Add("   place: %s", PlaceText(step.place)) end
         if step.loop then
-            Add("   loop: %d spots in %s (%s)", #step.loop, Places.MapName(step.loop[1].map), step.loop[1].source or "?")
+            Add("   loop: %d spots in %s (%s)", #step.loop, Places.MapName(step.loop[1].map), step.loop[1].from or step.loop[1].source or "?")
             if step.nodeInfo then Add("   nodes: %s", step.nodeInfo) end
         end
         local p = step.place or (step.loop and step.loop[1])

@@ -1184,3 +1184,36 @@ function Acquire.Report(add, rec)
     end
     add("  weapon skills: %s", table.concat(parts, "; "))
 end
+
+local OFF_HAND = { INVTYPE_SHIELD = true, INVTYPE_HOLDABLE = true, INVTYPE_WEAPONOFFHAND = true }
+local function HoldingBestTwoHander(rec)
+    local e = rec.bis and rec.bis.slots and rec.bis.slots["Off hand"]
+    return e and e.status == "twohand" and e.holdingTwo and true or false
+end
+
+-- Gear you now wear is done: take it off the list, so its card and its
+-- "Equip it" step go away (Joey's 1.7.3 report: worn items still "getting").
+function Acquire.Tidy(rec)
+    rec = rec or ns.Character.GetCurrent()
+    if not rec or not rec.gearPlan then return 0 end
+    local done = 0
+    for id, p in pairs(rec.gearPlan) do
+        local name = (type(p) == "table" and p.name) or "your new gear"
+        if type(id) == "number" and Worn(id) then
+            rec.gearPlan[id] = nil
+            done = done + 1
+            ns.Print(string.format("Got it: %s is on. It's off your gear list.", name))
+        elseif type(id) == "number" and OFF_HAND[(ns.Gear.Info(id) or {}).equipLoc or ""] and HoldingBestTwoHander(rec) then
+            -- an off hand while you hold the two-hander that's your best: no use
+            rec.gearPlan[id] = nil
+            done = done + 1
+            ns.Print(string.format("Took %s off your gear list: your two-hander is better, and it uses both hands.", name))
+        end
+    end
+    if done > 0 then ns.Fire("GEAR_PLAN_CHANGED") end
+    return done
+end
+
+ns.RegisterEvent("PLAYER_EQUIPMENT_CHANGED", function() ns.Try("gear tidy", function() Acquire.Tidy() end) end)
+ns.On("PLAYER_READY", function() ns.Try("gear tidy", function() Acquire.Tidy() end) end)
+ns.On("BIS_UPDATED", function() ns.Try("gear tidy", function() Acquire.Tidy() end) end)

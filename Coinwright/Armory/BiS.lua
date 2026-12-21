@@ -306,6 +306,22 @@ local function WithWanted(rec, list)
                 src = { kind = "auction", where = "on the Auction House" .. (w.price and (", last seen for " .. ns.FormatMoney(w.price)) or "") } }
         end
     end
+    -- what you wear always counts: once a bought item leaves the Auction House,
+    -- the best can't drop below it (Joey's 1.7.3 report: two-hander lost, shields suggested)
+    local have = {}
+    for _, c in ipairs(out) do have[c.id] = true end
+    for _, g in ipairs(BiS.GROUPS) do
+        for _, slot in ipairs(g.slots) do
+            local link = GetInventoryItemLink and GetInventoryItemLink("player", slot)
+            local info = link and ns.Gear.Info(link)
+            local id = info and info.id
+            if id and not have[id] and LOC_GROUP[info.equipLoc or ""] then
+                have[id] = true
+                out[#out + 1] = { id = id, loc = info.equipLoc, group = LOC_GROUP[info.equipLoc], at = math.max(1, info.reqLevel or 1),
+                    src = { kind = "worn", where = "you wear it" } }
+            end
+        end
+    end
     return out
 end
 
@@ -421,7 +437,7 @@ function BiS.Build(rec, onDone, tries)
     local byGroup, missing = {}, 0
     for _, c in ipairs(WithWanted(rec, candidates)) do
         local seen = c.src.kind ~= "auction" or (ns.Prices and ns.Prices.GetAuction and ns.Prices.GetAuction(c.id))
-        if seen and c.at <= math.min(60, level + BiS.AHEAD) and c.at >= level - BiS.BEHIND then
+        if seen and c.at <= math.min(60, level + BiS.AHEAD) and (c.at >= level - BiS.BEHIND or c.src.kind == "worn") then
             local info = InfoOf(c.id)
             if info and (info.quality or 0) >= 5 then info = nil -- legendaries aren't leveling gear
             elseif info then
