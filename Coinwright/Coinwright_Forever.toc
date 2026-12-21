@@ -2,7 +2,7 @@
 ## Title: |cffd4a017Coinwright|r
 ## Notes: Your leveling companion: guide, action bars, spoken cues, professions and gold.
 ## Author: Joey Dark Matter
-## Version: 1.8.0
+## Version: 1.9.0
 ## X-Date: 2026-12-21
 ## X-Interface: 16001
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
@@ -61,6 +61,7 @@ Mentor\Bars.lua
 Mentor\Rotation.lua
 UI\ActionBars.lua
 Mentor\Cues.lua
+Mentor\Supplies.lua
 UI\TrainerAdvice.lua
 Wayfinder\Dungeons.lua
 Wayfinder\Profile.lua
@@ -77,6 +78,9 @@ Wayfinder\Gold.lua
 Wayfinder\Detours.lua
 Hub\Merchant.lua
 Hub\Hearth.lua
+Wayfinder\Stats.lua
+Hub\Camp.lua
+Hub\Mail.lua
 UI\Journal.lua
 UI\Pages\HearthPage.lua
 UI\Pages\MentorPage.lua
@@ -98,4 +102,5 @@ UI\AcquireList.lua
 UI\WishTracker.lua
 UI\MinimapButton.lua
 UI\ResumeTab.lua
+UI\Meter.lua
 Commands.lua

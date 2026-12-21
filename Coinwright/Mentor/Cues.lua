@@ -275,8 +275,10 @@ function Cues.Missing()
         end
     end
     local level = Safe(UnitLevel, "player") or 1
+    local belt = ns.Supplies and ns.Supplies.On()
     for _, sup in ipairs(ns.JobData.supplies) do
         local count
+        if belt and (sup.kind == "bandage" or sup.kind == "drink") then sup = { when = "belt" } end -- the supply belt shows these
         if sup.when == "firstaid" and HasFirstAid() then
             count = 0
             for _, it in ipairs(bags) do if ns.Bars.ConsumableKind(it.id, it.name) == "bandage" then count = count + it.count end end

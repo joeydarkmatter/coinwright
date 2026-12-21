@@ -342,7 +342,8 @@ local function SellStep(rec, steps)
 end
 
 local function MailStep(rec, steps)
-    if not HasNewMail or not HasNewMail() then return end
+    local fromAlt = ns.Mail and ns.Mail.WaitingFor()
+    if not fromAlt and (not HasNewMail or not HasNewMail()) then return end
     local place = Places.Find("mailbox", rec)
     local d = place and Places.Measure(place)
     if not d or d > 800 then return end -- only when one's close by
@@ -350,11 +351,12 @@ local function MailStep(rec, steps)
         id = "mail", kind = "mail", place = place,
         title = "Collect your mail",
         what = "Open the mailbox and take everything out.",
-        why = "Gold from Auction House sales, and anything that didn't sell, waits in your mail. It doesn't count until you collect it.",
+        why = fromAlt and string.format("%s sent you %s.", fromAlt.from or "Your other character", fromAlt.what or "items")
+            or "Gold from Auction House sales, and anything that didn't sell, waits in your mail. It doesn't count until you collect it.",
         how = "Click the mailbox, then Open All (or click each letter and take the gold and items).",
         look = "a mailbox: a small post box on a pole, usually by the inn, the bank or the Auction House",
         progress = function() return "" end,
-        done = function() return not HasNewMail() end,
+        done = function() return not (ns.Mail and ns.Mail.WaitingFor()) and not (HasNewMail and HasNewMail()) end,
     }
 end
 
@@ -1050,7 +1052,11 @@ function Guide.Choose(key, value)
     s.craftChoice = s.craftChoice or {}
     s.craftChoice[key] = value
     Guide.Invalidate()
-    ns.Dwarf.Say(value == "farm" and "guideFarm" or "guideBuy", true)
+    if key:find("^dungeon:") then
+        if ns.Leveling then ns.Leveling.Changed() end
+    else
+        ns.Dwarf.Say(value == "farm" and "guideFarm" or "guideBuy", true)
+    end
     Guide.Check()
     ns.Fire("GUIDE_CHANGED")
 end
@@ -1125,6 +1131,10 @@ function Guide.BuildPlanNow()
                 local d = step.place and Places.Measure(step.place)
                 -- a wish list step you can do on the spot (crafting, equipping) fits in now
                 local close = (d and d < 400) or (step.wish and not step.place and not step.loop)
+                -- crafting from your bags waits for a town on your route (Joey, 2026-12-21)
+                if (step.kind == "craft" or step.kind == "smelt") and not step.place and not step.wish then
+                    close = IsResting and IsResting() and true or false
+                end
                 -- class training on an even level is worth a short trip
                 if close or (step.kind == "train" and step.id:find("class", 1, true) and d and d < 2500)
                     or (step.profPick and d and (d < 600 or ((rec.level or 1) >= 10 and d < 4000))) then
@@ -1211,12 +1221,12 @@ local function Follow(step)
         ns.Popup.Show({
             title = step.title,
             text = step.what .. "\n\n" .. step.why,
-            dwarf = "guideAsk",
+            dwarf = step.dwarf or "guideAsk",
             accept = step.choices[1].label, onAccept = function() Guide.Choose(step.choiceKey, step.choices[1].value) end,
             cancel = step.choices[2].label, onCancel = function() Guide.Choose(step.choiceKey, step.choices[2].value) end,
         })
     end
-    if step.kind == "learn" then ns.Dwarf.Say("learnProf") end
+    Guide.SayStep(step)
     if step.loop then
         ns.Navigator.StartLoop(step.loop, true)
     elseif step.place then
@@ -1225,6 +1235,30 @@ local function Follow(step)
         ns.Navigator.ShowStepOnly()
     end
     ns.Fire("GUIDE_CHANGED")
+end
+
+-- Joey (2026-12-21): the voice reads each new step aloud. Voice E has a
+-- line for each kind of step; "Read the step's words" (Settings) also has
+-- the game's own text-to-speech read the step's title.
+local STEP_VOICE = {
+    pickup = "stepPickup", quest = "stepPickup", objective = "stepKill", kill = "stepKill", collect = "stepKill",
+    use = "stepKill", explore = "stepTravel", turnin = "stepTurnin", train = "stepTrain", geartrain = "stepTrain",
+    gather = "stepGather", wishgather = "stepGather", gearmat = "stepGather", smelt = "stepCraft", craft = "stepCraft",
+    gearcraft = "stepCraft", buy = "stepBuy", gearbuy = "stepBuy", vendor = "stepBuy", tool = "stepBuy",
+    sell = "stepSell", auction = "stepSell", dungeon = "stepDungeon", geardungeon = "stepDungeon", group = "stepDungeon",
+    repair = "stepRepair", restock = "stepRestock", mail = "stepMail", flight = "stepFlight", hearth = "stepHearth",
+    learn = "stepLearn", named = "stepTravel", detour = "stepGather",
+}
+Guide.STEP_VOICE = STEP_VOICE
+function Guide.SayStep(step)
+    local s = ns.db.settings
+    if s.readSteps == false then return end
+    local key = STEP_VOICE[step.kind or ""] or "stepGeneric"
+    -- after "step done" has had its moment
+    C_Timer.After(1.5, function() if Guide.step == step then ns.Dwarf.Say(key, true) end end)
+    if s.readStepWords and ns.Dwarf.SpeakText and step.title then
+        C_Timer.After(4, function() if Guide.step == step then ns.Dwarf.SpeakText(step.title) end end)
+    end
 end
 
 -- Why the leveling route can't run yet (nil when it can, or at level 60).
@@ -1265,7 +1299,7 @@ function Guide.Start()
     State().running = true
     State().paused = nil
     ns.Dwarf.Say("guideStart", true)
-    Follow(plan[1])
+    Follow(plan[1]) -- the step's own line follows a moment later
     return true
 end
 
@@ -1320,7 +1354,10 @@ end
 
 function Guide.Next(skipped)
     local plan = Guide.BuildPlan()
-    if not skipped then ns.Dwarf.Print("guideStepDone", true) end
+    if not skipped then
+        if ns.Stats then ns.Stats.StepDone() end
+        ns.Dwarf.Print("guideStepDone", true)
+    end
     if #plan == 0 then
         ns.Dwarf.Print("guideNothing", true)
         Guide.Stop()

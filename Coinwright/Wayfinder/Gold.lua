@@ -105,8 +105,15 @@ function GoldPlan.Suggest(rec)
     local race = rec.raceFile or rec.race or ""
     if race == "Tauren" then Want("Herbalism") end
     for _, k in ipairs(have) do Want(FEEDS[k]) end
-    for _, p in ipairs(PAIRS[rec.classFile or ""] or DEFAULT_PAIR) do Want(p) end
-    for _, p in ipairs(DEFAULT_PAIR) do Want(p) end
+    -- across your characters (Joey, 2026-12-21): what none of them has comes first,
+    -- so together they gather everything their crafters need
+    local others, byWho = GoldPlan.OtherProfessions(rec)
+    local rest = {}
+    for _, p in ipairs(PAIRS[rec.classFile or ""] or DEFAULT_PAIR) do rest[#rest + 1] = p end
+    for _, p in ipairs(DEFAULT_PAIR) do rest[#rest + 1] = p end
+    rest[#rest + 1] = "Skinning"
+    for _, p in ipairs(rest) do if not others[p] then Want(p) end end
+    for _, p in ipairs(rest) do Want(p) end
     local picks = {}
     for i = 1, math.max(0, 2 - #have) do picks[#picks + 1] = order[i] end
     local lines = {}
@@ -119,7 +126,32 @@ function GoldPlan.Suggest(rec)
         if p == "Skinning" and (rec.classFile == "HUNTER") then why = why .. " Hunters kill more beasts than anyone." end
         lines[#lines + 1] = p .. ": " .. why
     end
-    return { picks = picks, lines = lines, later = LATER[rec.classFile or ""], have = have }
+    local covered = {}
+    for p, who in pairs(byWho) do covered[#covered + 1] = string.format("%s (%s)", p, table.concat(who, ", ")) end
+    table.sort(covered)
+    if #covered > 0 then
+        lines[#lines + 1] = "Your other characters already have " .. table.concat(covered, ", ")
+            .. ". These picks fill the gaps, so together your characters gather what their crafters need. Mats can go between them by mail."
+    end
+    return { picks = picks, lines = lines, later = LATER[rec.classFile or ""], have = have, others = others }
+end
+
+-- Main professions your other characters have: set, and { prof = { names } }.
+function GoldPlan.OtherProfessions(rec)
+    local set, byWho = {}, {}
+    for key, other in pairs(ns.db and ns.db.characters or {}) do
+        if other ~= rec and key ~= (rec and rec.key) then
+            for _, prof in ipairs(other.professions or {}) do
+                if prof.kind == "primary" then
+                    local k = prof.key or prof.name
+                    set[k] = true
+                    byWho[k] = byWho[k] or {}
+                    table.insert(byWho[k], other.name or key)
+                end
+            end
+        end
+    end
+    return set, byWho
 end
 
 -- The professions you agreed to and haven't learned yet.

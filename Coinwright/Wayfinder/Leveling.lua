@@ -793,11 +793,20 @@ function Lev.PlanNow(rec)
     if #objectives == 0 and #pickups == 0 then hubs = Lev.Hubs(rec, prof, here) end
     local questScore = hubs and hubs[1] and hubs[1].score or (#objectives > 0 and 1.2 or 0)
     if dungeon and dungeon.score > questScore and (prof.mode == "dungeons" or #dungeon.quests >= 2) then
+        -- Joey (2026-12-21): ask before adding a dungeon to the route
+        -- (Dungeons-only mode is your answer already)
+        local answer = prof.mode == "dungeons" and "yes" or Lev.DungeonAnswer(rec, dungeon.dungeon.name)
+        if answer == nil then
+            steps[#steps + 1] = Lev.AskDungeonStep(rec, dungeon)
+            return steps
+        end
+        if answer == "yes" then
         Lev.activeDungeon = dungeon
         for _, it in ipairs(NNOrder(first, here)) do steps[#steps + 1] = it.step end
         Lev.DungeonSteps(dungeon, rec, steps, here)
         Lev.why = string.format("%s beats questing right now (%s mode).", dungeon.dungeon.name, prof.mode)
         return steps
+        end
     end
     Lev.activeDungeon = nil
 
@@ -958,6 +967,39 @@ function Lev.AskAbandon(byHand)
             rec.keepQuests[c.id] = true
         end,
     })
+end
+
+---------------------------------------------------------------------------
+-- Asking before a dungeon joins the route
+---------------------------------------------------------------------------
+-- "yes", "no" or nil (not asked yet). A "no" is asked again 2 levels later.
+function Lev.DungeonAnswer(rec, name)
+    local g = ns.db.settings.guide or {}
+    local v = g.craftChoice and g.craftChoice["dungeon:" .. name]
+    if v == "yes" then return "yes" end
+    if type(v) == "string" and v:find("^no") then
+        local at = tonumber(v:match("^no:(%d+)")) or 0
+        if (rec.level or 1) < at + 2 then return "no" end
+        return nil
+    end
+    return nil
+end
+
+function Lev.AskDungeonStep(rec, opt)
+    local d = opt.dungeon
+    local key = "dungeon:" .. d.name
+    return {
+        id = "ask:" .. key, kind = "choose", choiceKey = key,
+        title = "Add " .. d.name .. " to your route?",
+        what = string.format("%s fits your route now: %d quest%s inside and about %d minutes with a group.", d.name, #opt.quests,
+            #opt.quests == 1 and "" or "s", math.floor(opt.minutes + 0.5)),
+        why = "It gives more XP per hour than the quests around you, but it needs a group.",
+        how = "Add it and the route collects its quests, then helps you find a group. Not now keeps questing (asked again in 2 levels).",
+        choices = { { label = "Add it", value = "yes" }, { label = "Not now", value = "no:" .. tostring(rec.level or 1) } },
+        dwarf = "dungeonAsk",
+        progress = function() return "" end,
+        done = function() return Lev.DungeonAnswer(rec, d.name) ~= nil end,
+    }
 end
 
 ---------------------------------------------------------------------------

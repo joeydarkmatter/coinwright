@@ -11,7 +11,8 @@ local C = T.colors
 local page = {
     id = "mentor",
     module = "mentor",
-    title = "Mentor",
+    title = "Training",
+    subtitle = "Training",
     order = 1,
 }
 
@@ -73,6 +74,17 @@ function page:Refresh(content)
     for _, fs in ipairs(self.lines) do fs:Hide() end
     self.used, self.y = 0, -2
 
+    if ns.ActionBars and ns.ActionBars.KeyList then
+        Heading(self, "keys", "Your Keys")
+        local km = ns.ActionBars.Keymap()
+        Line(self, content, km == "one" and "One keymap: the same key does the same job on every character." or
+            km == "own" and "Your own keys. /cw bars keys one switches to the same keys on every character." or
+            "Coinwright will ask once which keys you want.", 12, C.inkSoft)
+        local ok, list = pcall(ns.ActionBars.KeyList)
+        for _, k in ipairs(ok and list or {}) do
+            Line(self, content, string.format("%s   %s:  %s", k.key, k.job, k.name or "(empty)"), 14, k.name and C.ink or C.inkSoft, 10)
+        end
+    end
     Heading(self, "trainer", "Your Class Trainer")
     if not M.HasTrainerList(rec) then
         Line(self, content, "I haven't met your class trainer yet. Talk to them once and I'll copy their whole list: from then on I'll tell you what's new on every level and what it costs.")

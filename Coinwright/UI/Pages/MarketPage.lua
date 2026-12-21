@@ -12,7 +12,7 @@ local Advisor = ns.Advisor
 
 local page = {
     id = "market",
-    module = "ledger",
+    module = "workshop",
     subtitle = "Market",
     title = "Market",
     order = 20,

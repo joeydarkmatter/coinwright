@@ -11,7 +11,8 @@ local C = T.colors
 local page = {
     id = "hearth",
     module = "hearth",
-    title = "Hearth",
+    title = "Today",
+    subtitle = "Today",
     order = 1,
     voice = "greeting",
 }
@@ -72,6 +73,10 @@ function page:Build(content, width)
     self.paceText = T.Text(content, 11, "body", C.inkSoft)
     self.paceText:SetPoint("TOPLEFT", self.roadBar, "BOTTOMLEFT", 0, -4)
     self.paceText:SetWidth(width - 8)
+    self.sessionHeading = T.Heading(content, "This Session", width)
+    self.sessionText = T.Text(content, 13, "body", C.ink)
+    self.sessionText:SetWidth(width - 8)
+    self.sessionText:SetSpacing(3)
 
     -- Your guide: always here, so a closed guide is one click away.
     local card = CreateFrame("Frame", nil, content, "BackdropTemplate")
@@ -171,6 +176,13 @@ function page:Refresh(content, width)
     local y = -2 - H(self.nameText) - 2 - H(self.descText) - 8
     self.levelBar:ClearAllPoints(); self.levelBar:SetPoint("TOPLEFT", 4, y)
     y = y - 20 - 6 - 20 - 4 - H(self.paceText) - 12
+    if ns.Stats then
+        self.sessionText:SetText(ns.Stats.SessionText(rec.level))
+        self.sessionHeading:ClearAllPoints(); self.sessionHeading:SetPoint("TOPLEFT", 4, y)
+        y = y - H(self.sessionHeading) - 12
+        self.sessionText:ClearAllPoints(); self.sessionText:SetPoint("TOPLEFT", 6, y)
+        y = y - H(self.sessionText) - 14
+    end
     card:ClearAllPoints(); card:SetPoint("TOPLEFT", 2, y)
     local cardH = math.max(62, 12 + H(card.title) + 3 + H(card.status) + 12, (card.button:GetHeight() or 28) + 20)
     card:SetHeight(cardH)

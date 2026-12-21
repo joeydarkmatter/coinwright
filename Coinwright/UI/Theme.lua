@@ -1,6 +1,7 @@
 --[[
   Coinwright - Theme
-  Colours, fonts and small building blocks for the old-scroll look.
+  Colours, fonts and small building blocks: dark and clean, in your class
+  colour, to match the action bars (1.9.0).
   Change a colour here and the whole journal follows.
 ]]
 
@@ -15,17 +16,21 @@ T.media = "Interface\\AddOns\\Coinwright\\Media\\"
 -- text on a plain light cream page, headings in dark brown, no busy
 -- texture behind words.
 T.colors = {
-    parchment = { 0.97, 0.94, 0.86 },
-    ink       = { 0.07, 0.05, 0.03 },
-    inkSoft   = { 0.13, 0.10, 0.06 },
-    gold      = { 0.36, 0.18, 0.02 },
+    -- 1.9.0 (Joey, 2026-12-21): the window is dark to match the bars, with
+    -- the same big, easy-to-read text: near-white words on near-black.
+    parchment = { 0.05, 0.07, 0.09 },
+    ink       = { 0.91, 0.93, 0.95 },
+    inkSoft   = { 0.78, 0.82, 0.86 },
+    gold      = { 0.95, 0.80, 0.45 },
     goldBar   = { 0.80, 0.60, 0.15 },
-    green     = { 0.16, 0.40, 0.10 },
-    red       = { 0.55, 0.12, 0.08 },
-    highlight = { 0.55, 0.36, 0.12 },
-    tabText   = { 1.00, 0.82, 0.10 }, -- gold text on the game's red buttons and the leather rail
+    green     = { 0.56, 0.94, 0.71 },
+    red       = { 1.00, 0.54, 0.54 },
+    highlight = { 0.78, 0.62, 0.40 },
+    line      = { 0.16, 0.19, 0.23 },
+    rail      = { 0.03, 0.04, 0.06 },
+    tabText   = { 0.84, 0.86, 0.89 },
     tabHover  = { 1.00, 1.00, 1.00 },
-    tabActive = { 1.00, 0.82, 0.30 },
+    tabActive = { 0.05, 0.07, 0.09 },
 }
 
 -- Bundled free fonts (SIL Open Font License, see Media\Fonts), picked to
@@ -112,36 +117,40 @@ T.art = {
 }
 
 -- Dresses a frame: "parchment" (pages, pop-ups) or "leather" (side rail).
+-- Both are dark now; the page gets a thin edge in your class colour.
 function T.Skin(frame, kind)
     local base = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
-    base:SetPoint("TOPLEFT", 4, -4)
-    base:SetPoint("BOTTOMRIGHT", -4, 4)
+    base:SetAllPoints()
     local art = frame:CreateTexture(nil, "BACKGROUND", nil, -7)
-    art:SetPoint("TOPLEFT", 4, -4)
-    art:SetPoint("BOTTOMRIGHT", -4, 4)
+    art:SetAllPoints()
+    art:Hide()
     if kind == "leather" then
-        base:SetColorTexture(0.24, 0.14, 0.07, 1)
-        if art:SetTexture(T.art.stone, "REPEAT", "REPEAT") ~= false then
-            art:SetHorizTile(true); art:SetVertTile(true)
-            art:SetVertexColor(0.55, 0.36, 0.22, 0.55)
-        end
+        base:SetColorTexture(T.colors.rail[1], T.colors.rail[2], T.colors.rail[3], 0.98)
     else
-        base:SetColorTexture(unpack(T.colors.parchment))
-        -- the page stays plain and even (no texture, no shading) so words stand out
-        art:Hide()
-    end
-    if frame.SetBackdrop then
-        frame:SetBackdrop({ edgeFile = T.art.goldBorder, edgeSize = 24, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
+        base:SetColorTexture(T.colors.parchment[1], T.colors.parchment[2], T.colors.parchment[3], 0.97)
+        if frame.SetBackdrop then
+            frame:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2 })
+            local r, g, b = T.ClassColor()
+            if frame.SetBackdropBorderColor then frame:SetBackdropBorderColor(r, g, b, 1) end
+        end
     end
     frame.skinBase, frame.skinArt = base, art
     return base, art
 end
 
--- An inked divider line with a small gold diamond in the middle.
+-- Your class colour (the bars, the step box and the window share it).
+function T.ClassColor()
+    local _, class = UnitClass and UnitClass("player")
+    local c = class and ((C_ClassColor and C_ClassColor.GetClassColor and C_ClassColor.GetClassColor(class)) or (RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]))
+    if c and c.r then return c.r, c.g, c.b end
+    return 0.78, 0.61, 0.43
+end
+
+-- A thin quiet line between sections.
 function T.Divider(parent, width)
     local tex = parent:CreateTexture(nil, "ARTWORK")
-    tex:SetTexture(T.media .. "Divider")
-    tex:SetSize(width or 300, 20)
+    tex:SetColorTexture(T.colors.line[1], T.colors.line[2], T.colors.line[3], 1)
+    tex:SetSize(width or 300, 1)
     return tex
 end
 
@@ -165,12 +174,12 @@ function T.SkillBar(parent, width, height)
 
     local bg = bar:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
-    bg:SetColorTexture(T.colors.ink[1], T.colors.ink[2], T.colors.ink[3], 0.25)
+    bg:SetColorTexture(0.10, 0.13, 0.16, 1)
 
     -- thin ink frame
     local function Edge(p1, p2, w, h)
         local e = bar:CreateTexture(nil, "OVERLAY")
-        e:SetColorTexture(T.colors.ink[1], T.colors.ink[2], T.colors.ink[3], 0.8)
+        e:SetColorTexture(T.colors.line[1], T.colors.line[2], T.colors.line[3], 1)
         e:SetPoint(p1)
         e:SetPoint(p2)
         if w then e:SetWidth(w) end

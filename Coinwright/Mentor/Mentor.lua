@@ -348,7 +348,7 @@ function Mentor.LevelUpLines(rec, level)
         cost = cost + (s.cost or 0)
     end
     if #new > 0 then
-        lines[#lines + 1] = string.format("|cff1e5a10New at your class trainer:|r %s, %s in all.", table.concat(new, ", "), ns.FormatMoney(cost))
+        lines[#lines + 1] = string.format("|cff8ef0b5New at your class trainer:|r %s, %s in all.", table.concat(new, ", "), ns.FormatMoney(cost))
     elseif not Mentor.HasTrainerList(rec) and level >= 2 then
         lines[#lines + 1] = "Visit your class trainer: there may be new skills. I'll read their list and tell you what's new from then on."
     end
@@ -361,7 +361,7 @@ function Mentor.LevelUpLines(rec, level)
     end
     for _, d in ipairs(D.dungeons) do
         if d.min - 1 == level and (not d.side or d.side == rec.faction) then
-            lines[#lines + 1] = string.format("You're ready for |cff7a4a10%s|r in %s (levels %d to %d).", d.name, d.zone, d.min, d.max)
+            lines[#lines + 1] = string.format("You're ready for |cffd8c8a8%s|r in %s (levels %d to %d).", d.name, d.zone, d.min, d.max)
         end
     end
     if level == D.dualSpec.level then

@@ -102,6 +102,12 @@ local function SpeakTTS(text)
     return ok
 end
 
+-- The game's own text-to-speech, for words voice E has no recording of.
+function Dwarf.SpeakText(text)
+    if Dwarf.VoiceMode() == "off" or not text then return false end
+    return SpeakTTS(text)
+end
+
 -- Voices one line. Returns true if something played.
 local function Voice(key, text, file, force)
     local mode = Dwarf.VoiceMode()

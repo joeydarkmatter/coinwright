@@ -12,7 +12,7 @@ local Gear = ns.Gear
 
 local page = {
     id = "armory",
-    module = "armory",
+    module = "hearth",
     title = "Armory",
     subtitle = "Auction finds",
     order = 25,
@@ -63,7 +63,7 @@ function page:Refresh(content)
     for _, slot in ipairs(ORDER) do
         local link = GetInventoryItemLink and GetInventoryItemLink("player", slot)
         local info = link and Gear.Info(link)
-        Add(string.format("%-10s %s%s", Gear.slotNames[slot] or slot, info and info.name or "|cff8a6a3aempty|r",
+        Add(string.format("%-10s %s%s", Gear.slotNames[slot] or slot, info and info.name or "|cffd8c8a8empty|r",
             info and string.format("  (score %d)", math.floor(Gear.Score(info, rec) + 0.5)) or ""))
     end
 
@@ -79,7 +79,7 @@ function page:Refresh(content)
         local craft = Gear.CraftText(w.id)
         Add(string.format("%s  %s, %s for %s%s%s", w.name or "?", w.slot or "?", Gear.UpgradeText(w.pct),
             w.price and ns.FormatMoney(w.price) or "?", ((w.reqLevel or 0) > (rec.level or 1) and (" (level " .. w.reqLevel .. ")") or "")
-                .. ((w.price and w.price > (GetMoney and GetMoney() or 0)) and "  |cff8a2a1acan't afford yet|r" or ""),
+                .. ((w.price and w.price > (GetMoney and GetMoney() or 0)) and "  |cffff8a8acan't afford yet|r" or ""),
             craft and ("\n      " .. craft) or ""), C.green)
     end
     self.scan:ClearAllPoints()

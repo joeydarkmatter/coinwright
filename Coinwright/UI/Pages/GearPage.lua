@@ -16,7 +16,7 @@ local C = T.colors
 
 local page = {
     id = "gear",
-    module = "armory",
+    module = "hearth",
     title = "Armory",
     subtitle = "Gear",
     order = 24,
@@ -264,8 +264,8 @@ function page:Refresh()
                 local st = BiS.SlotStatus(slot, rec)
                 local text = BiS.Describe(slot, rec)
                 if text and (n == 1 or st ~= "best") then
-                    local tag = st == "best" and "|cff2a6b1a[best]|r " or st == "upgrade" and "|cff8a5a00[upgrade]|r "
-                        or st == "empty" and "|cff8a2a1a[empty]|r " or st == "later" and "[later] " or ""
+                    local tag = st == "best" and "|cff8ef0b5[best]|r " or st == "upgrade" and "|cfff2c14e[upgrade]|r "
+                        or st == "empty" and "|cffff8a8a[empty]|r " or st == "later" and "[later] " or ""
                     lines[#lines + 1] = tag .. text
                 end
             end

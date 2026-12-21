@@ -115,6 +115,16 @@ local SECTIONS = {
             Toggle("Spoken cues", "Procs, five combo points, missing buffs and low supplies before a pull, and drink or eat after the kill. Repeated until it's done.",
                 function() return ns.Cues.On() end,
                 function(v) ns.ActionBars.Settings().cues = v; if not v and ns.Cues.ribbon then ns.Cues.ribbon:Hide() end end, true),
+            Toggle("Meter on screen", "A small strip with your XP and gold per hour this session, time to your next level and your gold target.",
+                function() return not (S().meter and S().meter.shown == false) end,
+                function(v) S().meter = S().meter or {}; S().meter.shown = v; ns.Meter.Update() end, true),
+            Toggle("Supply belt", "Tiles above your bars between fights: food, water, bandages, potions, repair, bag space, rested XP, Well Fed, camp and Hearthstone. Red ones are said out loud once a minute until fixed.",
+                function() return ns.Supplies.On() end,
+                function(v) ns.ActionBars.Settings().belt = v; ns.Supplies.Update() end, true),
+            Toggle("Read each new step", "The voice says what kind of step is next (\"Next up: hand it in\") when a step starts.",
+                function() return S().readSteps ~= false end, function(v) S().readSteps = v end, true),
+            Toggle("Read the step's words", "Also reads the step's title with the game's own text-to-speech voice (a different voice from Coinwright's).",
+                function() return S().readStepWords == true end, function(v) S().readStepWords = v end, false),
             Toggle("Minimap button", "The coin by the minimap. Left-click opens the journal, or resumes a paused guide.",
                 function() return not S().minimap.hide end,
                 function(v) S().minimap.hide = not v; ns.MinimapButton.UpdateVisibility() end, true),
@@ -201,9 +211,9 @@ local SECTIONS = {
             Stepper({ title = "Repair only below", desc = "Ask first when a repair costs more than this (always = never ask).", step = 5, min = 0, max = 500, default = 0,
                 get = function() return S().repairLimit or 0 end, set = function(v) S().repairLimit = v end,
                 fmt = function(v) return v == 0 and "always" or (v .. "g") end }),
-            Toggle("Keep my bars arranged", "Each time you learn a spell (after the fight), your bars are rearranged in the recommended layout, and the consumables bar follows your bags. Undo is on the Mentor page.",
+            Toggle("Keep my bars arranged", "Each time you learn a spell (after the fight), your bars are rearranged in the recommended layout, and the consumables bar follows your bags. Undo is on the Bars page.",
                 function() return S().autoBars ~= false end, function(v) S().autoBars = v end, true),
-            Toggle("Rotation numbers", "Big coloured numbers on your action buttons in the order to use them: 1 Gold, 2 Purple (when Gold is on cooldown), 3 Blue, 4 Green. They follow your target before the fight and stay fixed during it.",
+            Toggle("Rotation numbers", "Coloured number gems on your action buttons in the order to use them: 1 Gold, 2 Purple (when Gold is on cooldown), 3 Blue, 4 Green. They follow your target before the fight and stay fixed during it.",
                 function() return S().rotationNumbers ~= false end,
                 function(v) S().rotationNumbers = v; if v then ns.Rotation.Update(); ns.Rotation.ShowToggle() else ns.Rotation.Clear() end end, true),
             { kind = "button", title = "Set up my bars", desc = "Arrange your bars now: core spells from key 1, buffs bottom-left, food and potions bottom-right. Out of combat only.",
@@ -219,7 +229,7 @@ local SECTIONS = {
 local function ModuleRows(section)
     section.rows = {}
     for _, module in ipairs(ns.Modules.All()) do
-        if not module.core then
+        if not module.core and not module.hidden then
             local id = module.id
             table.insert(section.rows, {
                 kind = module.planned and "info" or "toggle",

@@ -167,6 +167,13 @@ end)
 
 -- Midnight-era clients can hand addons "secret" values that may be shown
 -- but not read. Coinwright never needs combat data, but we guard anyway.
+-- 11400 -> "11,400"
+function ns.Thousands(n)
+    local s = tostring(math.floor((n or 0) + 0.5))
+    local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+    return (out:gsub("^,", ""):gsub("^%-,", "-"))
+end
+
 function ns.IsReadable(value)
     if type(issecretvalue) == "function" and issecretvalue(value) then
         return false

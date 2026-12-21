@@ -185,6 +185,39 @@ LINES = {
     "readyPull": ["You're topped off. Ready to pull."],
     # --- the action bars themselves
     "barsOn": ["New action bars are on. Same keys on every character."],
+    # --- the route: each new step, by kind (read aloud when a step starts)
+    "stepPickup": ["Next up: grab a new quest.", "New quest to pick up. Let's go."],
+    "stepKill": ["Next up: quest objectives. Let's clear them.", "Objectives next. Pull them one at a time."],
+    "stepTurnin": ["Next up: hand it in.", "Quest's done. Let's turn it in."],
+    "stepTrain": ["Next up: train your new skills.", "Trainer time. Grab your new spells."],
+    "stepGather": ["Next up: gathering. Follow the arrow.", "Gathering run next. Grab everything on the loop."],
+    "stepCraft": ["Next up: crafting. Let's level that skill.", "Crafting next. Make the skill-ups."],
+    "stepBuy": ["Next up: buy what you need.", "Shopping stop next."],
+    "stepSell": ["Next up: sell your loot.", "Time to sell. Clear those bags."],
+    "stepTravel": ["Next up: travel. Follow the arrow.", "On the move. Follow the arrow."],
+    "stepDungeon": ["Next up: the dungeon. Find a group.", "Dungeon time. Let's get a group."],
+    "stepRepair": ["Next up: repair your gear."],
+    "stepRestock": ["Next up: restock food and water."],
+    "stepMail": ["Next up: check your mail."],
+    "stepFlight": ["Next up: grab this flight path."],
+    "stepHearth": ["Next up: set your hearthstone here."],
+    "stepLearn": ["Next up: learn a new profession."],
+    "stepGeneric": ["Next step is up. Check the box.", "New step. Take a look."],
+    "dungeonAsk": ["A dungeon fits your route. Want to add it?"],
+    # --- the supply belt (again once a minute until it's fixed)
+    "lowFood": ["Food is running low. Restock at the next vendor."],
+    "lowPotions": ["You're low on healing potions. Grab a few."],
+    "bagsFull": ["Bags are almost full. Let's sell on the way."],
+    "repairNow": ["Gear's breaking. Repair before the next pull."],
+    "fixOnWay": ["There's a vendor on the way. I can add the stop."],
+    # --- camping
+    "campHere": ["Good spot. Camp, eat, and we roll."],
+    "campLow": ["Camp buffs are running low. Ten minutes left."],
+    "campFireOut": ["The campfire is out. You can build a new one."],
+    "sleepingBag": ["Before you log off, lay out your sleeping bag."],
+    # --- mail for your other characters
+    "mailReady": ["Mail for your alt is ready. Press send."],
+    "mailWaiting": ["Your other character sent you mail. Grab it at the mailbox."],
 }
 
 

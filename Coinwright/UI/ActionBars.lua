@@ -549,6 +549,26 @@ ns.RegisterEvent("CURSOR_CHANGED", function() if AB.built then AB.Quiet() end en
 ---------------------------------------------------------------------------
 -- Report
 ---------------------------------------------------------------------------
+-- Your 12 main keys in words: key, job and what's on it (the Bars tab).
+function AB.KeyList()
+    local J, out = ns.JobData, {}
+    local slots = ns.Bars.MainSlots()
+    for i = 1, 12 do
+        local name
+        local slot = slots[i]
+        local ok, kind, id = pcall(GetActionInfo or function() end, slot)
+        if ok and kind == "spell" and id then
+            name = (C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(id)) or (GetSpellInfo and GetSpellInfo(id))
+        elseif ok and kind == "item" and id then
+            name = (C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)) or ("item " .. id)
+        elseif ok and kind == "macro" then
+            name = "a macro"
+        end
+        out[i] = { key = AB.KeyFor(i) or tostring(i), job = J.LABELS[J.ORDER[i]] or "", name = type(name) == "string" and name or nil }
+    end
+    return out
+end
+
 function AB.Report(add)
     local s = AB.Settings()
     add("Takeover %s, built %s, keys %s, quiet %s", s.takeover == false and "off" or "on", tostring(AB.built or false),

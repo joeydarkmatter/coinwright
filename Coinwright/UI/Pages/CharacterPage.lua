@@ -149,6 +149,14 @@ function page:Build(content, width)
     self.primaryHeading, self.primaryLine = T.Heading(content, "Professions", width)
     self.secondaryHeading, self.secondaryLine = T.Heading(content, "Secondary Skills", width)
     self.counselHeading, self.counselLine = T.Heading(content, "Coinwright's Counsel", width)
+    self.wayHeading, self.wayLine = T.Heading(content, "On the Way", width)
+    self.wayText = T.Text(content, 13, "body", C.ink)
+    self.wayText:SetWidth(width - 10)
+    self.wayText:SetSpacing(3)
+    self.altsHeading, self.altsLine = T.Heading(content, "Across Your Characters", width)
+    self.altsText = T.Text(content, 13, "body", C.ink)
+    self.altsText:SetWidth(width - 10)
+    self.altsText:SetSpacing(3)
 
     self.primaryEmpty = T.Text(content, 12, "body", C.inkSoft)
     self.primaryEmpty:SetWidth(width - 10)
@@ -240,6 +248,42 @@ function page:Refresh(content, width)
         "No main profession learned yet. Visit a profession trainer to begin.")
     Section(self.secondaryHeading, self.secondaryLine, secondaries, self.secondaryEmpty,
         "No secondary skills yet. Cooking and Fishing trainers are found in most towns.")
+
+    -- profession stops the guide will fit into your route
+    local WAY = { gather = true, craft = true, smelt = true, train = true, sell = true, learn = true, tool = true, mail = true }
+    local way = {}
+    if ns.Guide and ns.Guide.BuildPlan then
+        local ok, plan = pcall(ns.Guide.BuildPlan)
+        for _, step in ipairs(ok and plan or {}) do
+            if WAY[step.kind] and #way < 6 then way[#way + 1] = "•  " .. (step.title or "?") end
+        end
+    end
+    if #way == 0 then way[1] = "Nothing to fit in right now. Gathering, crafting and trainer stops show here when they're on your route." end
+    self.wayHeading:ClearAllPoints(); self.wayHeading:SetPoint("TOPLEFT", content, "TOPLEFT", 4, y)
+    y = y - 30
+    self.wayText:ClearAllPoints(); self.wayText:SetPoint("TOPLEFT", content, "TOPLEFT", 8, y)
+    self.wayText:SetText(table.concat(way, "\n"))
+    y = y - self.wayText:GetStringHeight() - 14
+
+    -- what your other characters already cover (Coinwright suggests the gaps)
+    local alts = {}
+    if ns.GoldPlan and ns.GoldPlan.OtherProfessions then
+        local _, byWho = ns.GoldPlan.OtherProfessions(rec)
+        local keys = {}
+        for k in pairs(byWho) do keys[#keys + 1] = k end
+        table.sort(keys)
+        for _, k in ipairs(keys) do alts[#alts + 1] = string.format("•  %s: %s", k, table.concat(byWho[k], ", ")) end
+        local ok, sug = pcall(ns.GoldPlan.Suggest, rec)
+        if ok and type(sug) == "table" and sug.picks and sug.picks[1] then
+            alts[#alts + 1] = "Suggested for this character (fills the gaps): " .. table.concat(sug.picks, " and ")
+        end
+    end
+    if #alts == 0 then alts[1] = "Log in on your other characters once so Coinwright can plan professions across all of them." end
+    self.altsHeading:ClearAllPoints(); self.altsHeading:SetPoint("TOPLEFT", content, "TOPLEFT", 4, y)
+    y = y - 30
+    self.altsText:ClearAllPoints(); self.altsText:SetPoint("TOPLEFT", content, "TOPLEFT", 8, y)
+    self.altsText:SetText(table.concat(alts, "\n"))
+    y = y - self.altsText:GetStringHeight() - 14
 
     self.counselHeading:ClearAllPoints()
     self.counselHeading:SetPoint("TOPLEFT", content, "TOPLEFT", 4, y)

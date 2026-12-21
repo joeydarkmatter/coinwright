@@ -11,7 +11,8 @@ local C = T.colors
 local page = {
     id = "roster",
     module = "roster",
-    title = "Roster",
+    title = "Your characters",
+    subtitle = "Alts",
     order = 50,
     tooltip = "All your characters, their professions and their gold.",
     voice = "roster",
@@ -45,6 +46,10 @@ local function CreateRow(parent, width)
     row.profs:SetPoint("TOPLEFT", row.faction, "BOTTOMLEFT", 2, -6)
     row.profs:SetWidth(width - 120)
     row.profs:SetWordWrap(false)
+
+    row.next = T.Text(row, 12, "body", C.inkSoft)
+    row.next:SetPoint("TOPLEFT", row.profs, "BOTTOMLEFT", 0, -4)
+    row.next:SetWidth(width - 20)
 
     row.seen = T.Text(row, 10, "body", C.inkSoft)
     row.seen:SetPoint("BOTTOMRIGHT", -6, 8)
@@ -96,6 +101,8 @@ function page:Refresh(content, width)
         end
         local isMe = rec.key == ns.currentKey
         row.name:SetText(rec.name .. (isMe and "  (you)" or ""))
+        local cc = rec.classFile and ((C_ClassColor and C_ClassColor.GetClassColor and C_ClassColor.GetClassColor(rec.classFile)) or (RAID_CLASS_COLORS and RAID_CLASS_COLORS[rec.classFile]))
+        if cc and cc.r then row.name:SetTextColor(cc.r, cc.g, cc.b) else row.name:SetTextColor(unpack(C.ink)) end
         local gearText = ""
         if rec.bis and rec.bis.slots and ns.BiS then
             local good, total = 0, 0
@@ -104,7 +111,9 @@ function page:Refresh(content, width)
             end
             gearText = string.format(", gear: %d of %d slots best at level %d", good, total, rec.bis.level or 0)
         end
-        row.desc:SetText(string.format("Level %d %s%s", rec.level or 0, rec.className or "", gearText))
+        local bubbles = ns.Character.RestedNow(rec)
+        local restText = bubbles and (bubbles >= 0.1 and string.format(", rested %.1f bubbles%s", bubbles, bubbles >= 29.9 and " (full)" or "") or ", no rested XP") or ""
+        row.desc:SetText(string.format("Level %d %s%s%s", rec.level or 0, rec.className or "", restText, gearText))
         row.money:SetText(ns.FormatMoney(rec.money))
 
         local profs = {}
@@ -113,8 +122,14 @@ function page:Refresh(content, width)
         end
         row.profs:SetText(#profs > 0 and table.concat(profs, ",  ") or "No professions yet")
         row.seen:SetText(isMe and "" or TimeAgo(rec.lastSeen))
+        local nextBits = {}
+        if rec.nextStep then nextBits[#nextBits + 1] = (isMe and "Now: " or "Next: ") .. rec.nextStep .. (rec.nextStepZone and (" (" .. rec.nextStepZone .. ")") or "") end
+        local waiting = ns.Mail and ns.Mail.WaitingFor(rec.key)
+        if waiting then nextBits[#nextBits + 1] = "|cff9cc7ffMail waiting from " .. (waiting.from or "?") .. "|r" end
+        row.next:SetText(table.concat(nextBits, "   ·   "))
         row.shade:SetColorTexture(C.ink[1], C.ink[2], C.ink[3], isMe and 0.18 or 0.08)
-        local h = math.max(ROW_HEIGHT, 6 + math.max(22, row.name:GetStringHeight() or 20) + 6 + (row.profs:GetStringHeight() or 16) + 10)
+        local h = math.max(ROW_HEIGHT, 6 + math.max(22, row.name:GetStringHeight() or 20) + 6 + (row.profs:GetStringHeight() or 16) + 10
+            + ((row.next:GetText() or "") ~= "" and ((row.next:GetStringHeight() or 14) + 4) or 0))
         row:SetHeight(h)
         row:Show()
         y = y - h - 6

@@ -169,7 +169,7 @@ local function FillRow(row, content, y, e)
     row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, y)
     row.place, row.refine, row.extra = e.place, e.refine, e.extra
     row.icon:SetTexture(e.icon or "Interface\\Icons\\INV_Misc_Map_01")
-    row.name:SetText((e.ready and "|cff2a6619*|r " or "") .. e.label)
+    row.name:SetText((e.ready and "|cff8ef0b5*|r " or "") .. e.label)
     row.detail:SetText((e.why and (e.why .. "  ·  ") or "") .. Where(e.place))
     row.shade:SetColorTexture(C.ink[1], C.ink[2], C.ink[3], e.ready and 0.15 or 0.07)
 end
@@ -219,8 +219,8 @@ function page:Refresh(content, width)
         end
         local current = ns.Guide.IsRunning() and ns.Guide.step and ns.Guide.step.id == step.id
         local progress = step.progress and step.progress() or ""
-        fs:SetText(string.format("%s|cff9e6b0d%d. %s|r%s\n%s\n|cff6b4a25Why:|r %s\n|cff6b4a25How:|r %s",
-            current and "|cff2a6619>> |r" or "", i, step.title, progress ~= "" and ("  (" .. progress .. ")") or "",
+        fs:SetText(string.format("%s|cfff2c14e%d. %s|r%s\n%s\n|cffd8c8a8Why:|r %s\n|cffd8c8a8How:|r %s",
+            current and "|cff8ef0b5>> |r" or "", i, step.title, progress ~= "" and ("  (" .. progress .. ")") or "",
             step.what, step.why or "", step.how or ""))
         Place(fs, y, 12)
         fs:Show()
@@ -248,7 +248,7 @@ function page:Refresh(content, width)
     Place(self.status, y)
     if Nav.IsGuiding() then
         local d = Nav.dest
-        self.status:SetText("Guiding you to |cff2a6619" .. (d.name or d.title or "?") .. "|r in " .. Places.MapName(d.map)
+        self.status:SetText("Guiding you to |cff8ef0b5" .. (d.name or d.title or "?") .. "|r in " .. Places.MapName(d.map)
             .. (#Nav.route > 0 and string.format(", then %d more stop%s.", #Nav.route, #Nav.route == 1 and "" or "s") or "."))
         self.stop:ClearAllPoints()
         self.stop:SetPoint("TOPRIGHT", content, "TOPRIGHT", -4, y + 2)

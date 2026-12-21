@@ -66,6 +66,7 @@ function Rot.Set(rec)
     local role = Rot.Role(rec)
     if role == "healer" and sets.healer then return sets.healer, "healer" end
     if role == "tank" then
+        if sets.tank then return sets.tank, "tank" end
         for _, s in ipairs(S.Specs(rec.classFile)) do
             if s[2] == "tank" and sets[s[1]] then return sets[s[1]], s[1] end
         end

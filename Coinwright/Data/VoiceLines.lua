@@ -297,4 +297,102 @@ ns.VoiceLines = {
     barsOn = {
         { "New action bars are on. Same keys on every character.", "barsOn_1" },
     },
+    stepPickup = {
+        { "Next up: grab a new quest.", "stepPickup_1" },
+        { "New quest to pick up. Let's go.", "stepPickup_2" },
+    },
+    stepKill = {
+        { "Next up: quest objectives. Let's clear them.", "stepKill_1" },
+        { "Objectives next. Pull them one at a time.", "stepKill_2" },
+    },
+    stepTurnin = {
+        { "Next up: hand it in.", "stepTurnin_1" },
+        { "Quest's done. Let's turn it in.", "stepTurnin_2" },
+    },
+    stepTrain = {
+        { "Next up: train your new skills.", "stepTrain_1" },
+        { "Trainer time. Grab your new spells.", "stepTrain_2" },
+    },
+    stepGather = {
+        { "Next up: gathering. Follow the arrow.", "stepGather_1" },
+        { "Gathering run next. Grab everything on the loop.", "stepGather_2" },
+    },
+    stepCraft = {
+        { "Next up: crafting. Let's level that skill.", "stepCraft_1" },
+        { "Crafting next. Make the skill-ups.", "stepCraft_2" },
+    },
+    stepBuy = {
+        { "Next up: buy what you need.", "stepBuy_1" },
+        { "Shopping stop next.", "stepBuy_2" },
+    },
+    stepSell = {
+        { "Next up: sell your loot.", "stepSell_1" },
+        { "Time to sell. Clear those bags.", "stepSell_2" },
+    },
+    stepTravel = {
+        { "Next up: travel. Follow the arrow.", "stepTravel_1" },
+        { "On the move. Follow the arrow.", "stepTravel_2" },
+    },
+    stepDungeon = {
+        { "Next up: the dungeon. Find a group.", "stepDungeon_1" },
+        { "Dungeon time. Let's get a group.", "stepDungeon_2" },
+    },
+    stepRepair = {
+        { "Next up: repair your gear.", "stepRepair_1" },
+    },
+    stepRestock = {
+        { "Next up: restock food and water.", "stepRestock_1" },
+    },
+    stepMail = {
+        { "Next up: check your mail.", "stepMail_1" },
+    },
+    stepFlight = {
+        { "Next up: grab this flight path.", "stepFlight_1" },
+    },
+    stepHearth = {
+        { "Next up: set your hearthstone here.", "stepHearth_1" },
+    },
+    stepLearn = {
+        { "Next up: learn a new profession.", "stepLearn_1" },
+    },
+    stepGeneric = {
+        { "Next step is up. Check the box.", "stepGeneric_1" },
+        { "New step. Take a look.", "stepGeneric_2" },
+    },
+    dungeonAsk = {
+        { "A dungeon fits your route. Want to add it?", "dungeonAsk_1" },
+    },
+    lowFood = {
+        { "Food is running low. Restock at the next vendor.", "lowFood_1" },
+    },
+    lowPotions = {
+        { "You're low on healing potions. Grab a few.", "lowPotions_1" },
+    },
+    bagsFull = {
+        { "Bags are almost full. Let's sell on the way.", "bagsFull_1" },
+    },
+    repairNow = {
+        { "Gear's breaking. Repair before the next pull.", "repairNow_1" },
+    },
+    fixOnWay = {
+        { "There's a vendor on the way. I can add the stop.", "fixOnWay_1" },
+    },
+    campHere = {
+        { "Good spot. Camp, eat, and we roll.", "campHere_1" },
+    },
+    campLow = {
+        { "Camp buffs are running low. Ten minutes left.", "campLow_1" },
+    },
+    campFireOut = {
+        { "The campfire is out. You can build a new one.", "campFireOut_1" },
+    },
+    sleepingBag = {
+        { "Before you log off, lay out your sleeping bag.", "sleepingBag_1" },
+    },
+    mailReady = {
+        { "Mail for your alt is ready. Press send.", "mailReady_1" },
+    },
+    mailWaiting = {
+        { "Your other character sent you mail. Grab it at the mailbox.", "mailWaiting_1" },
+    },
 }

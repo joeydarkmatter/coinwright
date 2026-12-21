@@ -793,15 +793,15 @@ SlashCmdList.COINWRIGHT("version")
 -- 0.9.0: the hub
 local Mods = NS.Modules
 assert(NS.Journal.currentPage, "journal open")
-NS.Journal.ShowModule("ledger")
-assert(NS.Journal.currentModule == "ledger", "ledger module")
-NS.Journal.ShowPage("goals"); NS.Journal.ShowModule("hearth"); NS.Journal.ShowModule("ledger")
+NS.Journal.ShowModule("workshop")
+assert(NS.Journal.currentModule == "workshop", "workshop module")
+NS.Journal.ShowPage("goals"); NS.Journal.ShowModule("hearth"); NS.Journal.ShowModule("workshop")
 assert(NS.Journal.currentPage == "goals", "module remembers its last page")
-Mods.SetEnabled("ledger", false)
-assert(NS.Journal.currentPage == "hearth" and not NS.Journal.frame.tabs.ledger._shown, "switched-off module loses its tab")
+Mods.SetEnabled("workshop", false)
+assert(NS.Journal.currentPage == "hearth" and not NS.Journal.frame.tabs.workshop._shown, "switched-off module loses its tab")
 NS.Journal.ShowPage("market")
 assert(NS.Journal.currentPage == "hearth", "pages of a switched-off module don't open")
-Mods.SetEnabled("ledger", true)
+Mods.SetEnabled("workshop", true)
 Mods.SetEnabled("hearth", false)
 assert(Mods.IsEnabled("hearth") and not Mods.IsEnabled("warcouncil"), "core stays on, planned stays off")
 NS.Journal.ShowPage("settings")
@@ -2365,4 +2365,157 @@ do
     assert(table.concat(lines, "\n"):find("Takeover on, built true"), "bars report")
     SetOverrideBindingClick, ClearOverrideBindings = nil, nil
     print("1.8.0 CHECK PASSED")
+end
+-- 1.9.0: the first complete version (route box, belt, camp, meter, mail, six tabs)
+do
+    local Stats, Sup, Camp, Mail, Meter = NS.Stats, NS.Supplies, NS.Camp, NS.Mail, NS.Meter
+    local rec = NS.Character.GetCurrent()
+    -- gold by source, learned per level
+    Stats.StartSession()
+    MONEY = MONEY or 0
+    local m0 = MONEY
+    ev(frames[1], "MERCHANT_CLOSED"); ev(frames[1], "MAIL_CLOSED"); ev(frames[1], "BANKFRAME_CLOSED")
+    MONEY = m0 + 500; Stats.OnMoney()
+    assert(Stats.session.by.loot == 500, "money with nothing open is loot")
+    ev(frames[1], "QUEST_TURNED_IN"); MONEY = MONEY + 2000; Stats.OnMoney()
+    assert(Stats.session.by.quests == 2000, "money right after a turn-in is quests")
+    ev(frames[1], "MERCHANT_SHOW"); MONEY = MONEY + 300; Stats.OnMoney(); MONEY = MONEY - 100; Stats.OnMoney(); ev(frames[1], "MERCHANT_CLOSED")
+    assert(Stats.session.by.vendor == 300 and Stats.session.spent == 100, "vendor sales and spending " .. tostring(Stats.session.by.vendor) .. " " .. tostring(Stats.session.spent) .. " " .. tostring(Stats.session.by.quests))
+    assert(Stats.session.earned == 2800, "session earned total")
+    Stats.session.start = GetTime() - 600
+    local s = Stats.Session()
+    assert(s.goldPerHour and math.abs(s.goldPerHour - 2800 * 6) < 50, "gold per hour over the whole session: " .. tostring(s.goldPerHour))
+    assert(Stats.SessionText(rec.level):find("from quests"), "Today's session card names the sources")
+    -- step times and supply use, learned
+    Stats.DB().steps.kill = { n = 3, secs = 540 }
+    assert(math.abs(Stats.StepMinutes("kill") - 3) < 0.01, "learned step minutes")
+    Stats.DB().steps.turnin = { n = 2, secs = 100 }
+    assert(Stats.StepMinutes("turnin") == nil, "needs 3 steps before guessing")
+    local a, r = Sup.Lines("drink")
+    assert(a == 10 and r == 4, "water starts at Joey's lines (10/4)")
+    Stats.DB().use.food = { used = 12, mins = 120 }
+    a, r = Sup.Lines("food")
+    assert(a == 6 and r == 2, "food lines from your real rate: " .. a .. "/" .. r)
+    a, r = Sup.Lines("repair")
+    assert(a == 50 and r == 25, "repair lines")
+    -- the belt: one free bag slot is red and gets the voice
+    local realFree = C_Container.GetContainerNumFreeSlots
+    C_Container.GetContainerNumFreeSlots = function(b) return b == 0 and 1 or 0, 0 end
+    Sup.redKey = nil
+    local before = #clipsPlayed
+    local list = Sup.Update()
+    local bags
+    for _, t in ipairs(list) do if t.key == "bags" then bags = t end end
+    assert(bags and bags.state == "red" and bags.value == "1 free", "bag tile red at 1 free")
+    local said = {}
+    for _, t in ipairs(Sup.Red(list)) do said[t.key] = true end
+    assert(said.bags and not said.health and not said.bandage, "bags nag; potions and bandages wait until you use them")
+    local spoke = {}
+    for i = before + 1, #clipsPlayed do spoke[#spoke + 1] = tostring(clipsPlayed[i]) end
+    assert(table.concat(spoke, " "):find("lowFood"), "first red tile speaks: " .. table.concat(spoke, " "))
+    C_Container.GetContainerNumFreeSlots = function(b) return b == 0 and 5 or 0, 0 end
+    list = Sup.Update()
+    for _, t in ipairs(list) do if t.key == "bags" then assert(t.state == "amber", "5 free is amber") end end
+    C_Container.GetContainerNumFreeSlots = function(b) return b == 0 and 12 or 0, 0 end
+    list = Sup.Update()
+    for _, t in ipairs(list) do if t.key == "bags" then assert(t.state == "green", "12 free is green") end end
+    for _, t in ipairs(Sup.Red(list)) do assert(t.key ~= "bags", "bags no longer red") end
+    C_Container.GetContainerNumFreeSlots = realFree
+    -- camp: the fire timer starts from your cast, the tile shows it
+    local realName = C_Spell.GetSpellName
+    C_Spell.GetSpellName = function(id) if id == 818 then return "Basic Campfire" end return realName(id) end
+    local realKnown = NS.Bars.KnownSpells
+    NS.Bars.KnownSpells = function() local l = realKnown() l[#l + 1] = { name = "Basic Campfire", id = 818 } return l end
+    assert(Camp.KnowsFire(), "knows the campfire")
+    Camp.OnCast(818)
+    assert(Camp.FireLeft() and Camp.FireLeft() > 590, "campfire burns 10 minutes")
+    local tile = Camp.Tile()
+    assert(tile and tile.value:find("Fire"), "camp tile shows the fire")
+    assert(table.concat(Camp.Lines(), " "):find("Campfire burns"), "camp timers in words")
+    Camp.fireUntil = false
+    -- bound camp objects are never mailed
+    local realTI = C_TooltipInfo.GetBagItem
+    C_TooltipInfo.GetBagItem = function() return { lines = { { leftText = "Camp Tent" }, { leftText = "Soulbound" } } } end
+    assert(Camp.CanMail(0, 1) == false, "soulbound: can't mail")
+    C_TooltipInfo.GetBagItem = function() return { lines = { { leftText = "Camp Tent" } } } end
+    assert(Camp.CanMail(0, 1) == true, "unbound: can mail")
+    C_TooltipInfo.GetBagItem = realTI
+    NS.Bars.KnownSpells, C_Spell.GetSpellName = realKnown, realName
+    -- mail: an alt's next skill-ups, never your own consumables or mats
+    local realInfo2 = C_Container.GetContainerItemInfo
+    C_Container.GetContainerItemInfo = function(b, sl)
+        if b == 0 and sl == 4 then return { itemID = 10940, stackCount = 4 } end
+        return realInfo2(b, sl)
+    end
+    CoinwrightDB.characters["Altie-Test"] = { key = "Altie-Test", name = "Altie", faction = rec.faction, realm = rec.realm, level = 12,
+        professions = { { name = "Enchanting", key = "Enchanting", role = "crafting", kind = "primary", skillLine = 333, rank = 20, maxRank = 75 } },
+        recipes = { [333] = { [9001] = { n = "Test", d = 0, r = { [10940] = 1, [118] = 1, [2447] = 1 } } } } }
+    local letters = Mail.Plan()
+    local letter
+    for _, l in ipairs(letters) do if l.to == "Altie" then letter = l end end
+    assert(letter, "a letter for the alt")
+    local ids = {}
+    for _, it in ipairs(letter.items) do ids[it.id] = true end
+    assert(ids[10940], "Strange Dust goes to the enchanter")
+    assert(not ids[118], "your potions stay with you")
+    assert(not ids[2447], "Peacebloom stays: your own Alchemy needs it")
+    local attached = {}
+    ClickSendMailItemButton = function(n) attached[#attached + 1] = n end
+    SendMailNameEditBox = NewWidget()
+    local n = Mail.Fill(letter)
+    assert(n == #letter.items and #attached == n, "one mail filled")
+    assert(SendMailNameEditBox:GetText() == "Altie", "addressed to the alt (you press Send)")
+    Mail.Sent()
+    assert(Mail.WaitingFor("Altie-Test"), "the alt's route knows mail is waiting")
+    CoinwrightDB.characters["Altie-Test"] = nil
+    CoinwrightDB.mailWaiting = nil
+    C_Container.GetContainerItemInfo = realInfo2
+    ClickSendMailItemButton, SendMailNameEditBox = nil, nil
+    -- the meter and the step box
+    local parts = Meter.Parts()
+    assert(type(parts) == "table", "meter parts")
+    Meter.Update()
+    assert(type(NS.Navigator.PaceText()) == "string", "pace line")
+    -- the voice reads each new step by its kind
+    assert(NS.Guide.STEP_VOICE.turnin == "stepTurnin" and NS.VoiceLines.stepTurnin and NS.VoiceLines.stepGeneric, "step voice lines")
+    for kind, key in pairs(NS.Guide.STEP_VOICE) do assert(NS.VoiceLines[key], "voice line for step kind " .. kind) end
+    for _, key in ipairs({ "dungeonAsk", "lowFood", "lowWater", "lowBandages", "lowPotions", "bagsFull", "repairNow", "campHere", "campLow", "campFireOut", "sleepingBag", "mailReady", "mailWaiting" }) do
+        assert(NS.VoiceLines[key], "voice line " .. key)
+    end
+    -- ask before adding a dungeon
+    local ask = NS.Leveling.AskDungeonStep(rec, { dungeon = { name = "Ragefire Chasm" }, quests = { 1, 2 }, minutes = 40 })
+    assert(ask.kind == "choose" and ask.choices[1].value == "yes" and not ask.done(), "dungeon question")
+    CoinwrightDB.settings.guide = CoinwrightDB.settings.guide or {}
+    CoinwrightDB.settings.guide.craftChoice = CoinwrightDB.settings.guide.craftChoice or {}
+    CoinwrightDB.settings.guide.craftChoice["dungeon:Ragefire Chasm"] = "no:" .. (rec.level or 1)
+    assert(ask.done() and NS.Leveling.DungeonAnswer(rec, "Ragefire Chasm") == "no", "Not now")
+    rec.level = (rec.level or 1) + 2
+    assert(NS.Leveling.DungeonAnswer(rec, "Ragefire Chasm") == nil, "asked again 2 levels later")
+    rec.level = rec.level - 2
+    CoinwrightDB.settings.guide.craftChoice["dungeon:Ragefire Chasm"] = nil
+    -- priority gems for all 9 classes
+    for _, class in ipairs({ "WARRIOR", "PRIEST", "MAGE", "PALADIN", "HUNTER", "ROGUE", "SHAMAN", "WARLOCK", "DRUID" }) do
+        local set = NS.Rotation.Set({ classFile = class, level = 20, key = "x" })
+        assert(set, "rotation gems for " .. class)
+    end
+    -- rested estimate for alts
+    local bubbles = NS.Character.RestedNow({ key = "x", level = 10, xpMax = 10000, restedXP = 5000, lastSeen = time() - 8 * 3600, resting = true })
+    assert(bubbles and math.abs(bubbles - 11) < 0.2, "rested bubbles: " .. tostring(bubbles))
+    -- dark window, six tabs
+    assert(NS.Theme.colors.parchment[1] < 0.2 and NS.Theme.colors.ink[1] > 0.8, "dark window, light text")
+    local tabs = {}
+    for _, mod in ipairs(NS.Modules.All()) do if NS.Journal.frame.tabs[mod.id] and NS.Journal.frame.tabs[mod.id]._shown then tabs[#tabs + 1] = mod.title end end
+    assert(table.concat(tabs, ",") == "Today,Route,Bars,Professions,Alts,Settings", "six tabs: " .. table.concat(tabs, ","))
+    for _, id in ipairs({ "hearth", "character", "mentor", "roster" }) do NS.Journal.Open(id) end
+    -- commands and the report
+    SlashCmdList.COINWRIGHT("meter"); SlashCmdList.COINWRIGHT("meter")
+    SlashCmdList.COINWRIGHT("bars belt off")
+    assert(NS.ActionBars.Settings().belt == false, "belt off")
+    SlashCmdList.COINWRIGHT("bars belt on")
+    SlashCmdList.COINWRIGHT("camp")
+    local lines = {}
+    local add = function(fmt, ...) lines[#lines + 1] = string.format(fmt, ...) end
+    Stats.Report(add); Sup.Report(add); Camp.Report(add); Mail.Report(add)
+    assert(table.concat(lines, "\n"):find("Learned step times"), "play report")
+    print("1.9.0 CHECK PASSED")
 end

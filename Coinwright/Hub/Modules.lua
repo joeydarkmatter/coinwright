@@ -11,6 +11,10 @@
     })
 
   Pages join a module with `module = "<id>"` in their RegisterPage table.
+  1.9.0 (Joey, 2026-12-21): six tabs: Today, Route, Bars, Professions,
+  Alts, Settings. The Ledger's pages (Market, Goals) sit under
+  Professions and the Armory's (Gear) under Today; those modules keep
+  their switches and ideas.
 ]]
 
 local _, ns = ...
@@ -59,22 +63,22 @@ function Modules.All() return Modules.list end
 -- The hub's modules. Their pages and next-step ideas live in their own
 -- files; this is the one list that says what the hub is made of.
 ---------------------------------------------------------------------------
-Modules.Register({ id = "hearth", title = "Hearth", plain = "Home", order = 10, core = true,
+Modules.Register({ id = "hearth", title = "Today", plain = "Your session, next step and gear", order = 10, core = true,
     tooltip = "Your one next step, a short list for today and your road to level 60." })
-Modules.Register({ id = "wayfinder", title = "Wayfinder", plain = "Leveling and travel", order = 20,
+Modules.Register({ id = "wayfinder", title = "Route", plain = "Leveling and travel", order = 20,
     tooltip = "Your leveling route (quests, dungeons, errands), your profile, the travel arrow and dungeons." })
-Modules.Register({ id = "mentor", title = "Mentor", plain = "Talents and training", order = 30,
+Modules.Register({ id = "mentor", title = "Bars", plain = "Action bars and training", order = 30,
     tooltip = "What your class trainer has for you, what it costs, and which talents to pick." })
-Modules.Register({ id = "workshop", title = "Workshop", plain = "Professions", order = 40,
+Modules.Register({ id = "workshop", title = "Professions", plain = "Skills, crafts and gold", order = 40,
     tooltip = "Your professions, skill and when to train next." })
-Modules.Register({ id = "ledger", title = "Ledger", plain = "Gold and goals", order = 50,
+Modules.Register({ id = "ledger", title = "Ledger", plain = "Gold and goals", order = 50, hidden = true, -- its pages now live under Professions
     tooltip = "Auction House advice, craft or sell, and your gold goals." })
-Modules.Register({ id = "roster", title = "Roster", plain = "Your characters", order = 60,
+Modules.Register({ id = "roster", title = "Alts", plain = "Your characters", order = 60,
     tooltip = "Every character you've logged in with." })
-Modules.Register({ id = "armory", title = "Armory", plain = "Gear for your spec", order = 25,
+Modules.Register({ id = "armory", title = "Armory", plain = "Gear for your spec", order = 25, hidden = true, -- its pages now live under Today
     tooltip = "Upgrade scores for your spec, wanted items the Auction House has, and who can craft them." })
-Modules.Register({ id = "warcouncil", title = "War Council", plain = "Dungeons and raids", order = 71, planned = true })
-Modules.Register({ id = "battlefield", title = "Battlefield", plain = "PvP", order = 72, planned = true })
-Modules.Register({ id = "standing", title = "Standing", plain = "Reputation and Legacy", order = 73, planned = true })
+Modules.Register({ id = "warcouncil", title = "War Council", plain = "Dungeons and raids", order = 71, planned = true, hidden = true })
+Modules.Register({ id = "battlefield", title = "Battlefield", plain = "PvP", order = 72, planned = true, hidden = true })
+Modules.Register({ id = "standing", title = "Standing", plain = "Reputation and Legacy", order = 73, planned = true, hidden = true })
 Modules.Register({ id = "settings", title = "Settings", plain = "Options and modules", order = 90, core = true,
     tooltip = "Switch modules on or off, and adjust every rule." })

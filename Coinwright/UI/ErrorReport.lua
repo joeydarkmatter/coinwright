@@ -210,6 +210,15 @@ function Report.FeedbackText()
     Try("action bars", function() ns.ActionBars.Report(Add) end)
     Try("cues", function() ns.Cues.Report(Add) end)
 
+    Section("Your play (learned)")
+    Try("stats", function() ns.Stats.Report(Add) end)
+    Section("Supply belt")
+    Try("supplies", function() ns.Supplies.Report(Add) end)
+    Section("Camp")
+    Try("camp", function() ns.Camp.Report(Add) end)
+    Section("Mail for alts")
+    Try("mail", function() ns.Mail.Report(Add) end)
+
     Section("Live positions (from the game)")
     Try("live", function() ns.Live.FullReport(Add) end)
 

@@ -406,12 +406,12 @@ end
 -- Formatting
 ---------------------------------------------------------------------------
 function Advisor.FormatProfit(copper)
-    if not copper then return "|cff8a7a60unknown|r" end
+    if not copper then return "|cffd8c8a8unknown|r" end
     local text = ns.FormatMoney(math.abs(math.floor(copper + 0.5)))
     if copper >= 0 then
-        return "|cff1f6b12+" .. text .. "|r"
+        return "|cff8ef0b5+" .. text .. "|r"
     end
-    return "|cff8c1a10-" .. text .. "|r"
+    return "|cffff8a8a-" .. text .. "|r"
 end
 
 function Advisor.Age(stamp)

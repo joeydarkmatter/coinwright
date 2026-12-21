@@ -32,6 +32,10 @@ local HELP = {
     "/coinwright bars quiet on|off  -  fade the bars out of combat",
     "/coinwright bars cues on|off  -  spoken and on-screen cues (procs, buffs, after the kill)",
     "/coinwright bars takeover on|off  -  Coinwright's bars or the game's (needs /reload)",
+    "/coinwright bars belt on|off  -  the supply belt above your bars",
+    "/coinwright meter  -  show or hide the XP and gold meter",
+    "/coinwright camp  -  camp timers: fire, camp buffs and cooldowns",
+    "/coinwright mail  -  (at a mailbox) what to mail your alts",
     "/coinwright replan  -  forget your buy/farm answers and plan afresh",
     "/coinwright stop  -  stop the travel arrow",
     "/coinwright scan  -  (at the Auction House) scan all prices",
@@ -99,11 +103,22 @@ local function Handle(input)
             s.cues = arg == "on"
             if ns.Cues.ribbon and arg == "off" then ns.Cues.ribbon:Hide() end
             ns.Print("Cues " .. arg .. ".")
+        elseif sub == "belt" and (arg == "on" or arg == "off") then
+            s.belt = arg == "on"; ns.Supplies.Update()
+            ns.Print("Supply belt " .. arg .. ".")
         elseif sub == "takeover" and (arg == "on" or arg == "off") then
             s.takeover = arg == "on"
             ns.Print("Coinwright's bars " .. arg .. ". Type /reload to switch.")
         elseif sub == "" then ns.Bars.Setup()
-        else ns.Print("Try: /cw bars, bars undo, bars keys one|own, bars quiet on|off, bars cues on|off, bars takeover on|off") end
+        else ns.Print("Try: /cw bars, bars undo, bars keys one|own, bars quiet on|off, bars cues on|off, bars belt on|off, bars takeover on|off") end
+    elseif command == "meter" then
+        ns.Meter.Toggle()
+    elseif command == "camp" then
+        local lines = ns.Camp.Lines()
+        if #lines == 0 then ns.Print("No camp running. Camp timers show here once you build one.") end
+        for _, l in ipairs(lines) do ns.Print(l) end
+    elseif command == "mail" then
+        if MailFrame and MailFrame:IsShown() then ns.Mail.Show() else ns.Print("Open a mailbox first. Coinwright then shows what to send your alts.") end
     elseif command == "gear" then
         if rest == "check" then ns.BiS.Check() else ns.Journal.Open("gear") end
     elseif command == "wish" or command == "wishes" or command == "wishlist" then

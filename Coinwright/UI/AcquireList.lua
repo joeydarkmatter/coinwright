@@ -101,7 +101,7 @@ local function WayText(o)
     if o.priceGuess and (o.cost or 0) > 0 then cost = "about " .. cost end
     if o.priceUnknown then cost = "price not seen yet" end
     local time = (o.minutes or 0) < 4 and "now" or string.format("about %d min", math.floor(o.minutes + 0.5))
-    return string.format("%s\n|cff5a4a32%s, %s|r", o.text or o.kind, cost, time)
+    return string.format("%s\n|cffd8c8a8%s, %s|r", o.text or o.kind, cost, time)
 end
 
 -- Returns the row's height.
@@ -145,7 +145,7 @@ function UI.Choose(r, what, w)
         else
             ns.Acquire.Get(rec, a.id, a.slot, o, a.name)
         end
-        r.note:SetText("|cff2a6b1aAdded to the guide's arrow:|r " .. (o.text or o.kind))
+        r.note:SetText("|cff8ef0b5Added to the guide's arrow:|r " .. (o.text or o.kind))
     elseif what == "later" then
         ns.Acquire.Later(rec, a.id)
         r.note:SetText("I'll ask again at your next level.")
@@ -324,7 +324,7 @@ function UI.ShowResults()
         r.res = res
         r.name:SetText(res.name or "?")
         if res.bought then
-            r.price:SetText("|cff2a6b1aBought! Collect it from a mailbox.|r")
+            r.price:SetText("|cff8ef0b5Bought! Collect it from a mailbox.|r")
             r.buy:Hide()
         elseif res.searching then
             r.price:SetText("Searching...")
@@ -333,10 +333,10 @@ function UI.ShowResults()
             r.price:SetText("Nobody is selling it right now. Coinwright keeps watching your scans.")
             r.buy:Hide()
         elseif res.best.buyoutAmount <= money then
-            r.price:SetText(string.format("%s. |cff2a6b1aYou can afford it|r (you'd have %s left).", Money(res.best.buyoutAmount), Money(money - res.best.buyoutAmount)))
+            r.price:SetText(string.format("%s. |cff8ef0b5You can afford it|r (you'd have %s left).", Money(res.best.buyoutAmount), Money(money - res.best.buyoutAmount)))
             r.buy:Show()
         else
-            r.price:SetText(string.format("%s. |cff8c1f14You're %s short.|r The arrow helps you farm it.", Money(res.best.buyoutAmount), Money(res.best.buyoutAmount - money)))
+            r.price:SetText(string.format("%s. |cffff8a8aYou're %s short.|r The arrow helps you farm it.", Money(res.best.buyoutAmount), Money(res.best.buyoutAmount - money)))
             r.buy:Hide()
         end
         r:Show()

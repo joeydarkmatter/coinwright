@@ -131,6 +131,23 @@ function Character.Scan()
         rec.professions = professions
     end
 
+    -- bag sizes and camp objects, for mail from your other characters
+    if C_Container and C_Container.GetContainerNumSlots then
+        local sizes = {}
+        for bag = 1, 4 do
+            local ok, n = pcall(C_Container.GetContainerNumSlots, bag)
+            sizes[#sizes + 1] = ok and n or 0
+        end
+        rec.bagSizes = sizes
+    end
+    if ns.Camp then
+        local ok, objs = pcall(ns.Camp.Objects)
+        if ok then rec.campObjects = #objs end
+    end
+    -- rested XP when you left, for the Alts tab's estimate
+    local rested, xpMax = GetXPExhaustion and GetXPExhaustion(), UnitXPMax and UnitXPMax("player")
+    if ns.IsReadable(rested) and ns.IsReadable(xpMax) then rec.restedXP, rec.xpMax = rested or 0, xpMax end
+    if IsResting then rec.resting = IsResting() and true or false end
     rec.lastSeen = time()
     rec.addonVersion = ns.version
 
@@ -154,6 +171,18 @@ end
 function Character.GetCurrent()
     if not ns.db then return nil end
     return ns.db.characters[ns.currentKey or ns.GetCharacterKey()]
+end
+
+-- Rested XP an alt has built up since you left it (an estimate): 5% of a
+-- level every 8 hours in an inn, a city or a sleeping bag, a quarter of
+-- that out in the world; at most 150% of a level. Returns bubbles (20 a level).
+function Character.RestedNow(rec)
+    if not rec or not rec.xpMax or rec.xpMax <= 0 or (rec.level or 1) >= 60 then return nil end
+    local hours = math.max(0, (time() - (rec.lastSeen or time())) / 3600)
+    if rec.key == ns.currentKey then hours = 0 end
+    local per8 = rec.xpMax * 0.05 * (rec.resting and 1 or 0.25)
+    local rested = math.min(rec.xpMax * 1.5, (rec.restedXP or 0) + per8 * hours / 8)
+    return rested / rec.xpMax * 20
 end
 
 -- Every remembered character, sorted by level then name.

@@ -87,7 +87,7 @@ function page:Refresh(content)
         n = n + 1
         local fs = Line(self, n)
         local progress = step.progress and step.progress() or ""
-        fs:SetText(string.format("%s%d. |cff5a3a14%s:|r %s%s", (ns.Guide.step == step) and "> " or "", i,
+        fs:SetText(string.format("%s%d. |cffd8c8a8%s:|r %s%s", (ns.Guide.step == step) and "> " or "", i,
             KIND_LABEL[step.kind] or "Step", step.title or "", progress ~= "" and ("  (" .. progress .. ")") or ""))
         fs:SetTextColor(unpack(ns.Guide.step == step and C.green or C.ink))
         fs:ClearAllPoints()
@@ -106,7 +106,7 @@ function page:Refresh(content)
     if unknown > 0 then
         n = n + 1
         local fs = Line(self, math.max(n, 2))
-        fs:SetText(string.format("|cff8a6a3a%d quest(s) in your log aren't in Questie's database yet; they're listed in the feedback report.|r", unknown))
+        fs:SetText(string.format("|cffd8c8a8%d quest(s) in your log aren't in Questie's database yet; they're listed in the feedback report.|r", unknown))
         fs:ClearAllPoints(); fs:SetPoint("TOPLEFT", 8, y - 6); fs:Show()
         y = y - 26
     end

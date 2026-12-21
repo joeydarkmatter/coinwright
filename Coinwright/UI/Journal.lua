@@ -126,7 +126,7 @@ local function CreateTab(parent, module)
     tab.label:SetText(module.title)
     tab:SetScript("OnClick", function() Journal.ShowModule(module.id) end)
     tab:SetScript("OnEnter", function(self)
-        if Journal.currentModule ~= module.id then self.bg:SetColorTexture(1, 0.85, 0.5, 0.12) end
+        if Journal.currentModule ~= module.id then self.bg:SetColorTexture(1, 1, 1, 0.07) end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(module.title .. "  |cffffffff(" .. (module.plain or "") .. ")|r", 1, 0.82, 0)
         if module.tooltip then GameTooltip:AddLine(module.tooltip, 1, 1, 1, true) end
@@ -191,11 +191,11 @@ function Journal.Create()
     rail:SetWidth(RAIL)
     T.Skin(rail, "leather")
     f.rail = rail
-    local brand = T.Text(rail, 20, "title", { 1, 0.82, 0.1 })
+    local brand = T.Text(rail, 20, "title", { T.ClassColor() })
     brand:SetPoint("TOP", 0, -22)
     brand:SetJustifyH("CENTER")
     brand:SetText("Coinwright")
-    local motto = T.Text(rail, 11, "body", { 0.93, 0.85, 0.68 })
+    local motto = T.Text(rail, 11, "body", T.colors.inkSoft)
     motto:SetPoint("TOP", brand, "BOTTOM", 0, -2)
     motto:SetJustifyH("CENTER")
     motto:SetText("Your leveling companion")
@@ -271,7 +271,7 @@ function Journal.Create()
     grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
     f.grip = grip
 
-    local footer = T.Text(rail, 11, "body", { 0.93, 0.85, 0.68 })
+    local footer = T.Text(rail, 11, "body", T.colors.inkSoft)
     footer:SetPoint("BOTTOM", 0, 14)
     footer:SetJustifyH("CENTER")
     footer:SetText("v" .. ns.version .. "  ·  /cw help")
@@ -334,8 +334,9 @@ function Journal.UpdateTabs()
     if not Journal.frame then return end
     for id, tab in pairs(Journal.frame.tabs) do
         local active = id == Journal.currentModule
-        tab.label:SetTextColor(unpack(active and { 0.17, 0.10, 0.04 } or T.colors.tabText))
-        tab.bg:SetColorTexture(0.94, 0.88, 0.75, active and 1 or 0)
+        local r, g, b = T.ClassColor()
+        tab.label:SetTextColor(unpack(active and T.colors.tabActive or T.colors.tabText))
+        tab.bg:SetColorTexture(r, g, b, active and 1 or 0)
     end
     -- the row under the title
     local f = Journal.frame
