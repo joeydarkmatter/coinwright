@@ -140,7 +140,7 @@ function Sources.Find(itemID, name, rec, knows)
     if VendorOnly(itemID, name) then
         result = { how = "vendor", reason = "it's only sold by vendors; nobody drops it" }
     elseif mat and mat.how == "smelt" then
-        result = { how = "smelt", ore = mat.ore, also = mat.also, per = mat.per }
+        result = { how = "smelt", ore = mat.ore, also = mat.also, per = mat.per, make = mat.make }
     elseif mat then
         -- a material we know: best zone from our list, exact spots from QuestieDB
         local byMap = {}

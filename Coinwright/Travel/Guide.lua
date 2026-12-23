@@ -41,14 +41,16 @@ end
 ---------------------------------------------------------------------------
 -- Farming loops: the patches the arrow visits, round and round
 ---------------------------------------------------------------------------
+local LOOP_STOPS = 16
+
 local function Cluster(points, maxPoints)
-    -- merge nearby spots into patches, then keep the busiest
+    -- merge nearby spots into patches (3% of the map)
     local patches = {}
     for _, p in ipairs(points) do
         local hit
         for _, c in ipairs(patches) do
             local dx, dy = c.x - p.x, c.y - p.y
-            if dx * dx + dy * dy < 0.0025 then hit = c break end -- 5% of the map
+            if dx * dx + dy * dy < 0.0009 then hit = c break end
         end
         if hit then
             hit.n = hit.n + (p.n or 1)
@@ -56,20 +58,169 @@ local function Cluster(points, maxPoints)
             patches[#patches + 1] = { x = p.x, y = p.y, n = p.n or 1 }
         end
     end
-    table.sort(patches, function(a, b) return a.n > b.n end)
+    if #patches <= maxPoints then return patches end
+    -- too many: keep the ones around the busiest part of the zone, so the
+    -- loop stays one tight area instead of crossing the whole map
+    local best, bestSum
+    for _, a in ipairs(patches) do
+        local sum = 0
+        for _, b in ipairs(patches) do
+            local dx, dy = a.x - b.x, a.y - b.y
+            if dx * dx + dy * dy < 0.0225 then sum = sum + b.n end -- within 15% of the map
+        end
+        if not bestSum or sum > bestSum then best, bestSum = a, sum end
+    end
+    table.sort(patches, function(a, b)
+        local da = (a.x - best.x) ^ 2 + (a.y - best.y) ^ 2
+        local db = (b.x - best.x) ^ 2 + (b.y - best.y) ^ 2
+        return da < db
+    end)
     while #patches > maxPoints do table.remove(patches) end
     return patches
 end
 
-local function OrderLoop(points)
-    if #points < 3 then return points end
-    -- walk round the middle so the loop doesn't zig-zag
-    local cx, cy = 0, 0
-    for _, p in ipairs(points) do cx, cy = cx + p.x, cy + p.y end
-    cx, cy = cx / #points, cy / #points
-    table.sort(points, function(a, b) return math.atan2(a.y - cy, a.x - cx) < math.atan2(b.y - cy, b.x - cx) end)
-    return points
+-- Yards between two spots on one map (map units when the game can't say).
+local function Gap(a, b, map)
+    local ca, ax, ay = Places.World(map, a.x, a.y)
+    local cb, bx, by = Places.World(map, b.x, b.y)
+    if ca and cb and ca == cb then return math.sqrt((ax - bx) ^ 2 + (ay - by) ^ 2), true end
+    return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) * 4000, false
 end
+
+-- The shortest walk through every stop and back to the start: nearest
+-- stop first, then untangle any two legs that cross (2-opt).
+local function OrderLoop(points, map)
+    local n = #points
+    if n < 3 then return points end
+    local d = {}
+    for i = 1, n do
+        d[i] = {}
+        for j = 1, n do d[i][j] = i == j and 0 or (d[j] and d[j][i]) or Gap(points[i], points[j], map) end
+    end
+    local order, used = { 1 }, { [1] = true }
+    for _ = 2, n do
+        local last, pick, pd = order[#order], nil, math.huge
+        for j = 1, n do if not used[j] and d[last][j] < pd then pick, pd = j, d[last][j] end end
+        order[#order + 1], used[pick] = pick, true
+    end
+    local improved, rounds = true, 0
+    while improved and rounds < 50 do
+        improved, rounds = false, rounds + 1
+        for i = 1, n - 2 do
+            for k = i + 1, n - 1 do
+                local a, b, c, e = order[i], order[i + 1], order[k], order[k + 1]
+                if d[a][c] + d[b][e] < d[a][b] + d[c][e] - 0.01 then
+                    local lo, hi = i + 1, k
+                    while lo < hi do order[lo], order[hi] = order[hi], order[lo]; lo, hi = lo + 1, hi - 1 end
+                    improved = true
+                end
+            end
+            -- the closing leg back to the start
+            local a, b, c, e = order[i], order[i + 1], order[n], order[1]
+            if i > 1 and d[a][c] + d[b][e] < d[a][b] + d[c][e] - 0.01 then
+                local lo, hi = i + 1, n
+                while lo < hi do order[lo], order[hi] = order[hi], order[lo]; lo, hi = lo + 1, hi - 1 end
+                improved = true
+            end
+        end
+    end
+    local out = {}
+    for i, k in ipairs(order) do out[i] = points[k] end
+    return out
+end
+Guide.OrderLoop = OrderLoop
+
+-- One lap: yards and minutes on foot (7 yd/s, plus about 4 s a stop to gather).
+function Guide.LoopStats(loop)
+    if not loop or #loop < 2 then return nil end
+    local yards, real = 0, true
+    for i = 1, #loop do
+        local a, b = loop[i], loop[i % #loop + 1]
+        local g, ok = Gap(a, b, a.map or b.map)
+        yards, real = yards + g, real and ok
+    end
+    local mins = math.max(1, math.floor((yards / 7 + #loop * 4) / 60 + 0.5))
+    return #loop, real and yards or nil, mins
+end
+
+function Guide.LoopText(loop)
+    local stops, yards, mins = Guide.LoopStats(loop)
+    if not stops then return "" end
+    if yards then
+        local y = yards >= 1000 and string.format("%d,%03d", math.floor(yards / 1000), math.floor(yards % 1000)) or tostring(math.floor(yards + 0.5))
+        return string.format("%d stops, %s yd, about %d min a lap%s.", stops, y, mins, loop[1].from and loop[1].from ~= "" and (" (spots: " .. loop[1].from .. ")") or "")
+    end
+    return string.format("%d stops in one loop%s.", stops, loop[1].from and loop[1].from ~= "" and (" (spots: " .. loop[1].from .. ")") or "")
+end
+
+Guide.LEARN_BEFORE_ARROW = 3
+
+-- How many times you've gathered with this profession on this map.
+function Guide.Gathered(prof, map)
+    local n = 0
+    for _, s in ipairs(ns.Learn.Spots(prof, map)) do n = n + (s[3] or 1) end
+    return n
+end
+
+-- Minimap tracking for a gathering profession: the button on the step.
+local TRACKING = { Mining = "Find Minerals", Herbalism = "Find Herbs" }
+Guide.TRACKING = TRACKING
+local function TrackingIndex(name)
+    local M = C_Minimap
+    if not (M and M.GetNumTrackingTypes and M.GetTrackingInfo) then return nil end
+    local ok, n = pcall(M.GetNumTrackingTypes)
+    for i = 1, ok and n or 0 do
+        local okI, info = pcall(M.GetTrackingInfo, i)
+        if okI and type(info) == "table" and info.name == name then return i, info.active end
+    end
+end
+function Guide.TrackingOn(prof)
+    local name = TRACKING[prof or ""]
+    if not name then return false end
+    local _, active = TrackingIndex(name)
+    return active and true or false
+end
+function Guide.TurnOnTracking(prof)
+    local name = TRACKING[prof or ""]
+    if not name then return end
+    local i, active = TrackingIndex(name)
+    if i and not active and C_Minimap.SetTracking then pcall(C_Minimap.SetTracking, i, true) end
+    if not Guide.TrackingOn(prof) then
+        ns.Print(string.format("I couldn't switch it on for you: open your spellbook and click %s, or use the magnifying glass by the minimap.", name))
+    end
+end
+
+-- A gathering step with no arrow yet: the button and the plain words.
+function Guide.NoSpotsText(prof, map, nodes)
+    local gathered = #ns.Learn.Spots(prof, map)
+    local zone = Places.MapName(map) or "this zone"
+    local what = (nodes and nodes[1]) or (prof == "Mining" and "ore" or "herbs")
+    local verb = prof == "Mining" and "mine" or "pick"
+    local gmNote = ns.GatherMate and ns.GatherMate.MissingText()
+    return string.format("Coinwright doesn't know where the %s is in %s yet, so there's no arrow. Nothing is guessed.", what, zone)
+            .. (gmNote and (" " .. gmNote) or ""),
+        string.format("1. Turn on %s (button below). 2. Look for yellow dots on the minimap and walk to the nearest. 3. Every node you %s is remembered, on all your characters. %d different spots remembered here: the arrow starts once you've found %d.",
+            TRACKING[prof] or "tracking", verb, gathered, Guide.LEARN_BEFORE_ARROW)
+end
+
+local function NoArrow(step, prof, map, nodes)
+    step.noArrow, step.place, step.loop = true, nil, nil
+    local first, how = Guide.NoSpotsText(prof, map, nodes)
+    step.what = (step.what and step.what ~= "" and (step.what .. " ") or "") .. first
+    if not TRACKING[prof or ""] then
+        -- monsters and fishing: nothing to learn from, just say so
+        step.noArrow = nil
+        return step
+    end
+    step.how = how
+    step.look = prof == "Mining" and "ore veins on the minimap (yellow dots)" or "herbs on the minimap (yellow dots)"
+    if TRACKING[prof] then
+        step.action = Guide.TrackingOn(prof) and (TRACKING[prof] .. " is on") or TRACKING[prof]
+        step.onAction = function() Guide.TurnOnTracking(prof); step.action = Guide.TrackingOn(prof) and (TRACKING[prof] .. " is on") or TRACKING[prof] end
+    end
+    return step
+end
+Guide.NoArrow = NoArrow
 
 function Guide.FarmLoop(prof, map, tier)
     local points, learned = {}, 0
@@ -78,25 +229,44 @@ function Guide.FarmLoop(prof, map, tier)
         learned = learned + 1
     end
     if Places.HasQuestie() then
-        for _, s in ipairs(Places.NodeSpots(tier.nodes, map)) do points[#points + 1] = { x = s.x, y = s.y, n = 1 } end
-    end
-    local loop = OrderLoop(Cluster(points, 8))
-    local source = learned > 0 and "learned" or (#loop > 0 and "questie" or "guess")
-    if #loop < 3 then
-        -- nothing known yet: a ring through the zone; your gathering will refine it
-        loop = {}
-        for i = 0, 5 do
-            local a = i * math.pi / 3
-            loop[#loop + 1] = { x = 0.5 + 0.22 * math.cos(a), y = 0.5 + 0.22 * math.sin(a) }
+        if prof == "Skinning" then
+            local rec = ns.Character.GetCurrent() or {}
+            for _, s in ipairs(Places.BeastSpots(map, (rec.level or 1) + 2, rec.faction)) do points[#points + 1] = { x = s.x, y = s.y, n = 1 } end
+        elseif prof ~= "Fishing" then
+            for _, s in ipairs(Places.NodeSpots(tier.nodes, map)) do points[#points + 1] = { x = s.x, y = s.y, n = 1 } end
         end
-        source = "guess"
+    end
+    -- GatherMate2's veins and herbs, read live (Joey installs it himself)
+    local gm = 0
+    for _, s in ipairs(ns.GatherMate and ns.GatherMate.Spots(prof, tier and tier.nodes, map) or {}) do
+        points[#points + 1] = { x = s.x, y = s.y, n = 1 }
+        gm = gm + 1
+    end
+    local known = #points
+    local loop = OrderLoop(Cluster(points, LOOP_STOPS), map)
+    local source = learned > 0 and "learned" or gm > 0 and "gathermate" or (#loop > 0 and "questie" or "unknown")
+    -- where the stops come from, for the step and the report
+    local fromParts = {}
+    if gm > 0 then fromParts[#fromParts + 1] = "GatherMate2" end
+    if learned > 0 then fromParts[#fromParts + 1] = "yours" end
+    if #points - learned - gm > 0 then fromParts[#fromParts + 1] = "Questie" end
+    local from = table.concat(fromParts, " + ")
+    -- Joey (1.7.2): never point at a guess. Questie's and GatherMate2's spots
+    -- count at once; with only your own, the arrow waits until you've gathered three times here.
+    local questiePoints = #points - learned
+    local gathered = Guide.Gathered(prof, map)
+    -- three different spots, not one vein mined three times (Joey, 1.7.3 report)
+    if #loop == 0 or (questiePoints == 0 and learned < Guide.LEARN_BEFORE_ARROW) then
+        return {}, "unknown", gathered, known
     end
     local name = Places.MapName(map)
     for i, p in ipairs(loop) do
         p.map, p.name, p.title = map, name, string.format("Patch %d of %d", i, #loop)
-        p.source = source
+        p.source, p.from = source, from
+        -- "n" marks a world point for the arrow: keep the patch weight under another name
+        p.weight, p.n = p.n, nil
     end
-    return loop, source
+    return loop, source, gathered, known
 end
 
 ---------------------------------------------------------------------------
@@ -136,7 +306,13 @@ local function TrainSteps(rec, steps)
                 progress = function() return "Level " .. level end,
                 done = function()
                     local r = ns.Character.GetCurrent()
-                    return r and (r.classTrainedAt or 0) >= level
+                    if not r or (r.classTrainedAt or 0) < level then return false end
+                    -- visited: done once nothing marked Train is left that you can pay for
+                    local money = GetMoney and GetMoney() or 0
+                    for _, sp in ipairs(ns.Mentor and ns.Mentor.Available(r, true) or {}) do
+                        if (sp.cost or 0) <= money then return false end
+                    end
+                    return true
                 end,
             }
         end
@@ -166,7 +342,8 @@ local function SellStep(rec, steps)
 end
 
 local function MailStep(rec, steps)
-    if not HasNewMail or not HasNewMail() then return end
+    local fromAlt = ns.Mail and ns.Mail.WaitingFor()
+    if not fromAlt and (not HasNewMail or not HasNewMail()) then return end
     local place = Places.Find("mailbox", rec)
     local d = place and Places.Measure(place)
     if not d or d > 800 then return end -- only when one's close by
@@ -174,21 +351,76 @@ local function MailStep(rec, steps)
         id = "mail", kind = "mail", place = place,
         title = "Collect your mail",
         what = "Open the mailbox and take everything out.",
-        why = "Gold from Auction House sales, and anything that didn't sell, waits in your mail. It doesn't count until you collect it.",
+        why = fromAlt and string.format("%s sent you %s.", fromAlt.from or "Your other character", fromAlt.what or "items")
+            or "Gold from Auction House sales, and anything that didn't sell, waits in your mail. It doesn't count until you collect it.",
         how = "Click the mailbox, then Open All (or click each letter and take the gold and items).",
         look = "a mailbox: a small post box on a pole, usually by the inn, the bank or the Auction House",
         progress = function() return "" end,
-        done = function() return not HasNewMail() end,
+        done = function() return not (ns.Mail and ns.Mail.WaitingFor()) and not (HasNewMail and HasNewMail()) end,
     }
 end
 
+---------------------------------------------------------------------------
+-- Tools: gathering and some crafting need one in your bags
+---------------------------------------------------------------------------
+-- ids: any of these will do; buy: what a vendor sells for it
+Guide.TOOLS = {
+    Mining = { name = "Mining Pick", ids = { 2901, 20723, 40772, 40892 }, buy = { 2901 } },
+    Skinning = { name = "Skinning Knife", ids = { 7005, 12709, 19901, 40772, 40893 }, buy = { 7005 } },
+    Fishing = { name = "Fishing Pole", ids = { 6256, 6365, 6366, 6367, 12225, 19022, 19970, 25978, 44050 }, buy = { 6256 } },
+    Blacksmithing = { name = "Blacksmith Hammer", ids = { 5956, 40772, 40893 }, buy = { 5956 } },
+    Engineering = { name = "Arclight Spanner", ids = { 6219, 40772 }, buy = { 6219 } },
+}
+
+function Guide.HasTool(key)
+    local t = Guide.TOOLS[key]
+    if not t then return true end
+    local count = C_Item and C_Item.GetItemCount or GetItemCount
+    local equipped = C_Item and C_Item.IsEquippedItem or IsEquippedItem
+    for _, id in ipairs(t.ids) do
+        local okC, n = pcall(count, id)
+        if okC and type(n) == "number" and n > 0 then return true end
+        if equipped then
+            local okE, e = pcall(equipped, id)
+            if okE and e then return true end
+        end
+    end
+    return false
+end
+
+-- A step to buy the tool first, when it's missing. Returns the step (also added to steps).
+local function ToolStep(rec, key, steps)
+    local t = Guide.TOOLS[key]
+    if not t or Guide.HasTool(key) then return nil end
+    for _, st in ipairs(steps) do if st.id == "tool:" .. key then return st end end
+    local place = Places.VendorFor and Places.VendorFor(t.buy, rec)
+    if not place then place = Places.Find("supplies", rec) end
+    local step = {
+        id = "tool:" .. key, kind = "tool", place = place, profKey = key,
+        title = "Buy a " .. t.name,
+        what = string.format("Buy a %s from %s%s.", t.name, place and place.name or "a trade supplies vendor",
+            place and place.title and (" <" .. place.title .. ">") or ""),
+        why = string.format("%s needs a %s in your bags. Without it the %s does nothing.", key, t.name,
+            key == "Fishing" and "fishing spell" or key == "Mining" and "ore vein" or key == "Skinning" and "skinning" or "recipe"),
+        how = "Talk to the vendor, find it in their list and right-click it to buy one. It stays in your bags; you never need a second.",
+        look = place and place.name and (place.name .. (place.title and (", with <" .. place.title .. "> under the name") or ""))
+            or "a vendor with <Trade Supplies> under the name; any city guard can mark one on your map",
+        progress = function() return "" end,
+        done = function() return Guide.HasTool(key) end,
+    }
+    steps[#steps + 1] = step
+    return step
+end
+Guide.ToolStep = ToolStep
+
 local function GatherStep(rec, prof, key, steps)
+    ToolStep(rec, key, steps)
     local tierPlace, tier = Places.FarmSpot(key, prof.rank, rec)
     if not tierPlace then return end
     local target = math.min(prof.maxRank or 75, tier.max)
     if (prof.rank or 0) >= target then target = prof.maxRank end
     local capped = (prof.rank or 0) >= (prof.maxRank or 0)
-    local loop, source = Guide.FarmLoop(key, tierPlace.map, tier)
+    local loop, source, _, known = Guide.FarmLoop(key, tierPlace.map, tier)
     local levels = tierPlace.levels
     local why
     if capped then
@@ -202,11 +434,14 @@ local function GatherStep(rec, prof, key, steps)
     if tierPlace.danger and levels then
         how = string.format("Careful: monsters here are level %d-%d. Stick to the edges and avoid camps. ", levels[1], levels[2]) .. how
     end
-    if source == "guess" then
-        how = how .. " I don't know the best patches here yet: I'll learn them from every node you gather."
-    end
-    steps[#steps + 1] = {
-        id = "gather:" .. key, kind = "gather", loop = loop, prof = prof.skillLine, map = tierPlace.map, profKey = key,
+
+    local why_ = Places.nodeWhy or {}
+    local nodeInfo = (key == "Skinning" and (why_["beasts:" .. tostring(tierPlace.map)] or "not asked") or Places.NodeWhy(tier.nodes, tierPlace.map))
+        .. (why_.ownIndex and string.format("; own name index of %d objects", why_.ownIndex) or "")
+        .. (why_.error and ("; QuestieDB error: " .. why_.error) or "")
+        .. string.format("; your own spots here: %d", #ns.Learn.Spots(key, tierPlace.map))
+    local step = {
+        id = "gather:" .. key, kind = "gather", loop = loop, nodeInfo = nodeInfo, tier = tier, prof = prof.skillLine, map = tierPlace.map, profKey = key,
         title = string.format("%s in %s", key == "Skinning" and "Skin beasts" or key == "Fishing" and "Fish" or ("Gather " .. tier.nodes[1]), tierPlace.name),
         what = capped and string.format("Farm %s in %s for gold.", table.concat(tier.nodes, " and "), tierPlace.name)
             or string.format("Gather in %s until %s reaches %d.", tierPlace.name, prof.name or key, target),
@@ -221,6 +456,13 @@ local function GatherStep(rec, prof, key, steps)
             return p and (p.rank or 0) >= target
         end,
     }
+    if source == "unknown" then
+        NoArrow(step, key, tierPlace.map, tier.nodes)
+    elseif loop and loop[2] then
+        step.how = Guide.LoopText(loop) .. " " .. step.how
+        step.loopKnown = known
+    end
+    steps[#steps + 1] = step
 end
 
 ---------------------------------------------------------------------------
@@ -449,16 +691,22 @@ end
 
 -- Turns a source's spots into a farming loop the arrow walks round.
 local function LoopFromSource(src, profForLearning, nodeName)
+    local GMod = ns.GatherMate
+    if profForLearning and GMod and #GMod.Spots(profForLearning, { nodeName }, src.map) > 0 then
+        local loop = Guide.FarmLoop(profForLearning, src.map, { nodes = { nodeName } })
+        if loop[2] then return loop end
+    end
     if src.spots and #src.spots >= 3 then
         local points = {}
         for _, s in ipairs(src.spots) do points[#points + 1] = { x = s.x, y = s.y, n = 1 } end
         for _, s in ipairs(profForLearning and ns.Learn.Spots(profForLearning, src.map) or {}) do
             points[#points + 1] = { x = s[1], y = s[2], n = (s[3] or 1) * 3 }
         end
-        local loop = OrderLoop(Cluster(points, 8))
+        local loop = OrderLoop(Cluster(points, LOOP_STOPS), src.map)
         local name = Places.MapName(src.map)
         for i, p in ipairs(loop) do
             p.map, p.name, p.title, p.source = src.map, name, string.format("Spot %d of %d", i, #loop), "questie"
+            p.weight, p.n = p.n, nil -- "n" would read as a world point
         end
         if #loop >= 2 then return loop end
     end
@@ -515,6 +763,7 @@ function Guide.FarmPlan(rec, info)
             local src = ns.Sources.Find(n.itemID, n.name, rec, knows)
             if src.how == "smelt" then
                 local oreNeed = math.ceil(n.short * (src.per or 1))
+                n.make, n.per = src.make, src.per
                 for _, ore in ipairs({ src.ore, src.also }) do
                     local d = Decide(n, ore, nil, oreNeed)
                     d.smeltInto = n
@@ -614,8 +863,10 @@ local function FarmSteps(rec, key, info, steps)
         local itemID = (not d.smeltInto) and d.n.itemID or nil
         for id, nm in pairs(Mats.ids) do if nm == gatherName then itemID = id end end
         local target = { itemID = itemID, name = gatherName, need = d.smeltInto and gatherNeed or d.n.need }
-        steps[#steps + 1] = {
+        if loop and not loop[1] then loop = nil end
+        local farmStep = {
             id = "farm:" .. key .. ":" .. gatherName, kind = "gather", loop = loop, map = src.map, profKey = prof,
+            tier = { nodes = { src.node or gatherName } },
             title = string.format("%s %d %s in %s", verb, gatherNeed, gatherName, src.zoneName or "?"),
             what = string.format("Go to %s and %s %d %s.", src.zoneName or "?", verb:lower(), gatherNeed, gatherName),
             why = string.format("It's free, and you need it to craft %s for your %s.", info.name, key)
@@ -625,9 +876,25 @@ local function FarmSteps(rec, key, info, steps)
             progress = BagProgress({ target }),
             done = function() return HaveAll({ target }) end,
         }
+        if not loop then
+            NoArrow(farmStep, prof or "Loot", src.map, { gatherName })
+        elseif loop[2] and TRACKING[prof or ""] then
+            farmStep.how = Guide.LoopText(loop) .. " " .. farmStep.how
+        end
+        steps[#steps + 1] = farmStep
         if d.smeltInto and not smelted[d.smeltInto.name] then
             smelted[d.smeltInto.name] = true
             local bar = d.smeltInto
+            if bar.make == "tailor" then
+                steps[#steps + 1] = {
+                    id = "smelt:" .. key .. ":" .. bar.name, kind = "read", openProf = CurrentProf(197) or { skillLine = 197, name = "Tailoring" },
+                    title = "Make " .. bar.name,
+                    what = string.format("Open Tailoring and make %d %s from your %s.", bar.need, bar.name, gatherName),
+                    why = string.format("The recipe uses bolts, and Tailoring turns cloth into bolts anywhere: %d %s per bolt.", bar.per or 1, gatherName),
+                    how = "Press Open below, find " .. bar.name .. " in the list and press Create All. No trainer or forge needed.",
+                    progress = BagProgress({ bar }), done = function() return HaveAll({ bar }) end,
+                }
+            else
             steps[#steps + 1] = {
                 id = "smelt:" .. key .. ":" .. bar.name, kind = "smelt", place = Places.Find("forge", rec),
                 title = "Smelt " .. bar.name,
@@ -637,6 +904,7 @@ local function FarmSteps(rec, key, info, steps)
                 look = "a forge: a glowing furnace, usually beside an anvil (every capital and most towns have one)",
                 progress = BagProgress({ bar }), done = function() return HaveAll({ bar }) end,
             }
+            end
         end
     end
     BuyStep(rec, key, buyVendor, "vendor", steps)
@@ -657,13 +925,23 @@ local function RecipeTrainStep(rec, prof, key, steps)
         done = function()
             local r = ns.Character.GetCurrent()
             local book = r and r.recipes and r.recipes[prof.skillLine]
-            return book ~= nil and Cheapest(book, 0) ~= nil
+            if book ~= nil and Cheapest(book, 0) ~= nil then return true end
+            return Guide.TrainerHadNothing(r, prof, key)
         end,
     }
 end
 
+-- You visited this profession's trainer at your current skill and still
+-- have no orange recipe: then (and only then) a yellow one is the best there is.
+function Guide.TrainerHadNothing(rec, prof, key)
+    local seen = rec and rec.profTrainerSeen and rec.profTrainerSeen[key]
+    local p = CurrentProf(prof.skillLine) or prof
+    return seen ~= nil and seen == (p.rank or 0)
+end
+
 local function CraftStep(rec, prof, key, steps)
     if (prof.rank or 0) >= (prof.maxRank or 0) then return end
+    if ToolStep(rec, key, steps) then return end -- the tool first; the crafting plan comes after
     local book = rec.recipes and rec.recipes[prof.skillLine]
     if not book or not next(book) then
         steps[#steps + 1] = {
@@ -685,7 +963,12 @@ local function CraftStep(rec, prof, key, steps)
         RecipeTrainStep(rec, prof, key, steps)
         return
     end
-    if not info.sure then RecipeTrainStep(rec, prof, key, steps) end
+    -- Orange only: a skill point every time. Yellow comes in only when the
+    -- trainer had nothing new for you at this skill.
+    if not info.sure and not Guide.TrainerHadNothing(rec, prof, key) then
+        RecipeTrainStep(rec, prof, key, steps)
+        return
+    end
     local s = State()
     s.craftChoice = s.craftChoice or {}
     local choiceKey = key .. ":" .. tostring(info.id) .. ":" .. info.target
@@ -769,7 +1052,11 @@ function Guide.Choose(key, value)
     s.craftChoice = s.craftChoice or {}
     s.craftChoice[key] = value
     Guide.Invalidate()
-    ns.Dwarf.Say(value == "farm" and "guideFarm" or "guideBuy", true)
+    if key:find("^dungeon:") then
+        if ns.Leveling then ns.Leveling.Changed() end
+    else
+        ns.Dwarf.Say(value == "farm" and "guideFarm" or "guideBuy", true)
+    end
     Guide.Check()
     ns.Fire("GUIDE_CHANGED")
 end
@@ -809,13 +1096,118 @@ function Guide.BuildPlanNow()
     -- crafting first when you can level it from your bags, gathering otherwise
     for _, g in ipairs(gathering) do GatherStep(rec, g[1], g[2], steps) end
     for _, c in ipairs(crafting) do CraftStep(rec, c[1], c[2], steps) end
-    local s = State()
-    local out = {}
-    for _, step in ipairs(steps) do
-        local skippedAt = s.skipped[step.id]
-        if not (skippedAt and time() - skippedAt < 3600) and not step.done() then out[#out + 1] = step end
+    -- 1.10.0 (Joey, "quests and leveling only"): gear steps (farm a drop,
+    -- buy, craft, save gold for it, the wish lists) are off the route
+    if ns.gearOnRoute and ns.Acquire then
+        for _, step in ipairs(ns.Acquire.Steps(rec)) do steps[#steps + 1] = step end
     end
+    -- professions you agreed to in the advice pop-up: their trainers come first
+    local learnSeen = {}
+    for _, prof in ipairs(ns.GoldPlan and ns.GoldPlan.ToLearn(rec) or {}) do
+        LearnStep(rec, prof, steps, learnSeen)
+        steps[#steps].profPick = true
+    end
+    local s = State()
+    local function Keep(step)
+        local skippedAt = s.skipped[step.id]
+        return not (skippedAt and time() - skippedAt < 3600) and not step.done()
+    end
+    local out = {}
+    -- behind on gold: farm first, the route waits until you're back on target
+    local farm = Guide.GoldFarmStep(rec)
+    if farm and not Keep(farm) then farm = nil end
+    -- the leveling route leads; errands and profession steps fit around it
+    local route = Guide.LevelingActive(rec) and ns.Leveling.Plan(rec) or {}
+    if #route > 0 then
+        local near, later = {}, {}
+        for _, step in ipairs(ns.Errands.Steps(rec)) do
+            if Keep(step) then if step.near then near[#near + 1] = step else later[#later + 1] = step end end
+        end
+        local gather = ns.Profile.Get(rec).gather
+        local front = {}
+        for _, step in ipairs(steps) do
+            if Keep(step) and step.goNow then
+                front[#front + 1] = step -- "Go now" on a wish list
+            elseif Keep(step) and (gather or step.kind ~= "gather") then
+                local d = step.place and Places.Measure(step.place)
+                -- a wish list step you can do on the spot (crafting, equipping) fits in now
+                local close = (d and d < 400) or (step.wish and not step.place and not step.loop)
+                -- crafting from your bags waits for a town on your route (Joey, 2026-12-21)
+                if (step.kind == "craft" or step.kind == "smelt") and not step.place and not step.wish then
+                    close = IsResting and IsResting() and true or false
+                end
+                -- class training on an even level is worth a short trip
+                if close or (step.kind == "train" and step.id:find("class", 1, true) and d and d < 2500)
+                    or (step.profPick and d and (d < 600 or ((rec.level or 1) >= 10 and d < 4000))) then
+                    near[#near + 1] = step
+                else
+                    later[#later + 1] = step
+                end
+            end
+        end
+        for _, step in ipairs(front) do out[#out + 1] = step end
+        for _, step in ipairs(near) do out[#out + 1] = step end
+        if farm then out[#out + 1] = farm end
+        for _, step in ipairs(route) do if Keep(step) then out[#out + 1] = step end end
+        for _, step in ipairs(later) do out[#out + 1] = step end
+        return Guide.WithDetour(rec, out)
+    end
+    if farm then out[#out + 1] = farm end
+    for _, step in ipairs(steps) do if Keep(step) and step.goNow then table.insert(out, farm and 2 or 1, step) end end
+    for _, step in ipairs(steps) do
+        if Keep(step) and not step.goNow and not (farm and step.id == "gather:" .. (farm.profKey or "")) then out[#out + 1] = step end
+    end
+    return Guide.WithDetour(rec, out)
+end
+
+-- A herb or ore spot on the way to the first step goes in front of it.
+function Guide.WithDetour(rec, out)
+    if not ns.Detours or not out[1] or Guide.FarmingGold(rec) then return out end
+    local detour = ns.Detours.Step(rec, out[1])
+    if detour then table.insert(out, 1, detour) end
     return out
+end
+
+function Guide.FarmingGold(rec)
+    return ns.GoldPlan and ns.GoldPlan.Farming(rec) or false
+end
+
+-- When your gold is under 90% of the target for your level: farm with
+-- your best gathering profession until it's back to 100%.
+function Guide.GoldFarmStep(rec)
+    local GP = ns.GoldPlan
+    if not GP then return nil end
+    local st = GP.Status(rec)
+    if not st or not st.farming then return nil end
+    local prof, key = GP.FarmProf(rec)
+    if not prof then return nil end -- no gathering: the route leans to gold instead (Leveling weights)
+    local tmp = {}
+    GatherStep(rec, prof, key, tmp)
+    local step
+    for _, st in ipairs(tmp) do
+        if st.kind == "tool" then st.goldFarm = true return st end -- buy the tool first, then farm
+        step = step or st
+    end
+    if not step then return nil end
+    step.id = "goldfarm:" .. key
+    step.goldFarm = true
+    step.title = "Farm gold: " .. step.title
+    step.what = string.format("Gather in %s and sell what you find, until your gold is back on target (%s).",
+        Places.MapName(step.map), Money(st.target))
+    step.why = string.format("You have %s, and at level %d you'll want %s for: %s. Coinwright isn't a speedrun guide: it keeps you able to buy your spells, gear and food at every level. The route carries on the moment you're on target.",
+        Money(st.worth), rec.level or 1, Money(st.target), table.concat(GP.Breakdown(st), "; "))
+    step.progress = function() return "Gold " .. GP.Line() end
+    step.done = function() return not GP.Farming() end
+    return step
+end
+
+-- The leveling route runs while you're under the level cap, the Wayfinder
+-- module is on and the quest database is ready.
+function Guide.LevelingActive(rec)
+    if not ns.Leveling or not ns.Quests or ns.Quests.state ~= "ready" then return false end
+    if ns.Modules and ns.Modules.IsEnabled and not ns.Modules.IsEnabled("wayfinder") then return false end
+    rec = rec or ns.Character.GetCurrent()
+    return rec and (rec.level or 1) < ns.LevelingData.maxLevel and true or false
 end
 
 ---------------------------------------------------------------------------
@@ -830,12 +1222,12 @@ local function Follow(step)
         ns.Popup.Show({
             title = step.title,
             text = step.what .. "\n\n" .. step.why,
-            dwarf = "guideAsk",
+            dwarf = step.dwarf or "guideAsk",
             accept = step.choices[1].label, onAccept = function() Guide.Choose(step.choiceKey, step.choices[1].value) end,
             cancel = step.choices[2].label, onCancel = function() Guide.Choose(step.choiceKey, step.choices[2].value) end,
         })
     end
-    if step.kind == "learn" then ns.Dwarf.Say("learnProf") end
+    Guide.SayStep(step)
     if step.loop then
         ns.Navigator.StartLoop(step.loop, true)
     elseif step.place then
@@ -846,24 +1238,112 @@ local function Follow(step)
     ns.Fire("GUIDE_CHANGED")
 end
 
+-- Joey (2026-12-21): the voice reads each new step aloud. Voice E has a
+-- line for each kind of step; "Read the step's words" (Settings) also has
+-- the game's own text-to-speech read the step's title.
+local STEP_VOICE = {
+    pickup = "stepPickup", quest = "stepPickup", objective = "stepKill", kill = "stepKill", collect = "stepKill",
+    use = "stepKill", explore = "stepTravel", turnin = "stepTurnin", train = "stepTrain", geartrain = "stepTrain",
+    gather = "stepGather", wishgather = "stepGather", gearmat = "stepGather", smelt = "stepCraft", craft = "stepCraft",
+    gearcraft = "stepCraft", buy = "stepBuy", gearbuy = "stepBuy", vendor = "stepBuy", tool = "stepBuy",
+    sell = "stepSell", auction = "stepSell", dungeon = "stepDungeon", geardungeon = "stepDungeon", group = "stepDungeon",
+    repair = "stepRepair", restock = "stepRestock", mail = "stepMail", flight = "stepFlight", hearth = "stepHearth",
+    learn = "stepLearn", named = "stepTravel", detour = "stepGather",
+}
+Guide.STEP_VOICE = STEP_VOICE
+function Guide.SayStep(step)
+    local s = ns.db.settings
+    if s.readSteps == false then return end
+    local key = STEP_VOICE[step.kind or ""] or "stepGeneric"
+    -- after "step done" has had its moment
+    C_Timer.After(1.5, function() if Guide.step == step then ns.Dwarf.Say(key, true) end end)
+    if s.readStepWords and ns.Dwarf.SpeakText and step.title then
+        C_Timer.After(4, function() if Guide.step == step then ns.Dwarf.SpeakText(step.title) end end)
+    end
+end
+
+-- Why the leveling route can't run yet (nil when it can, or at level 60).
+function Guide.RouteBlocked(rec)
+    rec = rec or ns.Character.GetCurrent()
+    if not rec or (rec.level or 1) >= ns.LevelingData.maxLevel or not ns.Leveling then return nil end
+    local state = ns.Leveling.Status()
+    if state == "ready" then return nil end
+    return state
+end
+
+function Guide.ExplainBlocked(state)
+    if state == "missing" then
+        ns.Popup.Show({
+            title = "The Route Needs Questie",
+            text = "I can't see any quests yet: the Questie addon isn't loaded.\n\n1. In the CurseForge app, search for Questie and install it (it brings QuestieDB along).\n2. Make sure both are ticked in the AddOns list on the character screen.\n3. Log in again, or type /reload.\n\n"
+                .. "What I found: " .. ns.Places.QuestieDiagnosis(),
+            accept = "OK",
+        })
+    elseif state == "reading" or state == "none" then
+        ns.Print("Still reading the quest database. Give me a few seconds and press Start again.")
+    else
+        ns.Print("Reading the quest database failed. Please send a feedback report (/coinwright report).")
+    end
+end
+
 function Guide.Start()
     local plan = Guide.BuildPlan()
+    local blocked = Guide.RouteBlocked()
+    if blocked then
+        Guide.ExplainBlocked(blocked)
+        if #plan == 0 then return false end
+    end
     if #plan == 0 then
         ns.Dwarf.Print("guideNothing", true)
         return false
     end
     State().running = true
+    State().paused = nil
     ns.Dwarf.Say("guideStart", true)
-    Follow(plan[1])
+    Follow(plan[1]) -- the step's own line follows a moment later
     return true
 end
 
-function Guide.Stop()
-    State().running = false
+-- byUser: the player closed or paused the guide (not finished), so the
+-- ways back (edge tab, minimap, Ctrl+G, Hearth card) offer to resume it.
+function Guide.Stop(byUser)
+    local st = State()
+    if byUser and st.running and Guide.step then
+        st.paused = { title = Guide.step.title, at = time() }
+        if not ns.db.settings.closeHintShown then
+            ns.db.settings.closeHintShown = true
+            ns.Print("Guide paused. To pick it up again: click the green \"Resume guide\" tab, left-click the coin by the minimap, press Ctrl+G, or type /cw guide.")
+        end
+    elseif not byUser then
+        st.paused = nil
+    end
+    st.running = false
     Guide.step = nil
     ns.Navigator.guideStep = nil
     ns.Navigator.Stop()
     ns.Fire("GUIDE_CHANGED")
+end
+
+-- The step the player paused at, or nil when the guide isn't paused.
+function Guide.Paused()
+    if Guide.IsRunning() then return nil end
+    return State().paused
+end
+
+function Guide.Resume() return Guide.Start() end
+
+-- Point the arrow at one step (a line clicked in the Wish Lists box).
+-- When it's done, the guide carries on with its own plan.
+function Guide.Go(step)
+    if not step then return false end
+    State().running = true
+    State().paused = nil
+    Follow(step)
+    return true
+end
+
+function Guide.Toggle()
+    if Guide.IsRunning() then Guide.Stop(true) else Guide.Start() end
 end
 
 function Guide.Skip()
@@ -875,7 +1355,10 @@ end
 
 function Guide.Next(skipped)
     local plan = Guide.BuildPlan()
-    if not skipped then ns.Dwarf.Print("guideStepDone", true) end
+    if not skipped then
+        if ns.Stats then ns.Stats.StepDone() end
+        ns.Dwarf.Print("guideStepDone", true)
+    end
     if #plan == 0 then
         ns.Dwarf.Print("guideNothing", true)
         Guide.Stop()
@@ -888,8 +1371,62 @@ end
 function Guide.Check()
     if not Guide.IsRunning() then return end
     local step = Guide.step
+    -- no arrow yet: once three nodes are gathered here (or QuestieDB is ready), the loop starts
+    if not step.noArrow and step.loop and step.map and step.profKey and TRACKING[step.profKey] then
+        -- a vein you found, or GatherMate2 learned one: rebuild the shortest loop
+        local loop, source, _, known = Guide.FarmLoop(step.profKey, step.map, step.tier or { nodes = {} })
+        if source ~= "unknown" and loop[2] and step.loopKnown and known ~= step.loopKnown then
+            step.loop, step.loopKnown = loop, known
+            local text = Guide.LoopText(loop)
+            step.how = text .. " " .. (step.how or ""):gsub("^%d+ stops[^.]*%. ", "")
+            ns.Navigator.StartLoop(loop, true)
+            ns.Fire("GUIDE_CHANGED")
+        elseif not step.loopKnown then
+            step.loopKnown = known
+        end
+    end
+    -- every gathering step gets the tracking button while tracking is off
+    if not step.noArrow and step.profKey and TRACKING[step.profKey] and (not step.onAction or step.trackingButton) then
+        local prof = step.profKey
+        local want = not Guide.TrackingOn(prof) and TRACKING[prof] or nil
+        if want ~= (step.trackingButton and step.action or nil) then
+            if want then
+                step.action, step.trackingButton = want, true
+                step.onAction = function()
+                    Guide.TurnOnTracking(prof)
+                    if Guide.TrackingOn(prof) then step.action, step.onAction, step.trackingButton = nil, nil, nil end
+                    ns.Fire("GUIDE_CHANGED")
+                end
+            else
+                step.action, step.onAction, step.trackingButton = nil, nil, nil
+            end
+            ns.Fire("GUIDE_CHANGED")
+        end
+    end
+    if step.noArrow and step.map and step.profKey then
+        local loop, source, _, known = Guide.FarmLoop(step.profKey, step.map, step.tier or { nodes = {} })
+        if source ~= "unknown" and loop[1] then
+            step.noArrow, step.loop, step.action, step.onAction = nil, loop, nil, nil
+            step.loopKnown = known
+            if step.kind ~= "gather" then step.place = loop[1] end
+            step.how = Guide.LoopText(loop) .. " The arrow leads you around the spots known here. New ones join the loop as you find them."
+            ns.Navigator.StartLoop(loop, true)
+            ns.Fire("GUIDE_CHANGED")
+        else
+            local first, how = Guide.NoSpotsText(step.profKey, step.map, step.tier and step.tier.nodes)
+            step.how = how
+            if Guide.TRACKING[step.profKey] then
+                step.action = Guide.TrackingOn(step.profKey) and (Guide.TRACKING[step.profKey] .. " is on") or Guide.TRACKING[step.profKey]
+            end
+        end
+    end
     if step.done() then
-        Guide.Next()
+        Guide.Invalidate()
+        Guide.Next(step.kind == "detour")
+    elseif not step.goldFarm and Guide.FarmingGold() and Guide.GoldFarmStep(ns.Character.GetCurrent()) then
+        -- fell behind on gold: switch to farming on the spot
+        Guide.Invalidate()
+        Guide.Next(true)
     else
         ns.Fire("GUIDE_CHANGED")
     end
@@ -901,8 +1438,20 @@ local function QueueCheck()
     queued = true
     C_Timer.After(1, function() queued = false; Guide.Check() end)
 end
-for _, m in ipairs({ "CHARACTER_UPDATED", "RECIPES_UPDATED", "PRICES_UPDATED", "LEARNED" }) do ns.On(m, QueueCheck) end
-ns.RegisterEvent("BAG_UPDATE_DELAYED", QueueCheck)
+for _, m in ipairs({ "CHARACTER_UPDATED", "RECIPES_UPDATED", "PRICES_UPDATED", "LEARNED", "PLACES_UPDATED", "TRAINING_UPDATED" }) do ns.On(m, QueueCheck) end
+-- every game event that can finish a step
+for _, e in ipairs({ "BAG_UPDATE_DELAYED", "PLAYER_MONEY", "HEARTHSTONE_BOUND", "TAXIMAP_OPENED", "TAXIMAP_CLOSED",
+    "TRAINER_CLOSED", "SKILL_LINES_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE", "MERCHANT_CLOSED", "MAIL_CLOSED", "MAIL_INBOX_UPDATE",
+    "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_LOG_UPDATE", "PLAYER_LEVEL_UP", "UPDATE_INVENTORY_DURABILITY",
+    "PLAYER_EQUIPMENT_CHANGED", "AUCTION_HOUSE_CLOSED", "ZONE_CHANGED", "ZONE_CHANGED_NEW_AREA" }) do
+    ns.RegisterEvent(e, QueueCheck)
+end
+-- and a steady look every 3 seconds, for anything no event announces
+local checkTicker
+ns.On("PLAYER_READY", function()
+    if checkTicker or not (C_Timer and C_Timer.NewTicker) then return end
+    checkTicker = C_Timer.NewTicker(3, function() if Guide.IsRunning() then QueueCheck() end end)
+end)
 
 -- Time spent farming counts towards how good each zone is for you.
 local farmTicker
@@ -979,13 +1528,18 @@ function Guide.Dump()
         end
     end
     Add("")
+    if ns.GoldPlan then for _, l in ipairs(ns.GoldPlan.Report()) do Add("%s", l) end end
+    Add("")
     Add("Guide: %s; current step: %s", State().running and "running" or "stopped", Guide.step and Guide.step.id or "none")
     for i, step in ipairs(Guide.BuildPlanNow()) do
         Add("%d. [%s] %s", i, step.kind, step.title)
         Add("   what: %s", step.what or "")
         Add("   look: %s", step.look or "")
         if step.place then Add("   place: %s", PlaceText(step.place)) end
-        if step.loop then Add("   loop: %d spots in %s (%s)", #step.loop, Places.MapName(step.loop[1].map), step.loop[1].source or "?") end
+        if step.loop then
+            Add("   loop: %d spots in %s (%s)", #step.loop, Places.MapName(step.loop[1].map), step.loop[1].from or step.loop[1].source or "?")
+            if step.nodeInfo then Add("   nodes: %s", step.nodeInfo) end
+        end
         local p = step.place or (step.loop and step.loop[1])
         if p and i <= 3 then
             local legs = ns.Route.Plan(p, { learnFlight = step.loop ~= nil })

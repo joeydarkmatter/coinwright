@@ -1,6 +1,7 @@
 --[[
   Coinwright - Minimap button
-  A coin on the edge of the minimap. Left-click opens the journal,
+  A coin on the edge of the minimap. Left-click opens the journal (or
+  resumes a paused guide; Shift-click then opens the journal),
   right-click opens the Roster, drag it to move it around the minimap.
   Also hooks into the game's Addon Compartment menu if present.
 ]]
@@ -38,7 +39,14 @@ local function ShowTooltip(owner)
         end
     end
     GameTooltip:AddLine(" ")
-    GameTooltip:AddLine("Left-click: open the journal", 0.6, 0.8, 1)
+    local paused = ns.Guide and ns.Guide.Paused()
+    if paused then
+        GameTooltip:AddLine("Guide paused at: " .. (paused.title or "?"), 1, 0.82, 0.1, true)
+        GameTooltip:AddLine("Left-click: resume the guide", 0.6, 0.8, 1)
+        GameTooltip:AddLine("Shift-click: open the journal", 0.6, 0.8, 1)
+    else
+        GameTooltip:AddLine("Left-click: open the journal", 0.6, 0.8, 1)
+    end
     GameTooltip:AddLine("Right-click: open the Roster", 0.6, 0.8, 1)
     GameTooltip:AddLine("Drag: move this button", 0.6, 0.8, 1)
     GameTooltip:Show()
@@ -74,6 +82,8 @@ function MinimapButton.Create()
     b:SetScript("OnClick", function(_, mouse)
         if mouse == "RightButton" then
             ns.Journal.Toggle("roster")
+        elseif ns.Guide.Paused() and not (IsShiftKeyDown and IsShiftKeyDown()) then
+            ns.Guide.Resume()
         else
             ns.Journal.Toggle()
         end

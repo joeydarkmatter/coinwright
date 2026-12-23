@@ -11,24 +11,70 @@ local C = T.colors
 local W = {}
 ns.Widgets = W
 
--- Stitched-leather button. onClick runs on a real mouse click.
+-- A clean dark button with a thin edge and Coinwright's readable label
+-- (1.9.0: matches the bars; the game's red button art is hidden).
+-- onClick runs on a real mouse click.
+local GOLD, WHITE = { 0.91, 0.93, 0.95 }, { 1, 1, 1 }
+W.buttons = setmetatable({}, { __mode = "v" })
+
+function W.FitButton(b)
+    local w = b.label:GetStringWidth() or 0
+    b:SetWidth(math.max(b.minWidth, w + 24))
+    b.setHeight(b, math.max(b.minHeight, (b.label:GetStringHeight() or 14) + 10))
+end
+
+ns.On("TEXT_SCALE_CHANGED", function()
+    for _, b in pairs(W.buttons) do W.FitButton(b) end
+end)
 function W.Button(parent, text, width, onClick)
-    local b = CreateFrame("Button", nil, parent)
+    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     b:SetSize(width or 180, 28)
-    b.bg = b:CreateTexture(nil, "BACKGROUND")
-    b.bg:SetAllPoints()
-    b.bg:SetTexture(T.media .. "Tab")
-    b.label = T.Text(b, 14, "title", C.tabText)
-    b.label:SetPoint("CENTER", 0, 1)
+    if b.SetText then b:SetText("") end
+    for _, k in ipairs({ "Left", "Middle", "Right", "LeftDisabled", "MiddleDisabled", "RightDisabled" }) do
+        if type(b[k]) == "table" and b[k].SetAlpha then b[k]:SetAlpha(0) end
+    end
+    for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetDisabledTexture", "GetHighlightTexture" }) do
+        local t = type(b[get]) == "function" and b[get](b)
+        if type(t) == "table" and t.SetAlpha then t:SetAlpha(0) end
+    end
+    b.cwBg = b:CreateTexture(nil, "BACKGROUND")
+    b.cwBg:SetAllPoints()
+    b.cwBg:SetColorTexture(0.08, 0.10, 0.13, 1)
+    b.cwEdge = {}
+    for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+        local e = b:CreateTexture(nil, "BORDER")
+        e:SetColorTexture(0.16, 0.19, 0.23, 1)
+        if side == "TOP" or side == "BOTTOM" then e:SetPoint(side .. "LEFT"); e:SetPoint(side .. "RIGHT"); e:SetHeight(1)
+        else e:SetPoint("TOP" .. side); e:SetPoint("BOTTOM" .. side); e:SetWidth(1) end
+        b.cwEdge[#b.cwEdge + 1] = e
+    end
+    b.label = T.Text(b, 14, "bold", GOLD)
+    b.label:SetPoint("CENTER", 0, 0)
     b.label:SetJustifyH("CENTER")
+    b.label:SetWordWrap(false)
+    -- a bigger text size makes the button wider, never cuts the words off
+    b.minWidth, b.minHeight = width or 180, 28
+    b.setHeight = b.SetHeight
+    b.SetHeight = function(self, h) self.minHeight = h; W.FitButton(self) end
+    local setText = b.label.SetText
+    b.label.SetText = function(fs, t)
+        setText(fs, t)
+        W.FitButton(b)
+    end
     b.label:SetText(text)
-    b:SetScript("OnEnter", function(self) self.label:SetTextColor(unpack(C.tabHover)) end)
-    b:SetScript("OnLeave", function(self) self.label:SetTextColor(unpack(C.tabText)) end)
-    b:SetScript("OnMouseDown", function(self) self.label:SetPoint("CENTER", 1, 0) end)
-    b:SetScript("OnMouseUp", function(self) self.label:SetPoint("CENTER", 0, 1) end)
+    table.insert(W.buttons, b)
+    b:HookScript("OnEnter", function(self)
+        self.label:SetTextColor(unpack(WHITE))
+        local r, g, bl = T.ClassColor()
+        for _, e in ipairs(self.cwEdge) do e:SetColorTexture(r, g, bl, 1) end
+    end)
+    b:HookScript("OnLeave", function(self)
+        self.label:SetTextColor(unpack(GOLD))
+        for _, e in ipairs(self.cwEdge) do e:SetColorTexture(0.16, 0.19, 0.23, 1) end
+    end)
     b:SetScript("OnClick", onClick)
     function b:SetDimmed(dim)
-        self.bg:SetVertexColor(dim and 0.6 or 1, dim and 0.6 or 1, dim and 0.6 or 1)
+        self:SetAlpha(dim and 0.6 or 1)
     end
     return b
 end

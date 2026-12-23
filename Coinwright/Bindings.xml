@@ -1,0 +1,8 @@
+<Bindings>
+    <Binding name="COINWRIGHT_RESUME" header="COINWRIGHT" category="ADDONS">
+        Coinwright_BindingResume()
+    </Binding>
+    <Binding name="COINWRIGHT_JOURNAL" category="ADDONS">
+        Coinwright_BindingJournal()
+    </Binding>
+</Bindings>

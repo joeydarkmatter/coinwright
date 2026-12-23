@@ -290,7 +290,7 @@ local function Check(key, rec)
                     popped = true
                     ns.Popup.Show({
                         title = "Goal Reached!",
-                        text = string.format("You have the %s for |cff2a6619%s|r.\nOnce you've bought it, mark it Done on the Goals page.",
+                        text = string.format("You have the %s for |cff8ef0b5%s|r.\nOnce you've bought it, mark it Done on the Goals page.",
                             ns.FormatMoney(g.cost), g.name),
                         dwarf = "goalReached",
                         accept = "Show me", onAccept = function() ns.Journal.Open("goals") end,

@@ -12,6 +12,8 @@ local Advisor = ns.Advisor
 
 local page = {
     id = "market",
+    module = "workshop",
+    subtitle = "Market",
     title = "Market",
     order = 20,
     tooltip = "Auction House prices, craft-or-sell advice and your best crafts.",
@@ -74,7 +76,7 @@ function page:Build(content, width)
     self.showAll = ns.Widgets.Button(content, "Show all", 110, function()
         Rules.Set("showAllCrafts", not Rules.Get("showAllCrafts"))
     end)
-    self.showAll.label:SetFont(T.fonts.title, 12, "")
+    T.SetFont(self.showAll.label, "title", 12)
     self.showAll:SetHeight(22)
     self.hiddenText = T.Text(content, 11, "body", C.inkSoft)
     self.hiddenText:SetWidth(width - 10)

@@ -135,6 +135,32 @@ ns.On("CHARACTER_UPDATED", function(key)
     end
 end)
 
+-- For the report: every remembered vein and herb patch, per zone.
+function Learn.Report(Add)
+    local db = DB()
+    local any = false
+    for prof, maps in pairs(db.nodes) do
+        for map, list in pairs(maps) do
+            any = true
+            local gathered = 0
+            for _, p in ipairs(list) do gathered = gathered + (p[3] or 1) end
+            local loop, source = ns.Guide.FarmLoop(prof, map, { nodes = {} })
+            Add("%s in %s (map %s): %d spots, gathered %d times, arrow %s", prof, tostring(ns.Places.MapName(map)), tostring(map),
+                #list, gathered, (source ~= "unknown" and loop[1]) and ("on, " .. #loop .. " stops") or "not yet")
+            for i = 1, math.min(#list, 12) do
+                local p = list[i]
+                Add("   %.1f, %.1f x%d", p[1] * 100, p[2] * 100, p[3] or 1)
+            end
+            if #list > 12 then Add("   ... and %d more", #list - 12) end
+        end
+    end
+    if not any then Add("None yet. Every vein you mine and herb you pick is remembered here.") end
+    local tr = {}
+    for prof, name in pairs(ns.Guide.TRACKING or {}) do tr[#tr + 1] = name .. (ns.Guide.TrackingOn(prof) and " on" or " off") end
+    table.sort(tr)
+    Add("Minimap tracking: %s", table.concat(tr, ", "))
+end
+
 -- How much Coinwright has learned, in plain words.
 function Learn.Summary()
     local db = DB()

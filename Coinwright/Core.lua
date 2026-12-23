@@ -21,6 +21,9 @@
     "GUIDE_CHANGED"       the guide started, stopped or moved to another step
     "BANK_UPDATED"        the bank was read (CoinwrightDB.characters[key].bank)
     "LEARNED"             (what, ...) Coinwright learned a gathering spot or a craft's skill gain
+    "MODULES_CHANGED"     (id, on) a hub module was switched on or off
+    "TRAINING_UPDATED"    the class trainer's list was read, or a skill was learned
+    "DUNGEONS_UPDATED"    you entered a dungeon (entries per hour changed)
 ]]
 
 local ADDON_NAME, ns = ...
@@ -41,7 +44,17 @@ function ns.Print(...)
     for i = 1, select("#", ...) do
         parts[#parts + 1] = tostring((select(i, ...)))
     end
-    print(PREFIX .. table.concat(parts, " "))
+    local text = table.concat(parts, " ")
+    print(PREFIX .. text)
+    ns.Log(text)
+end
+
+-- The last 40 things Coinwright said or noticed, for the feedback report.
+ns.log = {}
+function ns.Log(text)
+    local stamp = date and date("%H:%M:%S") or ""
+    table.insert(ns.log, stamp .. "  " .. tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""))
+    while #ns.log > 40 do table.remove(ns.log, 1) end
 end
 
 ---------------------------------------------------------------------------
@@ -72,7 +85,8 @@ function ns.ReportError(err, where)
         table.insert(ns.db.errors, entry)
         while #ns.db.errors > 20 do table.remove(ns.db.errors, 1) end
     end
-    print("|cffd4a017Coinwright|r: |cffff6060hit a problem (" .. entry.where .. ").|r Type /coinwright errors to copy the details for Joey's helper.")
+    print("|cffd4a017Coinwright|r: |cffff6060hit a problem (" .. entry.where .. ").|r Type /coinwright report (or press Send feedback on the Hearth) to copy the details for Claude.")
+    ns.Log("problem: " .. entry.where .. ": " .. text:gsub("\n.*", ""))
     geterrorhandler()(text:gsub("\n.*", ""))
 end
 
@@ -153,6 +167,13 @@ end)
 
 -- Midnight-era clients can hand addons "secret" values that may be shown
 -- but not read. Coinwright never needs combat data, but we guard anyway.
+-- 11400 -> "11,400"
+function ns.Thousands(n)
+    local s = tostring(math.floor((n or 0) + 0.5))
+    local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+    return (out:gsub("^,", ""):gsub("^%-,", "-"))
+end
+
 function ns.IsReadable(value)
     if type(issecretvalue) == "function" and issecretvalue(value) then
         return false
@@ -199,12 +220,23 @@ end
 -- One account-wide table keyed by character, so every alt is remembered
 -- and later chapters can compare them.
 ---------------------------------------------------------------------------
-local DB_VERSION = 1
+local DB_VERSION = 2
 
 local DEFAULTS = {
     settings = {
         minimap = { hide = false, angle = 215 },
-        journal = { page = "character" },
+        journal = { page = "hearth", sub = {} },
+        modules = {},        -- [moduleId] = false when you switched a module off
+        autoSellJunk = true, -- sell grey items when you open a vendor
+        autoRepair = true,   -- repair when you open a vendor that can
+        repairLimit = 0,     -- gold; 0 = no limit
+        levelCard = true,    -- the "Level N!" card with what's new
+        trainAllButton = true, -- "Train all" on the class trainer window
+        trainerAdvice = true,  -- Train / Later / Skip list beside the class trainer
+        autoBars = true,       -- rearrange the bars when you learn a spell
+        autoEquip = true,      -- put on upgrades as they reach your bags
+        bagMarks = true,       -- junk and upgrade marks on bag icons
+        feedbackMinutes = 30,  -- feedback pop-up every N minutes; 0 = off
         tooltip = true,
         professionPanel = true,
         lastFullScan = 0,
@@ -236,8 +268,10 @@ local function ApplyDefaults(target, source)
 end
 
 local function Migrate(db)
-    -- Future chapters add upgrade steps here, e.g.
-    -- if db.dbVersion < 2 then ... end
+    -- 0.9.0: the hub opens on the Hearth (the old first page was "character")
+    if (db.dbVersion or 1) < 2 then
+        db.settings.journal.page = "hearth"
+    end
     db.dbVersion = DB_VERSION
 end
 

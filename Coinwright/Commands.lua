@@ -13,11 +13,29 @@ local HELP = {
     "/coinwright goals  -  your gold goals",
     "/coinwright goal 120 Name  -  add your own gold goal",
     "/coinwright travel  -  trainers, supplies and farming spots",
+    "/coinwright report  -  one box with everything to paste to Claude (feedback)",
+    "/coinwright route  -  your leveling route (profile: /coinwright profile)",
+    "/coinwright gear  -  the Armory: upgrades for your spec",
+    "/coinwright new  -  what's in this version",
     "/coinwright errors  -  copy the details of any problem Coinwright hit",
     "/coinwright guide  -  start (or stop) Coinwright's step-by-step guide",
     "/coinwright skip  -  skip the guide's current step",
     "/coinwright version  -  show Coinwright's and the game's version",
     "/coinwright plan  -  copy everything the guide is thinking (for your helper)",
+    "/coinwright gold  -  your gold target for this level, and what it's for",
+    "/coinwright professions  -  which professions I suggest, and why",
+    "/coinwright gear  -  your gear and the best for your level (gear check: check every slot now)",
+    "/coinwright wish  -  your wish lists: every item you chose to get, and how far along it is",
+    "/coinwright rotation  -  rotation numbers on your buttons (rotation on, off, default, auto)",
+    "/coinwright bars  -  arrange your bars in the recommended layout (bars undo, bars reset)",
+    "/coinwright bars keys one|own  -  one keymap for every character, or keep your own keys",
+    "/coinwright bars quiet on|off  -  fade the bars out of combat",
+    "/coinwright bars cues on|off  -  spoken and on-screen cues (procs, buffs, after the kill)",
+    "/coinwright bars takeover on|off  -  Coinwright's bars or the game's (needs /reload)",
+    "/coinwright bars belt on|off  -  the supply belt above your bars",
+    "/coinwright meter  -  show or hide the XP and gold meter",
+    "/coinwright camp  -  camp timers: fire, camp buffs and cooldowns",
+    "/coinwright mail  -  (at a mailbox) what to mail your alts",
     "/coinwright replan  -  forget your buy/farm answers and plan afresh",
     "/coinwright stop  -  stop the travel arrow",
     "/coinwright scan  -  (at the Auction House) scan all prices",
@@ -50,6 +68,65 @@ local function Handle(input)
         ns.Journal.Open("market")
     elseif command == "travel" or command == "travels" or command == "gps" then
         ns.Journal.Open("travels")
+    elseif command == "report" or command == "feedback" then
+        ns.ErrorReport.ShowFeedback()
+    elseif command == "route" or command == "level" or command == "leveling" then
+        ns.Journal.Open("route")
+    elseif command == "profile" then
+        ns.Journal.Open("profile")
+    elseif command == "gold" then
+        local st = ns.GoldPlan.Status(nil, true)
+        ns.Print("Gold target: " .. ns.GoldPlan.Line(st) .. (st and st.farming and " (farming until 100%)" or ""))
+        for _, l in ipairs(ns.GoldPlan.Breakdown(st)) do ns.Print("  " .. l) end
+    elseif command == "professions" or command == "profs" then
+        ns.GoldPlan.ShowPick(nil, true)
+    elseif command == "rotation" or command == "numbers" then
+        if rest == "off" then ns.db.settings.rotationNumbers = false; ns.Rotation.Clear(); ns.Print("Rotation numbers off. /cw rotation on brings them back.")
+        elseif rest == "on" then ns.db.settings.rotationNumbers = true; ns.Rotation.Update(); ns.Rotation.ShowToggle(); ns.Print("Rotation numbers on.")
+        elseif rest == "default" then ns.Rotation.SetMode("default")
+        elseif rest == "auto" then ns.Rotation.SetMode("auto")
+        else
+            local lines = {}
+            ns.Rotation.Report(function(fmt, ...) lines[#lines + 1] = string.format(fmt, ...) end)
+            for _, l in ipairs(lines) do ns.Print(l) end
+        end
+    elseif command == "bars" then
+        local sub, arg = (rest or ""):match("^(%S*)%s*(%S*)")
+        local s = ns.ActionBars.Settings()
+        if sub == "undo" then ns.Bars.Undo()
+        elseif sub == "reset" then ns.Bars.Reset()
+        elseif sub == "keys" and (arg == "one" or arg == "own") then ns.ActionBars.SetKeymap(arg)
+        elseif sub == "quiet" and (arg == "on" or arg == "off") then
+            s.quiet = arg == "on"; ns.ActionBars.Quiet()
+            ns.Print("Quiet bars " .. arg .. ".")
+        elseif sub == "cues" and (arg == "on" or arg == "off") then
+            s.cues = arg == "on"
+            if ns.Cues.ribbon and arg == "off" then ns.Cues.ribbon:Hide() end
+            ns.Print("Cues " .. arg .. ".")
+        elseif sub == "belt" and (arg == "on" or arg == "off") then
+            s.belt = arg == "on"; ns.Supplies.Update()
+            ns.Print("Supply belt " .. arg .. ".")
+        elseif sub == "takeover" and (arg == "on" or arg == "off") then
+            s.takeover = arg == "on"
+            ns.Print("Coinwright's bars " .. arg .. ". Type /reload to switch.")
+        elseif sub == "" then ns.Bars.Setup()
+        else ns.Print("Try: /cw bars, bars undo, bars keys one|own, bars quiet on|off, bars cues on|off, bars belt on|off, bars takeover on|off") end
+    elseif command == "meter" then
+        ns.Meter.Toggle()
+    elseif command == "camp" then
+        local lines = ns.Camp.Lines()
+        if #lines == 0 then ns.Print("No camp running. Camp timers show here once you build one.") end
+        for _, l in ipairs(lines) do ns.Print(l) end
+    elseif command == "mail" then
+        if MailFrame and MailFrame:IsShown() then ns.Mail.Show() else ns.Print("Open a mailbox first. Coinwright then shows what to send your alts.") end
+    elseif command == "gear" then
+        if rest == "check" then ns.BiS.Check() else ns.Journal.Open("gear") end
+    elseif command == "wish" or command == "wishes" or command == "wishlist" then
+        ns.Print("The wish lists are gone (1.10.0): your route is quests and leveling only.")
+    elseif command == "armory" then
+        ns.Journal.Open("armory")
+    elseif command == "new" or command == "whatsnew" then
+        ns.WhatsNew.Show()
     elseif command == "errors" or command == "error" or command == "bugs" then
         if rest == "clear" then ns.ErrorReport.Clear() else ns.ErrorReport.Show() end
     elseif command == "version" then
@@ -57,13 +134,13 @@ local function Handle(input)
     elseif command == "plan" then
         ns.ErrorReport.ShowText("Coinwright's plan: press Ctrl+C to copy, then paste it to your helper", ns.Guide.Dump())
     elseif command == "guide" then
-        if ns.Guide.IsRunning() then ns.Guide.Stop() else ns.Guide.Start() end
+        ns.Guide.Toggle()
     elseif command == "replan" then
         ns.Guide.Reset()
     elseif command == "skip" then
         ns.Guide.Skip()
     elseif command == "stop" then
-        if ns.Guide.IsRunning() then ns.Guide.Stop() end
+        if ns.Guide.IsRunning() then ns.Guide.Stop(true) end
         ns.Navigator.Stop(true)
     elseif command == "goals" then
         ns.Journal.Open("goals")

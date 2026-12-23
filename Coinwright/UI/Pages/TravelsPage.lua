@@ -11,6 +11,8 @@ local Places, Nav = ns.Places, ns.Navigator
 
 local page = {
     id = "travels",
+    module = "wayfinder",
+    subtitle = "Guide & Travel",
     title = "Travels",
     order = 40,
     tooltip = "Guides you to trainers, supplies and farming spots.",
@@ -22,7 +24,7 @@ local ROW_HEIGHT = 46
 local function SmallButton(parent, text, width, onClick)
     local b = ns.Widgets.Button(parent, text, width, onClick)
     b:SetHeight(22)
-    b.label:SetFont(T.fonts.title, 12, "")
+    T.SetFont(b.label, "title", 12)
     return b
 end
 
@@ -47,7 +49,7 @@ local function CreateRow(parent, width)
     row.go = SmallButton(row, "Guide me", 96, function()
         local place = row.place
         if row.refine then place = row.refine(place) end
-        Nav.Start(place)
+        if place then Nav.Start(place) end
     end)
     row.go:SetPoint("RIGHT", -6, 0)
     row:EnableMouse(true)
@@ -119,7 +121,7 @@ function page:Build(content, width)
     self.width = width
     self.planHeading = T.Heading(content, "Coinwright's Plan for You", width)
     self.guideButton = SmallButton(content, "Start the guide", 140, function()
-        if ns.Guide.IsRunning() then ns.Guide.Stop() else ns.Guide.Start() end
+        ns.Guide.Toggle()
     end)
     self.planIntro = T.Text(content, 11, "body", C.inkSoft)
     self.planIntro:SetWidth(width - 16)
@@ -167,7 +169,7 @@ local function FillRow(row, content, y, e)
     row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, y)
     row.place, row.refine, row.extra = e.place, e.refine, e.extra
     row.icon:SetTexture(e.icon or "Interface\\Icons\\INV_Misc_Map_01")
-    row.name:SetText((e.ready and "|cff2a6619*|r " or "") .. e.label)
+    row.name:SetText((e.ready and "|cff8ef0b5*|r " or "") .. e.label)
     row.detail:SetText((e.why and (e.why .. "  ·  ") or "") .. Where(e.place))
     row.shade:SetColorTexture(C.ink[1], C.ink[2], C.ink[3], e.ready and 0.15 or 0.07)
 end
@@ -200,7 +202,7 @@ function page:Refresh(content, width)
     Place(self.planIntro, y)
     self.planIntro:SetText(#plan == 0
         and "Nothing to do right now: your skills are trained, your bags are sorted. Check back after you level up."
-        or string.format("Press Start and just follow the arrow: I'll tell ye what to do at each stop and move on by myself when it's done. I learn as you play%s.",
+        or string.format("Press Start and just follow the arrow: I'll tell you what to do at each stop and move on by myself when it's done. I learn as you play%s.",
             patches > 0 and string.format(" (I know %d gathering patches in %d zone%s from your trips so far)", patches, zones, zones == 1 and "" or "s") or ""))
     y = y - self.planIntro:GetStringHeight() - 8
     for _, fs in ipairs(self.stepTexts) do fs:Hide() end
@@ -217,8 +219,8 @@ function page:Refresh(content, width)
         end
         local current = ns.Guide.IsRunning() and ns.Guide.step and ns.Guide.step.id == step.id
         local progress = step.progress and step.progress() or ""
-        fs:SetText(string.format("%s|cff9e6b0d%d. %s|r%s\n%s\n|cff6b4a25Why:|r %s\n|cff6b4a25How:|r %s",
-            current and "|cff2a6619>> |r" or "", i, step.title, progress ~= "" and ("  (" .. progress .. ")") or "",
+        fs:SetText(string.format("%s|cfff2c14e%d. %s|r%s\n%s\n|cffd8c8a8Why:|r %s\n|cffd8c8a8How:|r %s",
+            current and "|cff8ef0b5>> |r" or "", i, step.title, progress ~= "" and ("  (" .. progress .. ")") or "",
             step.what, step.why or "", step.how or ""))
         Place(fs, y, 12)
         fs:Show()
@@ -246,7 +248,7 @@ function page:Refresh(content, width)
     Place(self.status, y)
     if Nav.IsGuiding() then
         local d = Nav.dest
-        self.status:SetText("Guiding you to |cff2a6619" .. (d.name or d.title or "?") .. "|r in " .. Places.MapName(d.map)
+        self.status:SetText("Guiding you to |cff8ef0b5" .. (d.name or d.title or "?") .. "|r in " .. Places.MapName(d.map)
             .. (#Nav.route > 0 and string.format(", then %d more stop%s.", #Nav.route, #Nav.route == 1 and "" or "s") or "."))
         self.stop:ClearAllPoints()
         self.stop:SetPoint("TOPRIGHT", content, "TOPRIGHT", -4, y + 2)
@@ -296,7 +298,16 @@ function page:Refresh(content, width)
                     label = string.format("%s %d: %s", prof.name or info.key, prof.rank or 0, place.name),
                     place = place, icon = prof.icon or info.icon,
                     why = table.concat(tier.nodes, ", "),
-                    refine = function(p) return Places.RefineFarmSpot(p, tier) end,
+                    refine = function(p)
+                        -- spots you've gathered, or Questie's; never a guess (Joey, 1.7.2)
+                        local loop = ns.Guide.FarmLoop(info.key, p.map, tier)
+                        if loop[1] then return loop[1] end
+                        local r = Places.RefineFarmSpot(p, tier)
+                        if r and r.source == "questie" then return r end
+                        local first, how = ns.Guide.NoSpotsText(info.key, p.map, tier.nodes)
+                        ns.Print(first .. " " .. how)
+                        return nil
+                    end,
                     extra = string.format("Good from skill %d to %d.", tier.min, tier.max),
                 })
                 y = y - ROW_HEIGHT - 4
@@ -307,7 +318,7 @@ function page:Refresh(content, width)
         self.farmEmpty:Hide()
     else
         Place(self.farmEmpty, y)
-        self.farmEmpty:SetText("Learn a gathering skill (Herbalism, Mining, Skinning or Fishing) and I'll show ye where tae go.")
+        self.farmEmpty:SetText("Learn a gathering skill (Herbalism, Mining, Skinning or Fishing) and I'll show you where to go.")
         self.farmEmpty:Show()
         y = y - self.farmEmpty:GetStringHeight() - 10
     end

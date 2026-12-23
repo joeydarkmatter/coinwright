@@ -64,6 +64,12 @@ M.items = {
     ["Gold Bar"]    = { how = "smelt", ore = "Gold Ore", per = 1 },
     ["Mithril Bar"] = { how = "smelt", ore = "Mithril Ore", per = 1 },
     ["Thorium Bar"] = { how = "smelt", ore = "Thorium Ore", per = 1 },
+    -- Bolts: Tailoring makes them from cloth (no forge needed)
+    ["Bolt of Linen Cloth"]    = { how = "smelt", make = "tailor", ore = "Linen Cloth", per = 2 },
+    ["Bolt of Woolen Cloth"]   = { how = "smelt", make = "tailor", ore = "Wool Cloth", per = 3 },
+    ["Bolt of Silk Cloth"]     = { how = "smelt", make = "tailor", ore = "Silk Cloth", per = 4 },
+    ["Bolt of Mageweave"]      = { how = "smelt", make = "tailor", ore = "Mageweave Cloth", per = 5 },
+    ["Bolt of Runecloth"]      = { how = "smelt", make = "tailor", ore = "Runecloth", per = 5 },
     -- Leather
     ["Ruined Leather Scraps"] = Skin("skin any low-level beast: wolves, boars, cats", { 1411, 1412, 1420, 1429, 1438, 1426 }),
     ["Light Leather"]  = Skin("skin beasts level 5-20: boars, wolves, plainstriders", { 1411, 1412, 1413, 1436, 1429, 1421 }),
@@ -100,6 +106,8 @@ M.items = {
     ["Tiger Meat"]          = Meat("tigers", "loot tigers in Stranglethorn", { 1434 }),
     ["Small Egg"]           = Meat("birds", "loot small birds, owls and tallstriders", { 1438, 1426, 1429, 1411 }),
     ["Murloc Fin"]          = Meat("murlocs", "loot murlocs along coasts and lakes", { 1436, 1437, 1439, 1429 }),
+    ["Tangy Clam Meat"]     = Meat("murlocs", "open Big-mouth Clams: murlocs and makrura on the coast drop them, and you can fish them up", { 1437, 1434, 1417 }),
+    ["Zesty Clam Meat"]     = Meat("murlocs", "open Thick-shelled Clams: murlocs and makrura on southern coasts drop them", { 1434, 1446 }),
     -- Fish (needs Fishing, which anyone can learn: it doesn't use a profession slot)
     ["Raw Brilliant Smallfish"]  = Fish("fish in any lake or river in starting zones", { 1411, 1429, 1426, 1420, 1412, 1438 }),
     ["Raw Slitherskin Mackerel"] = Fish("fish in the sea off starting zones", { 1411, 1429, 1439, 1436 }),
@@ -134,6 +142,9 @@ M.ids = {
     [4291] = "Silken Thread", [8343] = "Heavy Silken Thread", [2880] = "Weak Flux", [3466] = "Strong Flux",
     [4289] = "Salt", [15409] = "Refined Deeprock Salt", [30817] = "Simple Flour", [2678] = "Mild Spices",
     [2692] = "Hot Spices", [3713] = "Soothing Spices", [6260] = "Blue Dye", [2604] = "Red Dye", [4340] = "Gray Dye",
+    [2605] = "Green Dye", [4341] = "Yellow Dye", [4342] = "Purple Dye", [2325] = "Black Dye",
+    [2996] = "Bolt of Linen Cloth", [2997] = "Bolt of Woolen Cloth", [4305] = "Bolt of Silk Cloth",
+    [4339] = "Bolt of Mageweave", [14048] = "Bolt of Runecloth", [5504] = "Tangy Clam Meat", [7974] = "Zesty Clam Meat",
     [2324] = "Bleach", [6217] = "Copper Rod", [4470] = "Simple Wood", [3857] = "Coal",
 }
 
@@ -153,5 +164,6 @@ M.vendor = {
     ["Weak Flux"] = true, ["Strong Flux"] = true, ["Salt"] = true, ["Refined Deeprock Salt"] = true,
     ["Simple Flour"] = true, ["Mild Spices"] = true, ["Hot Spices"] = true, ["Soothing Spices"] = true,
     ["Blue Dye"] = true, ["Red Dye"] = true, ["Gray Dye"] = true, ["Bleach"] = true,
+    ["Green Dye"] = true, ["Yellow Dye"] = true, ["Purple Dye"] = true, ["Black Dye"] = true,
     ["Copper Rod"] = true, ["Simple Wood"] = true, ["Coal"] = true,
 }

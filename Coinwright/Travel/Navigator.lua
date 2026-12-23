@@ -1,7 +1,7 @@
 --[[
-  Coinwright - Chapter IV: The travel arrow
-  A small gilded compass that points the way to a place, with the
-  distance and Coinwright's running commentary. It can follow a route of
+  Coinwright - The step box and travel arrow
+  A dark card in your class colour with the next step, an arrow that
+  points the way to a place, the distance and your pace. It can follow a route of
   several stops (visit every trainer, one after another), and also drops
   the game's own map pin on the spot.
 
@@ -65,129 +65,270 @@ end
 ---------------------------------------------------------------------------
 local function SavePosition(f)
     local point, _, rel, x, y = f:GetPoint()
-    Settings().arrowPos = { point, rel, x, y }
+    Settings().hudPos = { point, rel, x, y }
+end
+
+-- 1.10.0 (Joey's slim mockup): two parts.
+--   the arrow HUD   top centre, no box: the gold arrow, the yards, one line
+--                   with the step and its count, and a thin bar
+--   the side panel  left side, dark, always up (also in fights): the next
+--                   step, where, time, quest, your pace, and ? and skip
+local KIND_ICON = {
+    objective = "INV_Sword_04", kill = "INV_Sword_04", collect = "INV_Misc_Bag_08", use = "INV_Misc_Bag_08",
+    pickup = "INV_Misc_Note_01", quest = "INV_Misc_Note_01", turnin = "Achievement_Quests_Completed_08",
+    train = "INV_Misc_Book_09", learn = "INV_Misc_Book_09", gather = "Trade_Herbalism", detour = "Trade_Herbalism",
+    smelt = "Trade_Mining", craft = "Trade_BlackSmithing", read = "Trade_BlackSmithing",
+    buy = "INV_Misc_Coin_01", vendor = "INV_Misc_Coin_01", tool = "INV_Misc_Coin_01", sell = "INV_Misc_Coin_01", auction = "INV_Misc_Coin_01",
+    restock = "INV_Misc_Food_15", repair = "Trade_BlackSmithing", mail = "INV_Misc_Note_01", bank = "INV_Misc_Bag_10",
+    hearth = "INV_Misc_Rune_01", flight = "Ability_Rogue_Sprint", explore = "INV_Misc_Map_01", named = "INV_Misc_Map_01",
+    dungeon = "Ability_MeleeDamage", group = "Ability_MeleeDamage", alt = "INV_Misc_Note_01",
+}
+local KIND_WORD = {
+    pickup = "PICK UP", quest = "PICK UP", turnin = "HAND IN", train = "TRAIN", learn = "LEARN", gather = "GATHER",
+    detour = "GATHER", smelt = "SMELT", craft = "CRAFT", read = "OPEN", buy = "BUY", vendor = "BUY", tool = "BUY",
+    sell = "SELL", auction = "SELL", restock = "RESTOCK", repair = "REPAIR", mail = "MAIL", bank = "BANK",
+    hearth = "HEARTH", flight = "FLY", explore = "EXPLORE", named = "TRAVEL", dungeon = "DUNGEON", group = "GROUP",
+    choose = "YOUR CALL",
+}
+Nav.KIND_ICON, Nav.KIND_WORD = KIND_ICON, KIND_WORD
+
+local function SidePanel(f)
+    local H = ns.Hud
+    local PX = H.PX
+    local W = PX(300)
+    local p = CreateFrame("Frame", "CoinwrightStepPanel", UIParent)
+    p:SetSize(W, PX(236))
+    p:SetFrameStrata("MEDIUM")
+    p:SetClampedToScreen(true)
+    p:SetMovable(true)
+    p:EnableMouse(true)
+    p:RegisterForDrag("LeftButton")
+    p:SetScript("OnDragStart", p.StartMoving)
+    p:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local point, _, rel, x, y = self:GetPoint()
+        Settings().panelPos = { point, rel, x, y }
+    end)
+    local pos = Settings().panelPos
+    if pos then p:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) else p:SetPoint("TOPLEFT", UIParent, "TOPLEFT", PX(24), -PX(300)) end
+    H.Panel(p)
+    p:Hide()
+    p.W = W
+    -- the step's kind as a small framed game icon
+    local kind = CreateFrame("Frame", nil, p)
+    kind:SetSize(PX(34), PX(34))
+    kind:SetPoint("TOPLEFT", PX(14), -PX(14))
+    kind.icon = kind:CreateTexture(nil, "ARTWORK")
+    kind.icon:SetAllPoints()
+    kind.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    kind.frame = kind:CreateTexture(nil, "OVERLAY")
+    kind.frame:SetSize(PX(34) * 96 / 78, PX(34) * 96 / 78)
+    kind.frame:SetPoint("CENTER")
+    H.Art(kind.frame, "frame")
+    p.kind = kind
+    p.header = H.Text(p, 11, "bold", { 1, 0.82, 0 })
+    p.header:SetPoint("TOPLEFT", PX(58), -PX(14))
+    p.header:SetWidth(W - PX(58) - PX(84))
+    p.header:SetJustifyH("LEFT")
+    p.header:SetWordWrap(false)
+    p.title = H.Text(p, 18, "bold", { 1, 1, 1 })
+    p.title:SetPoint("TOPLEFT", PX(58), -PX(30))
+    p.title:SetWidth(W - PX(58) - PX(14))
+    p.title:SetJustifyH("LEFT")
+    p.title:SetWordWrap(false)
+    p.rule = H.Rule(p, W - PX(28), PX(12))
+    p.rule:SetPoint("TOPLEFT", PX(14), -PX(58))
+    -- ? why this order, » skip, × stop the guide
+    p.why = H.GlyphButton(p, PX(28), "?", function()
+        local step = Nav.guideStep
+        if step and step.choices then ns.Guide.Choose(step.choiceKey, step.choices[2].value) else Nav.ExplainOrder() end
+    end, "Why this step, and how the route picks the order")
+    p.skip = H.GlyphButton(p, PX(28), "»", function()
+        local step = Nav.guideStep
+        if step and step.choices then ns.Guide.Choose(step.choiceKey, step.choices[1].value) else ns.Guide.Skip() end
+    end, "Skip this step")
+    p.stop = H.GlyphButton(p, PX(28), "×", function()
+        if ns.Guide.IsRunning() then ns.Guide.Stop(true); ns.Dwarf.Say("travelStop", true) else Nav.Stop(true) end
+    end, "Stop the guide (Start it again on the Route page)")
+    p.stop:SetPoint("TOPRIGHT", -PX(10), -PX(10))
+    p.skip:SetPoint("RIGHT", p.stop, "LEFT", -PX(4), 0)
+    p.why:SetPoint("RIGHT", p.skip, "LEFT", -PX(4), 0)
+    -- rows: a grey name on the left, the value on the right
+    p.rows = {}
+    function p.Row(i)
+        local r = p.rows[i]
+        if r then return r end
+        r = {}
+        r.key = H.Text(p, 14, "body", { 0.63, 0.63, 0.63 })
+        r.key:SetJustifyH("LEFT")
+        r.value = H.Text(p, 15, "bold", { 1, 1, 1 })
+        r.value:SetJustifyH("RIGHT")
+        r.value:SetWordWrap(false)
+        r.value:SetWidth(W - PX(110))
+        r.extra = H.Text(p, 12, "bold", { 0.43, 0.9, 0.47 })
+        p.rows[i] = r
+        return r
+    end
+    p.line = p:CreateTexture(nil, "ARTWORK")
+    p.line:SetHeight(1)
+    p.line:SetColorTexture(1, 1, 1, 0.12)
+    p.detail = H.Text(p, 13, "body", { 0.85, 0.87, 0.9 })
+    p.detail:SetWidth(W - PX(28))
+    p.detail:SetJustifyH("LEFT")
+    p.detail:SetSpacing(2)
+    if p.detail.SetMaxLines then p.detail:SetMaxLines(4) end
+    p:SetScript("OnEnter", function(self) Nav.Tooltip(self, "ANCHOR_RIGHT") end)
+    p:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return p
 end
 
 local function Create()
+    local H = ns.Hud
+    local PX = H.PX
     local f = CreateFrame("Frame", "CoinwrightArrow", UIParent)
-    f:SetSize(250, 132)
+    f:SetSize(PX(420), PX(170))
     f:SetFrameStrata("MEDIUM")
     f:SetClampedToScreen(true)
     f:SetMovable(true)
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnMouseDown", function(self) self.dragged = false end)
+    f:SetScript("OnDragStart", function(self) self.dragged = true; self:StartMoving() end)
     f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); SavePosition(self) end)
-    local pos = Settings().arrowPos
-    if pos then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) else f:SetPoint("TOP", 0, -140) end
+    local pos = Settings().hudPos
+    if pos then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) else f:SetPoint("TOP", UIParent, "TOP", 0, -PX(20)) end
     f:Hide()
 
-    -- No backdrop: just the arrow and its words floating over the world.
-
-    f.ring = f:CreateTexture(nil, "ARTWORK", nil, 1)
-    f.ring:SetTexture(T.media .. "Ring")
-    f.ring:SetSize(76, 76)
-    f.ring:SetPoint("TOP", 0, -4)
-    f.arrow = f:CreateTexture(nil, "ARTWORK", nil, 2)
-    f.arrow:SetTexture(T.media .. "Arrow")
-    f.arrow:SetSize(56, 56)
-    f.arrow:SetPoint("CENTER", f.ring, "CENTER")
-    f.north = T.Text(f, 11, "title", { 1, 0.85, 0.4 })
-    f.north:SetPoint("BOTTOM", f.ring, "TOP", 0, -10)
+    -- a soft dark halo so the arrow reads on snow and bright floors (no box)
+    f.ring = f:CreateTexture(nil, "BACKGROUND")
+    f.ring:SetTexture(T.media .. "Shadow")
+    f.ring:SetSize(PX(150), PX(130))
+    f.ring:SetPoint("TOP", 0, PX(8))
+    f.ring:SetVertexColor(0, 0, 0, 0.45)
+    f.arrow = f:CreateTexture(nil, "ARTWORK")
+    f.arrow:SetTexture(H.MEDIA .. "HudArrow")
+    f.arrow:SetSize(PX(84), PX(84))
+    f.arrow:SetPoint("TOP", 0, 0)
+    f.north = H.Text(f, 12, "bold", { 1, 1, 1 })
+    f.north:SetPoint("BOTTOM", f.arrow, "TOP", 0, -PX(6))
     f.north:SetText("N")
     f.north:Hide()
-
-    f.title = T.Text(f, 14, "title", { 1, 0.85, 0.4 })
-    f.title:SetPoint("TOP", f.ring, "BOTTOM", 0, 0)
-    f.title:SetWidth(240)
+    -- the yards (or a short "what now" when there's no arrow)
+    f.info = H.Text(f, 16, "bold", { 0.9, 0.9, 0.9 })
+    f.info:SetPoint("TOP", f.arrow, "BOTTOM", 0, -PX(4))
+    f.info:SetWidth(PX(420))
+    f.info:SetJustifyH("CENTER")
+    if f.info.SetMaxLines then f.info:SetMaxLines(2) end
+    -- one line: the step and its count
+    f.title = H.Text(f, 18, "bold", { 1, 1, 1 })
+    f.title:SetPoint("TOP", f.info, "BOTTOM", 0, -PX(6))
+    f.title:SetWidth(PX(420))
     f.title:SetJustifyH("CENTER")
     f.title:SetWordWrap(false)
-    f.info = T.Text(f, 12, "body", { 1, 1, 1 })
-    f.info:SetPoint("TOP", f.title, "BOTTOM", 0, -2)
-    f.info:SetWidth(240)
-    f.info:SetJustifyH("CENTER")
-    f.info:SetSpacing(2)
-    -- the guide's current step, on a soft dark strip
-    f.stepBg = f:CreateTexture(nil, "BACKGROUND")
-    f.stepBg:SetColorTexture(0, 0, 0, 0.45)
-    f.stepText = T.Text(f, 12, "body", { 1, 1, 1 })
-    f.stepText:SetPoint("TOP", f.info, "BOTTOM", 0, -10)
-    f.stepText:SetWidth(232)
-    f.stepText:SetJustifyH("CENTER")
-    f.stepText:SetSpacing(2)
-    f.stepBg:SetPoint("TOPLEFT", f.stepText, "TOPLEFT", -6, 5)
-    f.stepBg:SetPoint("BOTTOMRIGHT", f.stepText, "BOTTOMRIGHT", 6, -32)
-    local function Small(text, onClick)
-        local b = ns.Widgets.Button(f, text, 76, onClick)
-        b:SetHeight(20)
-        b.label:SetFont(T.fonts.title, 11, "")
+    f.barHolder = H.Bar(f, PX(200), PX(12))
+    f.barHolder:SetPoint("TOP", f.title, "BOTTOM", 0, -PX(8))
+    f.bar = f.barHolder.bar
+
+    -- the side panel holds the rest
+    local p = SidePanel(f)
+    f.side = p
+    f.header, f.stepText = p.header, p.detail
+    -- a step's own buttons (a choice, Craft) go at the bottom of the panel
+    local function Small(text, width, onClick)
+        local b = ns.Widgets.Button(p, text, width, onClick)
+        b:SetHeight(PX(26))
+        T.SetFont(b.label, "bold", PX(13))
         return b
     end
-    f.skip = Small("Skip", function()
+    f.skip = Small("Skip step", PX(130), function()
         local step = Nav.guideStep
         if step and step.choices then ns.Guide.Choose(step.choiceKey, step.choices[1].value) else ns.Guide.Skip() end
     end)
-    f.skip:SetPoint("TOPRIGHT", f.stepText, "BOTTOM", -4, -6)
-    f.plan = Small("The plan", function()
+    f.plan = Small("Why this order?", PX(130), function()
         local step = Nav.guideStep
-        if step and step.choices then ns.Guide.Choose(step.choiceKey, step.choices[2].value) else ns.Journal.Open("travels") end
+        if step and step.choices then ns.Guide.Choose(step.choiceKey, step.choices[2].value) else Nav.ExplainOrder() end
     end)
-    f.plan:SetPoint("TOPLEFT", f.stepText, "BOTTOM", 4, -6)
-    -- the one-click action for a step: open the profession, craft one
-    f.action = ns.Widgets.Button(f, "Craft", 160, function() ns.Crafting.Click(Nav.guideStep) ; C_Timer.After(0.3, Nav.Layout) end)
-    f.action:SetHeight(22)
-    f.action.label:SetFont(T.fonts.title, 12, "")
-    f.action:SetPoint("TOP", f.stepText, "BOTTOM", 0, -6)
+    f.map = p.why -- the map opens with a click on the arrow
+    f.action = Small("Craft", PX(272), function() ns.Crafting.Click(Nav.guideStep); C_Timer.After(0.3, Nav.Layout) end)
     f.action:Hide()
+    f.skip:Hide(); f.plan:Hide()
 
-    -- dark outlines so the words read on snow, sand or night skies alike
-    for _, fs in ipairs({ f.north, f.title, f.info, f.stepText }) do
-        local font, size = fs:GetFont()
-        fs:SetFont(font or T.fonts.body, size or 12, "OUTLINE")
-        fs:SetShadowOffset(1, -1)
-        fs:SetShadowColor(0, 0, 0, 0.9)
-    end
-
-    local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-    close:SetSize(24, 24)
-    close:SetPoint("TOPRIGHT", 2, 2)
-    close:SetScript("OnClick", function()
-        if ns.Guide.IsRunning() then ns.Guide.Stop(); ns.Dwarf.Say("travelStop", true) else Nav.Stop(true) end
-    end)
-
-    f:SetScript("OnEnter", function(self)
-        local step = Nav.guideStep
-        if step then
-            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-            GameTooltip:AddLine(step.title, 1, 0.82, 0.3)
-            GameTooltip:AddLine(step.what, 1, 1, 1, true)
-            GameTooltip:AddLine(" ")
-            GameTooltip:AddLine("Why: " .. (step.why or ""), 0.9, 0.9, 0.9, true)
-            GameTooltip:AddLine("How: " .. (step.how or ""), 0.9, 0.9, 0.9, true)
-            GameTooltip:AddLine("Drag to move. The X stops the guide.", 0.6, 0.6, 0.6)
-            GameTooltip:Show()
-            return
-        end
-        if not Nav.dest then return end
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        GameTooltip:AddLine(Nav.dest.title or Nav.dest.name or "", 1, 0.82, 0.3)
-        GameTooltip:AddLine(Places.MapName(Nav.dest.map), 1, 1, 1)
-        if Nav.dest.note then GameTooltip:AddLine(Nav.dest.note, 0.9, 0.9, 0.9, true) end
-        if #Nav.route > 0 then GameTooltip:AddLine(string.format("%d more stop%s after this.", #Nav.route, #Nav.route == 1 and "" or "s"), 0.6, 0.8, 1) end
-        GameTooltip:AddLine("Drag to move. The X stops guiding.", 0.6, 0.6, 0.6)
-        GameTooltip:Show()
-    end)
+    f:SetScript("OnMouseUp", function(_, button) if button == "LeftButton" and not f.dragged then Nav.ShowOnMap() end end)
+    f:SetScript("OnEnter", function(self) Nav.Tooltip(self, "ANCHOR_BOTTOM") end)
     f:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     local elapsed = 0
     ns.SafeScript(f, "OnUpdate", "travel arrow", function(_, dt)
-        elapsed = elapsed + dt
+        elapsed = elapsed + (dt or UPDATE_EVERY)
         if elapsed < UPDATE_EVERY then return end
         elapsed = 0
         Nav.Update()
     end)
     return f
 end
+
+-- The full step on hover (the panel and the arrow).
+function Nav.Tooltip(owner, anchor)
+    local step = Nav.guideStep
+    GameTooltip:SetOwner(owner, anchor or "ANCHOR_BOTTOM")
+    if step then
+        GameTooltip:AddLine(step.title, 1, 0.82, 0.3)
+        GameTooltip:AddLine(step.what, 1, 1, 1, true)
+        GameTooltip:AddLine(" ")
+        if step.why and step.why ~= "" then GameTooltip:AddLine("Why: " .. step.why, 0.9, 0.9, 0.9, true) end
+        if step.how and step.how ~= "" then GameTooltip:AddLine("How: " .. step.how, 0.9, 0.9, 0.9, true) end
+        GameTooltip:AddLine("Click the arrow for the world map. Drag either part to move it.", 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+        return
+    end
+    if not Nav.dest then GameTooltip:Hide() return end
+    GameTooltip:AddLine(Nav.dest.title or Nav.dest.name or "", 1, 0.82, 0.3)
+    GameTooltip:AddLine(Places.MapName(Nav.dest.map), 1, 1, 1)
+    if Nav.dest.note then GameTooltip:AddLine(Nav.dest.note, 0.9, 0.9, 0.9, true) end
+    if #Nav.route > 0 then GameTooltip:AddLine(string.format("%d more stop%s after this.", #Nav.route, #Nav.route == 1 and "" or "s"), 0.6, 0.8, 1) end
+    GameTooltip:AddLine("Click the arrow for the world map. Drag to move. × stops guiding.", 0.6, 0.6, 0.6, true)
+    GameTooltip:Show()
+end
+
+-- Where the step is, on the world map.
+function Nav.ShowOnMap()
+    local d = Nav.dest or (Nav.guideStep and Nav.guideStep.place)
+    if not d or not d.map then return end
+    if OpenWorldMap then pcall(OpenWorldMap, d.map) elseif ToggleWorldMap then pcall(ToggleWorldMap) end
+end
+
+-- "Why this order?": the step's reason and how the route picks steps.
+function Nav.ExplainOrder()
+    local step = Nav.guideStep
+    if not step then return end
+    ns.Print("|cffffd966" .. (step.title or "This step") .. ":|r " .. (step.why or ""))
+    ns.Print("The route goes nearest first, does quests that share a place together, and puts the most XP per minute first. Errands near you (repair, food, flight paths) go before the next quest; far ones wait.")
+end
+
+-- Your pace, for the bottom of the step box.
+function Nav.PaceText()
+    if not ns.Stats then return "" end
+    local p = ns.Stats.Pace()
+    local parts = {}
+    if p.perHour then parts[#parts + 1] = string.format("%s XP/h", ns.Thousands(p.perHour)) end
+    if p.ahead then
+        local m = math.floor(math.abs(p.ahead) + 0.5)
+        if m >= 1 then parts[#parts + 1] = string.format(p.ahead > 0 and "|cff8ef0b5%d min ahead|r" or "|cffffc58a%d min behind|r", m) end
+    end
+    local rec = ns.Character.GetCurrent()
+    if p.minutesToNext and rec then parts[#parts + 1] = string.format("level %d in %d min", (rec.level or 1) + 1, math.floor(p.minutesToNext + 0.5)) end
+    if p.rested and p.rested > 0 and p.max and p.max > 0 then parts[#parts + 1] = string.format("rested %.1f bubbles", p.rested / p.max * 20) end
+    if #parts == 0 then return "Pace shows after 5 minutes of play." end
+    return "PACE  " .. table.concat(parts, "  ·  ")
+end
+
+-- "6/10" or "6 / 10" in a progress line: how far along, 0-1
+local function Fraction(text)
+    local a, b = (text or ""):match("(%d+)%s*/%s*(%d+)")
+    a, b = tonumber(a), tonumber(b)
+    if a and b and b > 0 then return math.min(1, a / b) end
+end
+Nav.Fraction = Fraction
 
 ---------------------------------------------------------------------------
 -- The game's own map pin
@@ -218,57 +359,139 @@ end
 ---------------------------------------------------------------------------
 -- Guiding
 ---------------------------------------------------------------------------
--- The guide's step text and the frame's height.
+-- The arrow's one line, and the side panel.
+local function Hex(r, g, b) return string.format("%02x%02x%02x", r * 255, g * 255, b * 255) end
+
 function Nav.Layout()
     local f, step = Nav.frame, Nav.guideStep
     if not f then return end
+    local PX = ns.Hud.PX
+    local p = f.side
     local leg = Nav.CurrentLeg()
     local multi = Nav.legs and #Nav.legs > 1
-    local show = step ~= nil or multi
-    for _, w in ipairs({ f.stepBg, f.stepText }) do w:SetShown(show) end
-    f.skip:SetShown(step ~= nil)
-    f.plan:SetShown(step ~= nil)
-    local label, enabled = ns.Crafting.ButtonFor(step)
-    f.action:SetShown(label ~= nil)
-    if label then
-        f.action.label:SetText(label)
-        if f.action.SetEnabled then f.action:SetEnabled(enabled) end
-        f.action:SetAlpha(enabled and 1 or 0.6)
+    local progress = step and step.progress and step.progress() or ""
+    local a, b = progress:match("(%d+)%s*/%s*(%d+)")
+    local frac = Fraction(progress)
+
+    -- under the arrow: the step and its count, and a thin bar
+    local dest = Nav.dest
+    local name = (step and step.title) or (dest and (dest.title or dest.name)) or ""
+    f.title:SetText(name .. (a and string.format("   |cffffd100%s / %s|r", a, b) or ""))
+    f.barHolder:SetShown(frac ~= nil)
+    if frac then f.bar:SetValue(frac) end
+
+    -- the side panel
+    p:Show()
+    local kind = step and step.kind or "named"
+    local icon = KIND_ICON[kind] or "INV_Misc_Map_01"
+    if kind == "gather" and step and step.title and step.title:find("Vein") then icon = "Trade_Mining" end
+    p.kind.icon:SetTexture("Interface\\Icons\\" .. icon)
+    local word = KIND_WORD[kind]
+    if not word and step and step.title then word = string.upper(step.title:match("^(%a+)") or "") end
+    p.header:SetText(step and ("NEXT STEP  ·  " .. (word or "")) or "TRAVEL")
+    p.title:SetText(name)
+    p.why:SetShown(step ~= nil)
+    p.skip:SetShown(step ~= nil)
+
+    local rows = {}
+    local where = (step and step.place and Places.MapName(step.place.map)) or (dest and Places.MapName(dest.map)) or nil
+    if where and where ~= "" then rows[#rows + 1] = { "Where", where } end
+    local mins = step and ns.Stats and ns.Stats.StepMinutes(step.kind)
+    if mins then rows[#rows + 1] = { "Time", string.format("about %d min", math.max(1, math.floor(mins + 0.5))) } end
+    if step and step.quest and step.place and step.place.title then rows[#rows + 1] = { "Quest", step.place.title } end
+    if not step and #Nav.route > 0 then rows[#rows + 1] = { "Stops after this", tostring(#Nav.route) } end
+    local split = #rows
+    -- your pace (the meter lives here while the panel is up)
+    local pace = ns.Stats and ns.Stats.Pace() or {}
+    local session = ns.Stats and ns.Stats.Session() or {}
+    local rec = ns.Character.GetCurrent()
+    local ahead
+    if pace.ahead and math.abs(pace.ahead) >= 1 then
+        local m = math.floor(math.abs(pace.ahead) + 0.5)
+        ahead = pace.ahead > 0 and string.format("+%d min", m) or string.format("|cffffc58a-%d min|r", m)
     end
-    if not show then f:SetHeight(132) return end
+    rows[#rows + 1] = { "XP / hour", pace.perHour and ns.Thousands(pace.perHour) or "after 5 min", ahead }
+    local gph = session.goldPerHour
+    rows[#rows + 1] = { "Gold / hour", gph and ns.FormatMoney(gph) or ("+" .. ns.FormatMoney(session.earned or 0)) }
+    if pace.minutesToNext and rec then rows[#rows + 1] = { string.format("Level %d in", (rec.level or 1) + 1), string.format("%d min", math.floor(pace.minutesToNext + 0.5)) } end
+
+    local W, y = p.W, PX(80)
+    for i, row in ipairs(rows) do
+        local r = p.Row(i)
+        r.key:ClearAllPoints(); r.key:SetPoint("TOPLEFT", PX(14), -y)
+        r.value:ClearAllPoints(); r.value:SetPoint("TOPRIGHT", -PX(14), -y)
+        r.key:SetText(row[1]); r.value:SetText(row[2])
+        r.key:Show(); r.value:Show()
+        r.extra:ClearAllPoints()
+        if row[3] then
+            r.extra:SetPoint("RIGHT", r.value, "RIGHT", -(r.value:GetStringWidth() or PX(50)) - PX(8), 0)
+            r.extra:SetText(row[3]); r.extra:Show()
+        else
+            r.extra:Hide()
+        end
+        y = y + PX(24)
+        if i == split and split > 0 then
+            p.line:ClearAllPoints()
+            p.line:SetPoint("TOPLEFT", PX(14), -(y + PX(2)))
+            p.line:SetPoint("TOPRIGHT", -PX(14), -(y + PX(2)))
+            p.line:Show()
+            y = y + PX(10)
+        end
+    end
+    if split == 0 then p.line:Hide() end
+    for i = #rows + 1, #p.rows do p.rows[i].key:Hide(); p.rows[i].value:Hide(); p.rows[i].extra:Hide() end
+
+    -- the detail: the leg of the trip, what to look for, a craft result
     local lines = {}
-    if step then lines[#lines + 1] = step.what end
     if leg and (multi or leg.kind ~= "walk") then
         lines[#lines + 1] = string.format("|cffffd966Leg %d of %d:|r %s", Nav.leg or 1, #Nav.legs, leg.text)
     end
     local look = leg and leg.look
     if not look and step then look = step.look end
-    local dest = Nav.dest
     if not look and dest and dest.source ~= "guess" and dest.name and dest.title and dest.name ~= dest.title then
         look = string.format("%s, with <%s> under the name", dest.name, dest.title)
     end
     if not look and dest and dest.source == "guess" then
         look = "Lost? Ask any city guard: they'll mark the spot on your map"
     end
-    if look then lines[#lines + 1] = "|cff9fd4ffLook for:|r " .. look end
+    if look and look ~= "" then lines[#lines + 1] = "|cff9fd4ffLook for:|r " .. look end
     if Nav.wp and Nav.wpIndex and Nav.wp[Nav.wpIndex] then
         lines[#lines + 1] = "|cff9fd4ffFollowing a road you've walked before.|r"
     end
-    local progress = step and step.progress and step.progress() or ""
-    if progress ~= "" then lines[#lines + 1] = "|cffffd966" .. progress .. "|r" end
+    if step and not step.place and step.what and step.what ~= "" then lines[#lines + 1] = step.what end
     local result = ns.Crafting.RecentResult()
     if result then lines[#lines + 1] = result end
-    f.stepText:SetText(table.concat(lines, "\n"))
-    f.skip.label:SetText(step and step.choices and step.choices[1].label or "Skip")
-    f.plan.label:SetText(step and step.choices and step.choices[2].label or "The plan")
-    f.skip:ClearAllPoints()
-    f.plan:ClearAllPoints()
-    local below = label and f.action or f.stepText
-    local gap = label and -4 or -6
-    f.skip:SetPoint("TOPRIGHT", below, "BOTTOM", -4, gap)
-    f.plan:SetPoint("TOPLEFT", below, "BOTTOM", 4, gap)
-    f.stepBg:SetPoint("BOTTOMRIGHT", f.stepText, "BOTTOMRIGHT", 6, step and (label and -58 or -32) or -6)
-    f:SetHeight(132 + f.stepText:GetStringHeight() + (step and 44 or 10) + (label and 26 or 0))
+    p.detail:ClearAllPoints()
+    p.detail:SetPoint("TOPLEFT", PX(14), -(y + PX(4)))
+    p.detail:SetText(table.concat(lines, "\n"))
+    p.detail:SetShown(#lines > 0)
+    if #lines > 0 then y = y + PX(8) + p.detail:GetStringHeight() end
+
+    -- a choice (two buttons) or a Craft button at the bottom
+    local label, enabled = ns.Crafting.ButtonFor(step)
+    f.action:SetShown(label ~= nil)
+    f.action:ClearAllPoints()
+    if label then
+        f.action.label:SetText(label)
+        if f.action.SetEnabled then f.action:SetEnabled(enabled) end
+        f.action:SetAlpha(enabled and 1 or 0.6)
+        f.action:SetPoint("TOPLEFT", PX(14), -(y + PX(8)))
+        y = y + PX(36)
+    end
+    local choice = step and step.choices
+    f.skip:SetShown(choice and true or false)
+    f.plan:SetShown(choice and true or false)
+    if choice then
+        f.skip.label:SetText(step.choices[1].label)
+        f.plan.label:SetText(step.choices[2].label)
+        f.skip:ClearAllPoints(); f.plan:ClearAllPoints()
+        f.skip:SetPoint("TOPLEFT", PX(14), -(y + PX(8)))
+        f.plan:SetPoint("TOPRIGHT", -PX(14), -(y + PX(8)))
+        y = y + PX(36)
+    end
+    p:SetHeight(y + PX(12))
+    f.stepText = p.detail
+    if ns.Meter and ns.Meter.Update then ns.Try("meter", ns.Meter.Update) end
 end
 
 ---------------------------------------------------------------------------
@@ -383,6 +606,11 @@ end
 ---------------------------------------------------------------------------
 -- Every frame or so
 ---------------------------------------------------------------------------
+local function ShortYards(y)
+    if y >= 1000 then return string.format("%.1fk yd", y / 1000) end
+    return string.format("%d yd", math.floor(y + 0.5))
+end
+
 local function Point(f, yards, bearing, label)
     f.arrow:Show()
     local facing = GetPlayerFacing and GetPlayerFacing()
@@ -392,15 +620,18 @@ local function Point(f, yards, bearing, label)
         f.arrow:SetRotation(angle)
         f.north:Hide()
         where = RelativeWord(angle)
+        f.info:SetText(ShortYards(yards))
     else
         -- can't tell which way you face: act as a compass with north up
         f.arrow:SetRotation(bearing)
         f.north:Show()
         where = "to the " .. CompassWord(bearing)
+        f.info:SetText(ShortYards(yards) .. "  ·  " .. CompassWord(bearing))
     end
     local close = yards < 60
-    f.arrow:SetVertexColor(close and 0.75 or 1, 1, close and 0.6 or 1)
-    f.info:SetText(string.format("%s, %s\n%s%s", YardsText(yards), where, TimeText(yards), label and ("  ·  " .. label) or ""))
+    f.arrow:SetVertexColor(close and 0.8 or 1, 1, close and 0.7 or 1)
+    -- the words, for the tooltip and the report
+    Nav.lastWords = string.format("%s, %s, %s%s", YardsText(yards), where, TimeText(yards), label and ("  ·  " .. label) or "")
 end
 
 local function Still(f, text)
@@ -553,6 +784,7 @@ function Nav.Go(place, keepLoop)
     Nav.frame.title:SetText(Nav.guideStep and Nav.guideStep.title or label)
     Nav.frame:Show()
     Nav.Replan()
+    Nav.Layout()
     Settings().dest = { map = place.map, x = place.x, y = place.y, name = place.name, title = place.title, note = place.note }
     Nav.Update()
     ns.Fire("TRAVEL_CHANGED")
@@ -560,7 +792,7 @@ end
 
 function Nav.Start(place)
     if not place or not place.map then return end
-    if Nav.guideStep then ns.Guide.Stop() end
+    if Nav.guideStep then ns.Guide.Stop(true) end
     Nav.route = {}
     ns.Dwarf.Say("travelStart", true)
     Nav.Go(place)
@@ -571,7 +803,7 @@ function Nav.StartRoute(places)
     local left = {}
     for _, p in ipairs(places) do if p and p.map then left[#left + 1] = p end end
     if #left == 0 then return end
-    if Nav.guideStep then ns.Guide.Stop() end
+    if Nav.guideStep then ns.Guide.Stop(true) end
     local ordered = {}
     local _, px, py = Places.PlayerPos()
     local pmap = Places.PlayerPos()
@@ -627,8 +859,9 @@ function Nav.Stop(byHand)
     Nav.arrived = false
     Nav.route = {}
     ClearPin()
-    if Nav.frame then Nav.frame:Hide() end
+    if Nav.frame then Nav.frame:Hide(); Nav.frame.side:Hide() end
     if ns.db then Settings().dest = nil end
+    if ns.Meter and ns.Meter.Update then ns.Try("meter", ns.Meter.Update) end
     if byHand then ns.Dwarf.Say("travelStop", true) end
     ns.Fire("TRAVEL_CHANGED")
 end

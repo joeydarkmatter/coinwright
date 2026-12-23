@@ -17,6 +17,7 @@ local function ClearCache() cache = {} end
 ns.On("PRICES_UPDATED", ClearCache)
 ns.On("RECIPES_UPDATED", ClearCache)
 ns.On("RULES_CHANGED", ClearCache)
+ns.RegisterEvent("BAG_UPDATE_DELAYED", ClearCache) -- tools you carry change what to keep
 Advisor.ClearCache = ClearCache
 
 local function Money(c) return ns.FormatMoney(math.floor((c or 0) + 0.5)) end
@@ -223,9 +224,55 @@ end
 -- One verdict per item in your bags (or on a tooltip)
 -- Returns { label, reason, each = best value per item, raw, vendor, best, de }
 ---------------------------------------------------------------------------
+-- Profession tools (Mining Pick, Skinning Knife...): Joey's rule. Offer one
+-- for sale only when you carry more than one for a profession you have, and
+-- then only the worst of them (it still has to pass every other rule).
+-- Returns a reason to keep it, or nil.
+function Advisor.ToolKeep(itemID)
+    local tools = ns.Guide and ns.Guide.TOOLS
+    if not tools then return nil end
+    local rec = ns.Character.GetCurrent() or {}
+    local count = C_Item and C_Item.GetItemCount or GetItemCount
+    local function Level(id)
+        local info = C_Item and C_Item.GetItemInfo or GetItemInfo
+        local ok, _, _, _, ilvl = pcall(info, id)
+        return ok and ilvl or 0
+    end
+    for prof, t in pairs(tools) do
+        local isTool = false
+        for _, id in ipairs(t.ids) do if id == itemID then isTool = true end end
+        local hasProf = false
+        for _, p in ipairs(rec.professions or {}) do if p.name == prof then hasProf = true end end
+        if isTool and hasProf then
+            local owned, total, worst = {}, 0, nil
+            for _, id in ipairs(t.ids) do
+                local ok, n = pcall(count, id, false)
+                n = ok and type(n) == "number" and n or 0
+                if n > 0 then
+                    owned[#owned + 1] = id
+                    total = total + n
+                    if not worst or Level(id) < Level(worst) then worst = id end
+                end
+            end
+            if total <= 1 then
+                return string.format("Keep it: it's your only %s, and %s needs it.", t.name, prof)
+            elseif itemID ~= worst then
+                return string.format("Keep it: it's your better %s. Sell the worse one if you want.", t.name)
+            end
+        end
+    end
+    return nil
+end
+
 function Advisor.ClassifyItem(itemID)
     local cached = cache[itemID]
     if cached then return cached end
+    local keepTool = Advisor.ToolKeep(itemID)
+    if keepTool then
+        local a = { label = "keep", reason = keepTool, each = ns.Items.GetVendorSellPrice(itemID) or 0, tool = true }
+        cache[itemID] = a
+        return a
+    end
 
     local a = {}
     a.raw = select(1, Prices.GetAuction(itemID)) and Rules.NetSale(itemID) or nil
@@ -359,12 +406,12 @@ end
 -- Formatting
 ---------------------------------------------------------------------------
 function Advisor.FormatProfit(copper)
-    if not copper then return "|cff8a7a60unknown|r" end
+    if not copper then return "|cffd8c8a8unknown|r" end
     local text = ns.FormatMoney(math.abs(math.floor(copper + 0.5)))
     if copper >= 0 then
-        return "|cff1f6b12+" .. text .. "|r"
+        return "|cff8ef0b5+" .. text .. "|r"
     end
-    return "|cff8c1a10-" .. text .. "|r"
+    return "|cffff8a8a-" .. text .. "|r"
 end
 
 function Advisor.Age(stamp)

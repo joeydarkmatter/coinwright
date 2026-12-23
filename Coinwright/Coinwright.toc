@@ -1,30 +1,42 @@
 ## Interface: 16001
 ## Title: |cffd4a017Coinwright|r
-## Notes: A medieval ledger for profession gold-making. Knows your professions, scans the Auction House and tells you whether to craft or sell raw.
+## Notes: Your leveling companion: guide, action bars, spoken cues, professions and gold.
 ## Author: Joey Dark Matter
-## Version: 0.8.1
-## X-Date: 2026-12-20
+## Version: 1.10.0
+## X-Date: 2026-12-21
+## X-Interface: 16001
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## SavedVariables: CoinwrightDB
+## OptionalDeps: QuestieDB, Questie, GatherMate2, GatherMate2_Data
 ## AddonCompartmentFunc: Coinwright_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: Coinwright_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: Coinwright_OnAddonCompartmentLeave
 
 Core.lua
+Hub\Modules.lua
 Data\Professions.lua
 Data\Disenchant.lua
 Data\Goals.lua
 Data\Places.lua
 Data\Materials.lua
 Data\Travel.lua
+Data\Leveling.lua
+Data\Zones.lua
+Data\Specs.lua
+Data\Rotations.lua
+Data\Jobs.lua
+Data\Training.lua
 Character.lua
 UI\Theme.lua
 UI\Widgets.lua
+UI\Portrait.lua
+UI\Hud.lua
 UI\Popup.lua
 UI\ErrorReport.lua
 Data\VoiceLines.lua
 UI\Dwarf.lua
 UI\UpdateReminder.lua
+UI\WhatsNew.lua
 Market\Items.lua
 Market\Prices.lua
 Market\Scanner.lua
@@ -35,6 +47,8 @@ Market\Selling.lua
 Goals\Goals.lua
 Travel\Places.lua
 Travel\Learn.lua
+Travel\GatherMate.lua
+Travel\Live.lua
 Travel\Roads.lua
 Travel\Route.lua
 Travel\Navigator.lua
@@ -43,7 +57,39 @@ Travel\Guide.lua
 Travel\Crafting.lua
 Travel\MinimapPath.lua
 Market\ScanReminder.lua
+Mentor\Mentor.lua
+Mentor\Bars.lua
+Mentor\Rotation.lua
+UI\ActionBars.lua
+Mentor\Cues.lua
+Mentor\Supplies.lua
+UI\TrainerAdvice.lua
+Wayfinder\Dungeons.lua
+Wayfinder\Profile.lua
+Wayfinder\Quests.lua
+Armory\Gear.lua
+Armory\Bags.lua
+Armory\BiS.lua
+Armory\CharacterMarks.lua
+Armory\Acquire.lua
+Wayfinder\Leveling.lua
+Wayfinder\Errands.lua
+Wayfinder\AutoQuest.lua
+Wayfinder\Gold.lua
+Wayfinder\Detours.lua
+Hub\Merchant.lua
+Hub\Hearth.lua
+Wayfinder\Stats.lua
+Hub\Camp.lua
+Hub\Mail.lua
 UI\Journal.lua
+UI\Pages\HearthPage.lua
+UI\Pages\MentorPage.lua
+UI\Pages\DungeonsPage.lua
+UI\Pages\RoutePage.lua
+UI\Pages\ProfilePage.lua
+UI\Pages\GearPage.lua
+UI\Pages\ArmoryPage.lua
 UI\Pages\CharacterPage.lua
 UI\Pages\MarketPage.lua
 UI\Pages\GoalsPage.lua
@@ -53,5 +99,9 @@ UI\Pages\SettingsPage.lua
 UI\Tooltip.lua
 UI\ProfessionPanel.lua
 UI\AuctionButton.lua
+UI\AcquireList.lua
+UI\WishTracker.lua
 UI\MinimapButton.lua
+UI\ResumeTab.lua
+UI\Meter.lua
 Commands.lua

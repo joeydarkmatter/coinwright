@@ -3,6 +3,65 @@
 *A Ledger of Coin & Craft* — a World of Warcraft: Forever addon that helps you
 make gold with your professions, shown as an old parchment scroll.
 
+## The leveling route (1.0.0)
+
+Pick your spec once and Coinwright leads you from level 1 to 60, blending
+quests, dungeons, gear, errands and gold. **Needs the free Questie addon from
+CurseForge** (it installs QuestieDB, the quest database Coinwright reads while
+you play; Coinwright never ships that data).
+
+- **Wayfinder > Route**: the current trip step by step, Start/Pause, Skip, and
+  "Review quests to drop".
+- **Wayfinder > Profile** (per character): leveling spec (read from your
+  talents), end-game spec, mode (Blended, Dungeons only, Solo questing),
+  Speed / Gold / Gear sliders (equal by default), danger, auto accept and
+  hand-in (off by default; hold Shift to skip once), drop-quest pop-ups,
+  gathering steps, and stat weights.
+- **Armory**: what you wear scored for your spec, and the wanted list:
+  upgrades any Auction House scan saw (world drops too), with price and who can
+  craft them. Item tooltips show "+12% for Shadow".
+- The route: hand in and pick up everything here, objectives nearest first
+  (with a loop of spots on the arrow), hand-ins, then the best next hub, scored
+  by XP, gold and gear per minute and nudged towards the zones your faction's
+  guides use at your level (Data/Zones.lua). Dungeons that beat questing get a
+  trip of their own: collect the quests, get ready, an LFG line to copy, go in,
+  clear it. Errands fit around it: repair, food and water, hearth, flight
+  paths, class training, selling, mail.
+- Reward advice on every quest with a choice of rewards.
+- Not built yet: talent picks per level, boss/loot notes, gathering detours,
+  quest log and map marks; "craftable" only knows professions your characters
+  have opened. `/coinwright new` lists this in game.
+
+## The hub (0.9.0)
+
+Coinwright is now a hub of modules. Each module is a bookmark tab down the
+right edge of the scroll, and each one (except Hearth and Settings) can be
+switched off in Settings.
+
+| Tab | What it does |
+| --- | --- |
+| Hearth | Home page: your road to 60, XP pace, and the dwarf's one best next step with a short list of others |
+| Wayfinder | The GPS guide and travel arrow, plus Dungeons: every dungeon by level and your 5-per-hour entries |
+| Mentor | Your class trainer's list (read when you talk to them), what's new each level and its cost, talent builds per class |
+| Workshop | Your professions and when to train next |
+| Ledger | Market (Auction House advice) and Goals (gold goals, now including dual spec) |
+| Roster | All your characters |
+| Settings | Module switches, selling rules and options |
+
+Also new: a **level-up card** with what's new at your trainer, talent
+points and dungeons that just opened up; a **Train all** button on the
+class trainer (one click by you); and **selling grey junk and repairing**
+when you open a vendor (each with an on/off switch, plus a repair limit).
+
+**Send feedback to Claude** (0.9.1): a button on the Hearth and in Settings,
+or `/coinwright report`, opens one box with everything a helper needs:
+your note, versions, character, trainer list, suggestions, what Coinwright
+said lately, errors and the guide plan. Type a note, press Select all,
+Ctrl+C, and paste it in the chat. From 0.9.2 a pop-up offers the report every 30 minutes (Settings: 15, 30, 60, 120 or off; never in combat). The report opens already selected, so it is one click plus Ctrl+C: addons are not allowed to write to the clipboard themselves.
+
+Armory (gear), War Council (raid prep), Battlefield (PvP) and Standing
+(reputation and Legacy) are planned and listed in Settings as coming soon.
+
 ## What it does today (Chapters I to IV)
 
 - **Knows your character by itself.** Name, level, race, class, faction, gold
@@ -204,7 +263,29 @@ Coming in the last chapter (V): help posting auctions.
 
 ## Testing checklist
 
-1. Log in. Click the minimap coin. The scroll opens on the **Character** page.
+Leveling route (1.0.0), best on a fresh level 1 character with Questie installed:
+
+1. Log in. A pop-up lists what's in 1.0, then "Your Leveling Route Is Ready": press Lead the way.
+2. The arrow points at the first quest giver, with what to do and what to look for.
+   Accept the quest: the step ticks off and the next one appears.
+3. Kill or collect: the arrow walks a loop around the spots and the counter goes up.
+4. Hand in a quest with a choice of rewards: chat says which to take, and a green tick marks it.
+5. Wayfinder > Profile: switch to Solo questing, and the route drops elite and dungeon quests.
+6. At an Auction House, scan once: upgrades for your spec pop up, and show in the Armory.
+7. Send feedback (`/coinwright report`): the "Leveling route" section shows the profile and plan.
+
+Hub (0.9.0), best tried on a fresh level 1 character:
+
+1. Open the scroll. It opens on the **Hearth**. Tabs run down the right edge.
+2. Talk to your class trainer once. A **Train all** button appears under the
+   trainer window. The **Mentor** tab now lists what you can learn and what's coming.
+3. Level up. A **Level N!** card says what's new. "Guide me to my trainer" starts the arrow.
+4. Open a vendor with grey items in your bags. They sell and chat says so.
+5. In Settings, switch Ledger off: its tab disappears. Switch it back on.
+
+Chapter I (now the Workshop tab):
+
+1. Log in. Click the minimap coin, then the **Workshop** tab.
 2. Check your name, level, faction and gold are right.
 3. Check each profession shows the right skill (for example `120 / 150`).
    Compare with your profession window.

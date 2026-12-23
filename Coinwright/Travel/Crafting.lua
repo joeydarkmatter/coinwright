@@ -50,6 +50,7 @@ end
 -- What the button should say for a step (label, enabled), or nil for no button.
 function Crafting.ButtonFor(step)
     if not step then return nil end
+    if step.action and step.onAction then return step.action, true end
     if step.kind == "read" and step.openProf then
         return "Open " .. (step.openProf.name or "profession"), true
     end
@@ -96,6 +97,7 @@ function Crafting.Click(step)
         ns.Print("Not in a fight! Finish it first, then craft.")
         return
     end
+    if step.onAction then step.onAction() return end
     if step.kind == "read" then Open(step.openProf.skillLine) return end
     local c = step.craft
     if not Crafting.IsOpenFor(c.skillLine) then Open(c.skillLine, c.recipeID) return end

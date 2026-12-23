@@ -11,6 +11,8 @@ local Goals = ns.Goals
 
 local page = {
     id = "goals",
+    module = "workshop",
+    subtitle = "Goals",
     title = "Goals",
     order = 30,
     tooltip = "Gold goals: riding, epic mount, respecs and your own.",
@@ -23,16 +25,16 @@ local function Money(c) return ns.FormatMoney(math.floor(c or 0)) end
 local function SmallButton(parent, text, width, onClick)
     local b = ns.Widgets.Button(parent, text, width, onClick)
     b:SetHeight(22)
-    b.label:SetFont(T.fonts.title, 12, "")
+    T.SetFont(b.label, "title", 12)
     return b
 end
 
 local function StatusText(g, money, level)
-    if g.done then return "|cff2a6619Done!|r" end
+    if g.done then return "|cff8ef0b5Done!|r" end
     if level < g.level then
         return string.format("Needs level %d (you're %d). %s to go.", g.level, level, Money(math.max(0, g.cost - money)))
     end
-    if money >= g.cost then return "|cff2a6619You can afford it now!|r" end
+    if money >= g.cost then return "|cff8ef0b5You can afford it now!|r" end
     return string.format("%s to go.", Money(g.cost - money))
 end
 
@@ -163,7 +165,7 @@ function page:Refresh(content, width)
             #kin, rec.faction or "", #kin == 1 and " holds" or "s hold", Money(kinTotal), Money(money + kinTotal))
     end
     if Goals.IsHonored() then
-        purse = purse .. "\n|cff2a6619Honored with your home city: 10% off riding and mounts.|r"
+        purse = purse .. "\n|cff8ef0b5Honored with your home city: 10% off riding and mounts.|r"
     end
     self.purse:SetText(purse)
     local y = -32 - self.purse:GetStringHeight() - 10
@@ -193,7 +195,7 @@ function page:Refresh(content, width)
     for _, w in ipairs({ self.mainName, self.mainCost, self.mainBar, self.mainStatus }) do w:SetShown(showMain) end
     if main then
         Place(self.mainName, y)
-        self.mainName:SetText((main.main and "|cffb8860b*|r " or "") .. main.name)
+        self.mainName:SetText((main.main and "|cfff2c14e*|r " or "") .. main.name)
         self.mainCost:ClearAllPoints()
         self.mainCost:SetPoint("TOPRIGHT", content, "TOPRIGHT", -12, y - 3)
         self.mainCost:SetText(Money(main.cost) .. (main.discounted and "  (Honored price)" or ""))
@@ -222,7 +224,7 @@ function page:Refresh(content, width)
             if #lines == 0 then
                 lines[1] = ns.Prices.GetScanInfo()
                     and "•  Nothing in your bags or recipes passes the selling rules right now. Gather or farm materials, or check the Market page after your next scan."
-                    or "•  Scan the Auction House and open your profession windows, and I'll find ye the quickest gold."
+                    or "•  Scan the Auction House and open your profession windows, and I'll find you the quickest gold."
             end
             Place(self.road, y, 14)
             self.road:SetText(table.concat(lines, "\n"))
@@ -251,7 +253,7 @@ function page:Refresh(content, width)
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, y)
         row.goalId, row.goalName, row.note, row.isDone = g.id, g.name, g.note, g.done
-        row.name:SetText((g.main and "|cffb8860b*|r " or "") .. g.name)
+        row.name:SetText((g.main and "|cfff2c14e*|r " or "") .. g.name)
         row.name:SetTextColor(unpack(g.done and C.inkSoft or C.ink))
         row.cost:SetText(Money(g.cost))
         local p = g.done and 1 or Goals.Progress(g, money)

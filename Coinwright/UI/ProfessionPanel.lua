@@ -46,20 +46,14 @@ function Panel.Create(host)
     end)
     Panel.tab = tab
 
-    local f = CreateFrame("Frame", "CoinwrightProfessionPanel", host)
+    local f = CreateFrame("Frame", "CoinwrightProfessionPanel", host, "BackdropTemplate")
     f:SetWidth(WIDTH)
     f:SetPoint("TOPLEFT", host, "TOPRIGHT", 2, 0)
     f:SetPoint("BOTTOMLEFT", host, "BOTTOMRIGHT", 2, 0)
     f:EnableMouse(true)
     f:Hide()
 
-    local base = f:CreateTexture(nil, "BACKGROUND", nil, -7)
-    base:SetPoint("TOPLEFT", 14, -2)
-    base:SetPoint("BOTTOMRIGHT", -14, 2)
-    base:SetColorTexture(unpack(C.parchment))
-    local paper = f:CreateTexture(nil, "BACKGROUND", nil, -6)
-    paper:SetAllPoints()
-    paper:SetTexture(T.media .. "Parchment")
+    T.Skin(f, "parchment")
 
     f.title = T.Text(f, 20, "title", C.gold)
     f.title:SetPoint("TOP", 0, -14)
@@ -75,7 +69,7 @@ function Panel.Create(host)
     holder:SetPoint("BOTTOMRIGHT", -26, 20)
     local _, child = T.ScrollArea(holder, WIDTH - 52)
     f.content = child
-    f.rows = ns.Widgets.RowPool(child, WIDTH - 52)
+    f.rows = ns.Widgets.RowPool(child, WIDTH - 66)
 
     f:SetScript("OnShow", function() Panel.Refresh() end)
     Panel.frame = f
